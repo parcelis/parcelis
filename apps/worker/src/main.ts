@@ -18,8 +18,9 @@ import {
   workerHeartbeatKey,
   workerHeartbeatTtlSeconds,
   workerHeartbeatIntervalMs,
+  webhookDeliveryJobName,
 } from "@parcelis/jobs";
-import { Worker } from "bullmq";
+import { UnrecoverableError, Worker } from "bullmq";
 import {
   activateScheduledLease,
   endExpiredLease,
@@ -31,6 +32,7 @@ import {
 import { startOutboxDispatcher } from "./outbox-dispatcher.js";
 import { processQueuedNotificationEmail } from "./processors/notification-email.processor.js";
 import { processEmailHealthJob } from "./processors/email-health.processor.js";
+import { processQueuedWebhook } from "./processors/webhook.processor.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -110,10 +112,22 @@ const leaseActivationWorker = new Worker(
   { connection: redisConnection },
 );
 
-// Wait until all queues are ready before starting the worker.
+const webhookWorker = new Worker(
+  queueNames.webhooks,
+  async (job) => {
+    if (job.name === healthJobName) return { ok: true };
+    if (job.name !== webhookDeliveryJobName) {
+      throw new UnrecoverableError("Unsupported webhook job.");
+    }
+    return processQueuedWebhook(prisma, job);
+  },
+  { connection: redisConnection, concurrency: 5 },
+);
+webhookWorker.on("error", () => console.error("[parcelis] Webhook worker error."));
+
+const workers = [notificationEmailWorker, leaseActivationWorker, webhookWorker];
 await Promise.all(queues.map((queue) => queue.waitUntilReady()));
-await notificationEmailWorker.waitUntilReady();
-await leaseActivationWorker.waitUntilReady();
+await Promise.all(workers.map((worker) => worker.waitUntilReady()));
 
 console.info(`[parcelis] Worker connected to Redis for ${queues.length} queues.`);
 const redis = await queueRegistry.accountNotifications.getBackend().client;
@@ -122,7 +136,7 @@ const publishHeartbeat = async () => {
   if (heartbeatInProgress) return;
   heartbeatInProgress = true;
   try {
-    for (const worker of [notificationEmailWorker, leaseActivationWorker]) {
+    for (const worker of workers) {
       if (worker.isRunning() && !worker.isPaused()) {
         await redis.set(workerHeartbeatKey(worker.name), Date.now(), { EX: workerHeartbeatTtlSeconds });
       }
@@ -159,8 +173,7 @@ async function shutdown(signal: NodeJS.Signals) {
   try {
     await stopOutboxDispatcher();
     await stopLeaseReconciler();
-    await notificationEmailWorker.close();
-    await leaseActivationWorker.close();
+    await Promise.all(workers.map((worker) => worker.close()));
     await Promise.allSettled(queues.map((queue) => queue.close()));
     await prisma.$disconnect();
     clearTimeout(deadline);
