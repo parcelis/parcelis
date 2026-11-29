@@ -1,0 +1,23 @@
+DEPENDENCIES.md
+  s_1914908ed5a990::t_65e885bfba08d0 21-22
+ARCHITECTURE.md
+  s_1914908ed5a990::t_65e885bfba08d0 67,119-120
+  s_1914908ed5a990::t_b71b186740ad96 121
+  s_1914908ed5a990::t_cdc9576a0d4a80 122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f995f69030dde82b167f349fa4641ca78925a923",
+  "prompts": {},
+  "sessions": {
+    "s_1914908ed5a990": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22283-7524-7623-b544-1545720652ee",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
