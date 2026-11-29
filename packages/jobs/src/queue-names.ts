@@ -3,4 +3,5 @@ export const queueNames = {
   leasingNotifications: "leasing-notifications",
   billingNotifications: "billing-notifications",
   outboxDispatch: "outbox-dispatch",
+  webhooks: "webhooks",
 } as const;

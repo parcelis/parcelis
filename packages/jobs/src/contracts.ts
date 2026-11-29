@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { webhookDeliveryOutboxType, webhookDeliveryReferenceSchema, webhookDeliveryVersion } from "@parcelis/schemas";
 import {
   notificationEmailJobName,
   notificationEmailJobSchema,
@@ -12,7 +13,15 @@ export const outboxEventTypes = {
   leaseActivation: "lease.activate",
   leaseExpiration: "lease.expire",
   notificationEmail: "notification.email",
+  webhookDelivery: webhookDeliveryOutboxType,
 } as const;
+
+export const webhookDeliveryJobName = `webhook.deliver.v${webhookDeliveryVersion}`;
+export const webhookDeliveryJobSchema = webhookDeliveryReferenceSchema.extend({ outboxEventId: idSchema }).strict();
+
+export function getWebhookJobId(attemptId: string) {
+  return `webhook-attempt-${attemptId}`;
+}
 
 export const leaseActivationOutboxPayloadSchema = z
   .object({
@@ -59,6 +68,13 @@ const outboxEventContracts = {
     jobName: notificationEmailJobName,
     payloadSchema: notificationEmailOutboxPayloadSchema,
     jobSchema: notificationEmailReferenceJobSchema,
+  },
+  [outboxEventTypes.webhookDelivery]: {
+    schemaVersion: webhookDeliveryVersion,
+    queueName: queueNames.webhooks,
+    jobName: webhookDeliveryJobName,
+    payloadSchema: webhookDeliveryReferenceSchema,
+    jobSchema: webhookDeliveryJobSchema,
   },
 } as const;
 
