@@ -64,7 +64,7 @@ The local launcher watches schemas and jobs in parallel so the worker receives s
 | ------------------ | ------------- | ------------------------------------------------------------ | ------------ |
 | `@parcelis/web`    | `apps/web`    | Next.js App Router operational UI                            | 30000        |
 | `@parcelis/api`    | `apps/api`    | Next.js API, tRPC, REST handlers, object-storage integration | 40010        |
-| `@parcelis/worker` | `apps/worker` | PostgreSQL outbox dispatch and BullMQ job enqueueing         | —            |
+| `@parcelis/worker` | `apps/worker` | PostgreSQL outbox dispatch and BullMQ job processing        | —            |
 
 ### Shared packages
 
@@ -115,6 +115,10 @@ The worker also consumes `notification.email` jobs from the `account-notificatio
 Future leases write `lease.activate` outbox events that dispatch delayed BullMQ jobs for the start of the organization's local calendar date. The worker consumes these jobs from the `leasing-notifications` queue and activates each due lease in a transaction that also updates property occupancy. For a back-to-back lease, the same transaction ends an expired predecessor and transfers occupancy. A recurring BullMQ reconciliation job and an independent PostgreSQL scan at startup and every five minutes end eligible fixed-term leases and activate due scheduled leases after missed jobs, Redis loss, or timezone changes. Repeated jobs leave already transitioned leases unchanged. Successful transitions and safe failure summaries are recorded as lease activity events. Users with lease edit permission can retry due activation or expiration through an outbox event.
 
 The account email flow and recovery paths are illustrated in [Email Configuration](https://github.com/parcelis/parcelis-docs/blob/docusaurus-docs-site/docusaurus-site/docs/Deployment/email-configuration.md#background-delivery-and-recovery).
+
+The maintenance creation mutation saves the ticket and unit associations alongside the outbound event, delivery, and first attempt in one PostgreSQL transaction when the organization has an enabled subscription. Each attempt has a `webhook.deliver` outbox record. The dispatcher sends its versioned reference to the dedicated `webhooks` queue using the attempt UUID as the deterministic job key. The same worker processes production deliveries, synthetic tests, retries, and resends. It stores attempt outcomes and schedules temporary failures through new outbox records. The dispatcher restores missing Redis jobs for pending attempts and recovers expired attempt claims. All attempts for a delivery share its event ID and creation snapshot so receivers can deduplicate after interruptions.
+
+Webhook endpoint URLs and signing secrets are encrypted in PostgreSQL. The API and worker share `WEBHOOK_ENDPOINT_ENCRYPTION_KEY`. The worker resolves the destination to public IPs, then rechecks the organization, endpoint identity, destination version, enabled state, and subscription before signing with the current secret. It pins the HTTPS connection to a checked IP and verifies the original hostname. Redirects are treated as failures. Attempt history stores timing, outcome, HTTP status, and a fixed error code.
 
 The API mounts Bull Board at `/admin/jobs` for application administrators. Administrators can operate queue jobs from the dashboard; unsafe requests require the configured web origin. The dashboard hides Redis connection details and redacts job payloads and error diagnostics before returning them. Local and production proxies expose it at `/admin/jobs/` on the Parcelis host. The web app routes dashboard visits through `/settings/jobs`, where Bull Board runs in a same-origin frame. The API validates the NextAuth JWT and current administrator account on every dashboard request.
 

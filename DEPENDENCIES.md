@@ -18,6 +18,8 @@ NextAuth.js `4.24.15` provides email/password sign-in, CSRF protection, encrypte
 
 Documentation site dependencies are managed separately in [parcelis/parcelis-docs](https://github.com/parcelis/parcelis-docs). This workspace retains OpenAPI generation for that site.
 
+The database, jobs, and worker packages use `@parcelis/schemas` for the outbound webhook event and queue reference contracts. The worker uses Node.js HTTPS and cryptography for delivery and signing.
+
 ## Application platform
 
 | Technology                                                     | Purpose                                                                                                                                                                                        |
