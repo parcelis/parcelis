@@ -1,0 +1,50 @@
+packages/db/src/index.ts
+  s_1914908ed5a990::t_c18741bd41cf78 3-4
+packages/db/prisma/schema.prisma
+  s_1914908ed5a990::t_e1c8c8238c74a2 138-168,240-241,921,958-1015
+  s_1914908ed5a990::t_5bd964318072ff 1016
+packages/db/src/webhook-delivery.ts
+  s_1914908ed5a990::t_1368e43eea3480 17,21-29,31-32,67-70,78,133-136,163-168
+  s_1914908ed5a990::t_458e820fc3d8c2 159-162,177-181,185-190,226-231
+  s_1914908ed5a990::t_0fb9692840f4b7 1-16,18-20,30,33-66,71-77,79-132,137-158,169-176,182-184,191-225,232-258
+packages/db/package.json
+  s_1914908ed5a990::t_807357c84ee996 21
+apps/worker/package.json
+  s_1914908ed5a990::t_cd173bf8bc8f22 20
+packages/jobs/src/contracts.ts
+  s_1914908ed5a990::t_807357c84ee996 2,16,19-25,72-77
+  s_1914908ed5a990::t_0508b64822241b 78
+packages/schemas/src/index.ts
+  s_1914908ed5a990::t_458e820fc3d8c2 999
+  s_1914908ed5a990::t_1368e43eea3480 1007
+  s_1914908ed5a990::t_807357c84ee996 995-998,1000-1006,1008-1027
+packages/db/src/webhook-endpoint.ts
+  s_1914908ed5a990::t_27320d4390c9a0 4
+  s_1914908ed5a990::t_458e820fc3d8c2 9-23,33-36,63-64
+  s_1914908ed5a990::t_b71b186740ad96 88,90
+  s_1914908ed5a990::t_d5d1e3497505eb 144-147,149-163,165-171,173-184,188-190
+  s_1914908ed5a990::t_0fb9692840f4b7 1-3,5-8,24-32,37-44,46-62,65-87,89,91-143,148,164,172,185-187,191
+  s_1914908ed5a990::t_24a00d9af14fb8 45
+packages/jobs/src/queue-names.ts
+  s_1914908ed5a990::t_807357c84ee996 6
+packages/db/prisma/migrations/20261128000000_add_webhook_delivery/migration.sql
+  s_1914908ed5a990::t_c07f076a3fcf4c 1-102
+pnpm-lock.yaml
+  s_1914908ed5a990::t_31569625167306 439-441,485-487
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4d682c00d01fcf9bbd36a77a726ed6bb372a8bf8",
+  "prompts": {},
+  "sessions": {
+    "s_1914908ed5a990": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22283-7524-7623-b544-1545720652ee",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
