@@ -38,7 +38,6 @@ type HistoryInput = Parameters<WebhooksClient["history"]["query"]>[0];
 type Filters = Pick<HistoryInput, "search" | "eventType" | "outcome">;
 type Cursor = NonNullable<HistoryInput["cursor"]>;
 type Attempt = Awaited<ReturnType<WebhooksClient["history"]["query"]>>["items"][number];
-type LatestResult = Awaited<ReturnType<WebhooksClient["deliveryResults"]["query"]>>["latestProduction"];
 
 const defaultFilters: Filters = { outcome: "all" };
 const attemptStatus = {
@@ -75,12 +74,6 @@ function Status({ status, httpStatus }: Pick<Attempt, "status" | "httpStatus">) 
       {httpStatus !== null ? ` · ${httpStatus}` : ""}
     </Badge>
   );
-}
-
-function LatestStatus({ result }: { result: LatestResult }) {
-  if (!result) return <span className="text-parcelis-gray">No deliveries yet</span>;
-  const attempt = result.attempts[0];
-  return <Status status={attempt?.status ?? result.status} httpStatus={attempt?.httpStatus ?? null} />;
 }
 
 function AttemptDetails({
@@ -264,12 +257,6 @@ function History({
       return state.data?.items.some(({ status }) => status === "queued" || status === "sending") ? 2_000 : 15_000;
     },
   });
-  const latest = useQuery({
-    queryKey: [...queryKey, "deliveryResults", endpoint.id],
-    queryFn: () => client.deliveryResults.query({ endpointId: endpoint.id }),
-    refetchInterval: ({ state }) =>
-      state.data?.latestTest?.status === "queued" || state.data?.latestProduction?.status === "queued" ? 2_000 : 15_000,
-  });
   async function showNewest() {
     setSearch("");
     changeFilters(defaultFilters);
@@ -301,22 +288,6 @@ function History({
                   {endpoint.enabled ? "Enabled" : "Paused"}
                 </Badge>
               </div>
-              {latest.data ? (
-                <dl className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <dt>Latest production</dt>
-                    <dd>
-                      <LatestStatus result={latest.data.latestProduction} />
-                    </dd>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <dt>Latest test</dt>
-                    <dd aria-live="polite">
-                      <LatestStatus result={latest.data.latestTest} />
-                    </dd>
-                  </div>
-                </dl>
-              ) : null}
               {!endpoint.enabled ? (
                 <p id="paused-webhook-test" className="text-sm text-parcelis-gray">
                   Enable this webhook in Edit to send a test.

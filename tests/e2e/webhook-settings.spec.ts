@@ -8,21 +8,6 @@ test("manages webhooks and inspects, filters, and resends delivery attempts", as
   test.setTimeout(60_000);
   const endpointId = randomUUID();
   const createdAt = "2026-11-28T12:00:00Z";
-  const production = {
-    status: "sent",
-    createdAt,
-    attempts: [{ status: "sent", finishedAt: createdAt, httpStatus: 204 }],
-  };
-  const queued = {
-    status: "queued",
-    createdAt,
-    attempts: [{ status: "queued" }],
-  };
-  const failed = {
-    ...queued,
-    status: "failed",
-    attempts: [{ status: "failed", finishedAt: createdAt, httpStatus: 403, error: "http_error" }],
-  };
   const productionEventId = randomUUID();
   const testEventId = randomUUID();
   const productionAttempt = {
@@ -48,7 +33,6 @@ test("manages webhooks and inspects, filters, and resends delivery attempts", as
   const nextCursor = { createdAt, id: productionAttempt.id };
   let configured = false;
   let enabled = true;
-  let testReads = 0;
   let testRequested = false;
   let signingSecret: string | undefined;
   let destination = "https://receiver.parcelis.dev/private-hook?token=example";
@@ -85,13 +69,6 @@ test("manages webhooks and inspects, filters, and resends delivery attempts", as
                 enabled,
                 createdAt,
               };
-            break;
-          case "deliveryResults":
-            expect(input).toEqual({ endpointId });
-            data = {
-              latestProduction: hasProductionDelivery ? production : null,
-              latestTest: testRequested ? (testResent || testReads++ === 0 ? queued : failed) : null,
-            };
             break;
           case "history": {
             expect(input.endpointId).toBe(endpointId);
@@ -254,6 +231,9 @@ test("manages webhooks and inspects, filters, and resends delivery attempts", as
   const attempts = page.getByRole("table", { name: "Webhook delivery attempts" });
   await expect(attempts.getByRole("columnheader")).toHaveText(["Status", "Event", "Sent", "Actions"]);
   await expect(attempts.getByText(productionEventId)).toBeVisible();
+  await expect(attempts.getByText("Delivered · 204", { exact: true })).toBeVisible();
+  await expect(page.getByText("Latest production", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Latest test", { exact: true })).toHaveCount(0);
   await attempts.getByRole("button", { name: `Details for attempt 1 of event ${productionEventId}` }).click();
   const detail = page.getByRole("dialog", { name: "Delivery attempt" });
   await expect(detail.getByText("HTTPS POST · application/json")).toBeVisible();
