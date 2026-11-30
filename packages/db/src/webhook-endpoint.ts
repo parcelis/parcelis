@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { BlockList, isIP } from "node:net";
-import { webhookEventTypeSchema, type WebhookEventType } from "@parcelis/schemas";
+import { webhookEventTypeSchema, webhookSigningSecretSchema, type WebhookEventType } from "@parcelis/schemas";
 import { Prisma, type PrismaClient, type WebhookEndpoint } from "@prisma/client";
 
 // Block lists for non-public IP addresses to prevent webhooks from targeting internal networks.
@@ -84,10 +84,14 @@ export function parseWebhookDestination(value: string) {
 type EndpointIdentity = Pick<WebhookEndpoint, "id" | "organizationId">;
 type ProtectedField = "destination" | "secret";
 
+export class WebhookEncryptionConfigurationError extends Error {}
+
 function getWebhookEncryptionKey() {
   const key = Buffer.from(process.env.WEBHOOK_ENDPOINT_ENCRYPTION_KEY ?? "", "base64");
   if (key.length !== 32) {
-    throw new Error("WEBHOOK_ENDPOINT_ENCRYPTION_KEY must be a base64-encoded 32-byte key.");
+    throw new WebhookEncryptionConfigurationError(
+      "WEBHOOK_ENDPOINT_ENCRYPTION_KEY must be a base64-encoded 32-byte key.",
+    );
   }
   return key;
 }
@@ -104,9 +108,9 @@ function protectWebhookField(endpoint: EndpointIdentity, field: ProtectedField, 
   return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString("base64");
 }
 
-function openWebhookField(endpoint: WebhookEndpoint, field: ProtectedField) {
+function openWebhookField(endpoint: EndpointIdentity, field: ProtectedField, ciphertext: string) {
   try {
-    const encrypted = Buffer.from(endpoint[`${field}Cipher`], "base64");
+    const encrypted = Buffer.from(ciphertext, "base64");
     const decipher = createDecipheriv("aes-256-gcm", getWebhookEncryptionKey(), encrypted.subarray(0, 12));
     decipher.setAAD(fieldContext(endpoint, field));
     decipher.setAuthTag(encrypted.subarray(12, 28));
@@ -117,17 +121,28 @@ function openWebhookField(endpoint: WebhookEndpoint, field: ProtectedField) {
 }
 
 export function openWebhookDestination(endpoint: WebhookEndpoint) {
-  return parseWebhookDestination(openWebhookField(endpoint, "destination"));
+  return parseWebhookDestination(openWebhookField(endpoint, "destination", endpoint.destinationCipher));
 }
 
 export function openWebhookSigningSecret(endpoint: WebhookEndpoint) {
-  return openWebhookField(endpoint, "secret");
+  return endpoint.secretCipher === null ? null : openWebhookField(endpoint, "secret", endpoint.secretCipher);
+}
+
+export class WebhookEndpointChangedError extends Error {}
+
+function matchesWebhookDestination(endpoint: WebhookEndpoint, destination: URL) {
+  try {
+    return openWebhookDestination(endpoint).href === destination.href;
+  } catch {
+    return false;
+  }
 }
 
 export async function configureWebhookEndpoint(
   prisma: PrismaClient,
   input: {
     organizationId: number;
+    expectedEndpointId?: string | null;
     destination?: string;
     signingSecret?: string;
     eventTypes?: WebhookEventType[];
@@ -137,25 +152,28 @@ export async function configureWebhookEndpoint(
   const { organizationId, signingSecret, enabled } = input;
   const destination = input.destination === undefined ? undefined : parseWebhookDestination(input.destination);
   const eventTypes = input.eventTypes?.map((type) => webhookEventTypeSchema.parse(type));
-  if (signingSecret !== undefined && (signingSecret.length < 16 || Buffer.byteLength(signingSecret) > 512)) {
+  if (signingSecret !== undefined && !webhookSigningSecretSchema.safeParse(signingSecret).success) {
     throw new Error("Webhook signing secrets must contain at least 16 characters and at most 512 bytes.");
   }
 
   return prisma.$transaction(
     async (tx) => {
       const current = await tx.webhookEndpoint.findUnique({ where: { organizationId } });
+      if (input.expectedEndpointId !== undefined && (current?.id ?? null) !== input.expectedEndpointId) {
+        throw new WebhookEndpointChangedError();
+      }
       const select = { id: true, enabled: true, eventTypes: true } as const;
 
       if (!current) {
-        if (!destination || !signingSecret || !eventTypes || eventTypes.length === 0) {
-          throw new Error("A webhook destination, signing secret, and event subscription are required.");
+        if (!destination || !eventTypes || eventTypes.length === 0) {
+          throw new Error("A webhook destination and event subscription are required.");
         }
         const endpoint = { id: randomUUID(), organizationId };
         return tx.webhookEndpoint.create({
           data: {
             ...endpoint,
             destinationCipher: protectWebhookField(endpoint, "destination", destination.href),
-            secretCipher: protectWebhookField(endpoint, "secret", signingSecret),
+            secretCipher: signingSecret === undefined ? null : protectWebhookField(endpoint, "secret", signingSecret),
             eventTypes: [...new Set(eventTypes)],
             enabled: enabled ?? false,
           },
@@ -163,7 +181,7 @@ export async function configureWebhookEndpoint(
         });
       }
 
-      const destinationChanged = destination && openWebhookDestination(current).href !== destination.href;
+      const destinationChanged = destination && !matchesWebhookDestination(current, destination);
       const paused = current.enabled && enabled === false;
       const subscriptionRemoved =
         eventTypes && current.eventTypes.some((type) => !eventTypes.some((event) => event === type));

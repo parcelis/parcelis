@@ -962,7 +962,7 @@ model WebhookEndpoint {
   destinationCipher String
   destinationId     String       @default(uuid())
   dispatchVersion   String       @default(uuid())
-  secretCipher      String
+  secretCipher      String?
   eventTypes        String[]
   enabled           Boolean
   createdAt         DateTime     @default(now())

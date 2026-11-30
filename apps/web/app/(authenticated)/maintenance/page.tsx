@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -19,6 +19,7 @@ import {
   Search,
   StickyNote,
   Trash2,
+  Webhook,
   Wrench,
   WrenchOff,
 } from "lucide-react";
@@ -51,8 +52,9 @@ import {
   maintenanceTicketStatuses,
   maintenanceDashboardFiltersSchema,
   formatMaintenanceTicketNumber,
+  maintenanceTicketCreatedWebhookType,
 } from "@parcelis/schemas";
-import { apiClient } from "../../../components/api-client";
+import { apiClient, createApiClient, queryKeys } from "../../../components/api-client";
 import { LoadingState } from "../../../components/loading-state";
 import { MaintenanceDrawer } from "../../../components/maintenance-drawer";
 import { uploadMaintenanceImage } from "../../../components/maintenance-image-upload";
@@ -118,6 +120,14 @@ export default function MaintenancePage() {
 }
 
 function MaintenancePageContent() {
+  const pathname = usePathname();
+  const organizationSlug = pathname.match(/^\/o\/([^/]+)/)?.[1];
+  const organizationQuery = useQuery({
+    queryKey: [...queryKeys.organizations.active, pathname],
+    queryFn: () => createApiClient(organizationSlug).organizations.active.query(),
+  });
+  const canManageWebhooks =
+    organizationQuery.isSuccess && ["owner", "administrator"].includes(organizationQuery.data.role);
   const router = useRouter();
   const searchParams = useSearchParams();
   const filters = maintenanceDashboardFiltersSchema.parse({
@@ -329,16 +339,28 @@ function MaintenancePageContent() {
         subjectLabel={notesTicket?.title ?? "Maintenance Ticket"}
       />
       <section className="transition-[padding] duration-200 lg:pl-[var(--parcelis-sidebar-width)]">
-        <header className="parcelis-mobile-nav-header sticky top-0 z-10 flex min-h-16 items-center justify-between border-b border-parcelis-border bg-white/90 px-4 backdrop-blur md:px-8">
+        <header className="parcelis-mobile-nav-header sticky top-0 z-10 flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-parcelis-border bg-white/90 px-4 py-2 backdrop-blur md:px-8">
           <div className="flex items-center gap-2">
             <Button asChild className="min-w-40" variant="secondary">
               <Link href="/">Portfolio</Link>
             </Button>
           </div>
-          <Button className="min-w-40" onClick={() => setDrawerOpen(true)}>
-            <Plus className="h-4 w-4" />
-            New Maintenance Item
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {canManageWebhooks ? (
+              <Button asChild className="min-w-40" variant="secondary">
+                <Link
+                  href={`${organizationSlug ? `/o/${organizationSlug}` : ""}/settings/organization/webhooks?event=${maintenanceTicketCreatedWebhookType}`}
+                >
+                  <Webhook className="size-4" />
+                  Manage webhooks
+                </Link>
+              </Button>
+            ) : null}
+            <Button className="min-w-40" onClick={() => setDrawerOpen(true)}>
+              <Plus className="h-4 w-4" />
+              New Maintenance Item
+            </Button>
+          </div>
         </header>
         <div className="parcelis-page-shell">
           <section className="mb-6 flex flex-col gap-5 rounded-lg bg-parcelis-charcoal p-6 text-white md:flex-row md:items-end md:justify-between">
