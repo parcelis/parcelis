@@ -1,0 +1,19 @@
+tests/e2e/webhook-settings.spec.ts
+  s_d7a764eecd3206::t_9fe1d8029a2ec2 234-236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f2380fc9f38fd6c1b0316233370bc904e4ac628f",
+  "prompts": {},
+  "sessions": {
+    "s_d7a764eecd3206": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a225bf-b6d4-76b3-92a9-afaccae32160",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
