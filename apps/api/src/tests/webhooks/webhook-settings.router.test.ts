@@ -33,11 +33,112 @@ test("every webhook operation requires an organization owner or administrator", 
     await assert.rejects(webhooks.get(), { code: "FORBIDDEN" });
     await assert.rejects(webhooks.destination({ endpointId }), { code: "FORBIDDEN" });
     await assert.rejects(webhooks.deliveryResults({ endpointId }), { code: "FORBIDDEN" });
+    await assert.rejects(webhooks.history({ endpointId }), { code: "FORBIDDEN" });
+    await assert.rejects(webhooks.attempt({ endpointId, attemptId: randomUUID() }), { code: "FORBIDDEN" });
+    await assert.rejects(webhooks.resend({ endpointId, deliveryId: randomUUID() }), { code: "FORBIDDEN" });
     await assert.rejects(webhooks.create(settings), { code: "FORBIDDEN" });
     await assert.rejects(webhooks.update({ endpointId, enabled: false }), { code: "FORBIDDEN" });
     await assert.rejects(webhooks.sendTest({ endpointId }), { code: "FORBIDDEN" });
     await assert.rejects(webhooks.delete({ endpointId }), { code: "FORBIDDEN" });
   }
+});
+
+test("attempt history is scoped, filtered, paginated, and redacted", async (t) => {
+  const endpointId = randomUUID();
+  const destinationId = randomUUID();
+  const deliveryId = randomUUID();
+  const now = new Date("2026-11-30T12:00:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const entries = Array.from({ length: 26 }, () => ({ id: randomUUID(), createdAt: now }));
+  const endpoint = { id: endpointId, destinationId, enabled: true, eventTypes: [eventType] };
+  const delivery = { id: deliveryId, kind: "production", eventType, destinationId, status: "failed" };
+  const attempt = {
+    ...entries[0],
+    status: "failed",
+    number: 1,
+    startedAt: now,
+    finishedAt: now,
+    durationMs: 12,
+    error: "http_error",
+    httpStatus: 500,
+    delivery,
+  };
+  const sample = {
+    schemaVersion: 1,
+    occurredAt: now,
+    snapshot: {
+      id: 1,
+      ticketNumber: 1001,
+      title: "Example maintenance ticket",
+      propertyId: 1,
+      unitIds: [1],
+      categoryId: null,
+      priority: "medium",
+      status: "new",
+      createdAt: now.toISOString(),
+    },
+  };
+  const sampleQuery = t.mock.fn(async ({ where }: Prisma.WebhookDeliveryFindFirstArgs) => {
+    assert.deepEqual(where, { id: deliveryId, endpointId, organizationId: 7, kind: "test" });
+    return sample;
+  });
+  const findMany = t.mock.fn(async ({ select }: Prisma.WebhookAttemptFindManyArgs) => {
+    assert.equal(
+      select?.delivery && typeof select.delivery === "object" && select.delivery.select?.snapshot,
+      undefined,
+    );
+    return entries;
+  });
+  const database = {
+    webhookEndpoint: {
+      findUnique: async ({ where }: Prisma.WebhookEndpointFindUniqueArgs) =>
+        where.organizationId === 7 && where.id === endpointId ? endpoint : null,
+    },
+    webhookAttempt: {
+      findMany,
+      findFirst: async ({ where }: Prisma.WebhookAttemptFindFirstArgs) => {
+        assert.deepEqual(where, { id: attempt.id, organizationId: 7, delivery: { endpointId } });
+        return attempt;
+      },
+    },
+    webhookDelivery: { findFirst: sampleQuery },
+  };
+  const owner = caller(organization("owner"), database);
+  const other = caller(organization("owner", 8), database);
+  const input = { endpointId, attemptId: attempt.id! };
+  await assert.rejects(other.history({ endpointId }), { code: "NOT_FOUND" });
+  await assert.rejects(other.attempt(input), { code: "NOT_FOUND" });
+  assert.equal(findMany.mock.callCount(), 0);
+  const cursor = { createdAt: now.toISOString(), id: randomUUID() };
+  const first = await owner.history({ endpointId, cursor, search: "ABC", eventType, outcome: "failed" });
+  const [query] = findMany.mock.calls[0]!.arguments;
+  assert.equal(query.take, 26);
+  assert.deepEqual(query.where, {
+    organizationId: 7,
+    delivery: { endpointId, eventType },
+    createdAt: { gte: new Date("2026-11-29T12:00:00Z") },
+    status: { in: ["failed", "retrying"] },
+    AND: [
+      { OR: [{ id: { contains: "abc" } }, { deliveryId: { contains: "abc" } }] },
+      { OR: [{ createdAt: { lt: now } }, { createdAt: now, id: { lt: cursor.id } }] },
+    ],
+  });
+  assert.deepEqual(query.orderBy, [{ createdAt: "desc" }, { id: "desc" }]);
+  assert.equal(first.items.length, 25);
+  assert.deepEqual(first.nextCursor, { createdAt: now.toISOString(), id: entries[24]?.id });
+
+  const production = await owner.attempt(input);
+  assert.equal(production.sample, null);
+  assert.equal(production.canResend, true);
+  assert.equal(sampleQuery.mock.callCount(), 0);
+  assert.deepEqual(production.delivery, { id: deliveryId, kind: "production", eventType });
+  delivery.kind = "test";
+  assert.deepEqual((await owner.attempt(input)).sample?.data, sample.snapshot);
+  endpoint.enabled = false;
+  assert.equal((await owner.attempt(input)).canResend, false);
+  endpoint.enabled = true;
+  endpoint.destinationId = randomUUID();
+  assert.equal((await owner.attempt(input)).canResend, false);
 });
 
 test("saving an unsigned webhook explains a missing or invalid encryption key", async (t) => {
@@ -84,7 +185,9 @@ test("owners and administrators manage one encrypted webhook and queue synthetic
   const database = {
     webhookEndpoint: {
       findUnique: async ({ where }: Prisma.WebhookEndpointFindUniqueArgs) =>
-        endpoint && endpoint.organizationId === where.organizationId && (where.id === undefined || endpoint.id === where.id)
+        endpoint &&
+        endpoint.organizationId === where.organizationId &&
+        (where.id === undefined || endpoint.id === where.id)
           ? endpoint
           : null,
       findFirst: async ({ where }: Prisma.WebhookEndpointFindFirstArgs) =>

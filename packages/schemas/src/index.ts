@@ -1032,6 +1032,15 @@ export const webhookSigningSecretSchema = z
   .refine((secret) => new TextEncoder().encode(secret).length <= 512, "Signing secrets must be at most 512 bytes.");
 
 export const webhookEndpointIdInputSchema = z.object({ endpointId: z.uuid() }).strict();
+export const webhookHistoryOutcomeSchema = z.enum(["all", "success", "failed"]);
+export const webhookHistoryInputSchema = webhookEndpointIdInputSchema.extend({
+  search: z.string().trim().max(36).optional(),
+  eventType: webhookEventTypeSchema.optional(),
+  outcome: webhookHistoryOutcomeSchema.default("all"),
+  cursor: z.object({ createdAt: z.iso.datetime(), id: z.uuid() }).strict().optional(),
+});
+export const webhookAttemptInputSchema = webhookEndpointIdInputSchema.extend({ attemptId: z.uuid() });
+export const resendWebhookDeliveryInputSchema = webhookEndpointIdInputSchema.extend({ deliveryId: z.uuid() });
 export const createWebhookEndpointInputSchema = z
   .object({
     destination: webhookDestinationInputSchema,
