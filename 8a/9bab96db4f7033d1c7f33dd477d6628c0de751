@@ -1,0 +1,48 @@
+tests/e2e/webhook-settings.spec.ts
+  s_d7a764eecd3206::t_36e39ba7c7686c 7,26-48,56,58-59,73,93-110,114-123,125-131,220-222,224,226-227,229-230,232,247-248,251-261,267,269-283
+  s_d7a764eecd3206::t_9563ea82303aee 264-266,268
+  s_d7a764eecd3206::t_e6f509673393b2 111
+  s_d7a764eecd3206::t_e0dca997f545d3 124
+apps/api/src/tests/webhooks/webhook-settings.router.test.ts
+  s_d7a764eecd3206::t_2cef379d752ce1 36-38,46-77,79-87,89-141
+  s_d7a764eecd3206::t_63469a560c6596 78,88,142-143,188-190
+packages/db/src/webhook-delivery.ts
+  s_d7a764eecd3206::t_c2a3635d488cdd 131,133,136
+packages/db/prisma/migrations/20261130000000_index_webhook_attempt_history/migration.sql
+  s_d7a764eecd3206::t_c2a3635d488cdd 1
+apps/web/app/(authenticated)/settings/organization/webhooks/webhook-form.tsx
+  s_d7a764eecd3206::t_95d4a42d70522c 1-12,24-146,150-244
+  s_d7a764eecd3206::t_99ecd1411effe5 13-23,147-149
+apps/web/app/(authenticated)/settings/organization/webhooks/page.tsx
+  s_d7a764eecd3206::t_95d4a42d70522c 3,5-6,32,36-37,112,133-137,232-233,240-241
+  s_d7a764eecd3206::t_99ecd1411effe5 8,115-117,234-239
+packages/schemas/src/index.ts
+  s_d7a764eecd3206::t_c2a3635d488cdd 1035-1043
+apps/web/app/(authenticated)/settings/organization/webhooks/logs/page.tsx
+  s_d7a764eecd3206::t_99ecd1411effe5 9-29,45-50,70-75,87-92,113-115,120-125,136-138,144-199,204-206,210-214,218-220,233-242,289-292,300-302,307-310,313-316,319-323,328-330,338-339,343-347,349-355,358-364,370-372,376-382,384-388,391-397,407-409,418-423,429-431,434-442,445-447,449-456,461-465,472-479,481-490,497-515,524-541,545-548,557-559
+  s_d7a764eecd3206::t_22bc2740c7f6ca 1-8,30-44,51-69,76-86,93-112,116-119,126-135,139-143,200-203,207-209,215-217,221-232,243-288,293-299,303-306,311-312,317-318,324-327,331-337,340-342,348,356-357,365-369,373-375,383,389-390,398-406,410-417,424-428,432-433,443-444,448,457-460,466-471,480,491-496,516-523,542-544,549-556,560-562
+packages/db/prisma/schema.prisma
+  s_d7a764eecd3206::t_c2a3635d488cdd 1014
+apps/api/src/router/webhook-settings.router.ts
+  s_d7a764eecd3206::t_99ecd1411effe5 71-72,129-133,153-158,172-173,193-219,227-231
+  s_d7a764eecd3206::t_ccb22cc6783493 9,13-14,16,18,39-52,138-152,159-171,174-192,220-226,232
+apps/web/app/(authenticated)/settings/organization/webhooks/webhook-settings-layout.tsx
+  s_d7a764eecd3206::t_99ecd1411effe5 48
+  s_d7a764eecd3206::t_95d4a42d70522c 1-47,49-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8a9bab96db4f7033d1c7f33dd477d6628c0de751",
+  "prompts": {},
+  "sessions": {
+    "s_d7a764eecd3206": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a225bf-b6d4-76b3-92a9-afaccae32160",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
