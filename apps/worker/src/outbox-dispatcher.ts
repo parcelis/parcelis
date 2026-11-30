@@ -13,10 +13,12 @@ import {
   getNotificationEmailJobReference,
   getOutboxEventContract,
   getOutboxEventJobId,
+  getWebhookJobId,
   notificationEmailDeliveryJobSchema,
   notificationEmailJobName,
   outboxEventTypes,
   parseOutboxEventPayload,
+  queueNames,
   workerHeartbeatIntervalMs,
 } from "@parcelis/jobs";
 import type { Queue } from "bullmq";
@@ -26,6 +28,11 @@ const pollIntervalMs = 1_000;
 const notificationRecoveryIntervalMs = 60_000;
 const notificationRecoveryBatchSize = 100;
 const jobRetryOptions = { attempts: 3, backoff: { type: "exponential" as const, delay: 1_000 } };
+const webhookJobOptions = {
+  ...jobRetryOptions,
+  removeOnComplete: { age: 86_400, count: 1_000 },
+  removeOnFail: { age: 86_400, count: 1_000 },
+};
 
 // Extracts the error message from an unknown error object. If the error is an instance of Error, returns its message; otherwise, converts it to a string.
 function getErrorMessage(error: unknown) {
@@ -40,6 +47,7 @@ function getOutboxJob(event: OutboxEvent) {
   }
   return {
     contract,
+    jobId: "attemptId" in payload ? getWebhookJobId(payload.attemptId) : getOutboxEventJobId(event.id),
     jobData: contract.jobSchema.parse(
       event.eventType === outboxEventTypes.notificationEmail
         ? getNotificationEmailJobReference(event)
@@ -89,21 +97,21 @@ export async function dispatchOutboxEvent(prisma: PrismaClient, queues: Map<stri
     return;
   }
 
-  let contract;
-  let jobData;
-  let delay;
+  let job;
 
   try {
-    ({ contract, jobData, delay } = getOutboxJob(event));
+    job = getOutboxJob(event);
   } catch (error) {
     await markOutboxEventFailed(prisma, {
       id: event.id,
       claimToken,
-      error: getErrorMessage(error),
+      error:
+        event.eventType === outboxEventTypes.webhookDelivery ? "Invalid webhook outbox event." : getErrorMessage(error),
     });
     return;
   }
 
+  const { contract, jobId, jobData, delay } = job;
   const queue = queues.get(contract.queueName);
 
   if (!queue) {
@@ -117,9 +125,9 @@ export async function dispatchOutboxEvent(prisma: PrismaClient, queues: Map<stri
 
   try {
     await queue.add(contract.jobName, jobData, {
-      jobId: getOutboxEventJobId(event.id),
+      jobId,
       ...(delay ? { delay } : {}),
-      ...jobRetryOptions,
+      ...(contract.queueName === queueNames.webhooks ? webhookJobOptions : jobRetryOptions),
     });
   } catch (error) {
     try {
@@ -138,6 +146,49 @@ export async function dispatchOutboxEvent(prisma: PrismaClient, queues: Map<stri
     await markOutboxEventDispatched(prisma, { id: event.id, claimToken });
   } catch (error) {
     console.error(`[parcelis] Could not mark outbox event ${event.id} as dispatched: ${getErrorMessage(error)}`);
+  }
+}
+
+export async function reconcileDispatchedWebhookJobs(prisma: PrismaClient, queue: Queue) {
+  let lastAttemptId: string | undefined;
+  const now = new Date();
+
+  while (true) {
+    const attempts = await prisma.webhookAttempt.findMany({
+      where: {
+        id: lastAttemptId ? { gt: lastAttemptId } : undefined,
+        delivery: { status: "queued" },
+        outboxEvent: { status: OutboxEventStatus.dispatched, availableAt: { lte: now } },
+        OR: [{ status: "queued" }, { status: "sending", lockedUntil: { lte: now } }],
+      },
+      select: { id: true, outboxEvent: true },
+      orderBy: { id: "asc" },
+      take: 100,
+    });
+
+    for (const { id, outboxEvent } of attempts) {
+      lastAttemptId = id;
+      try {
+        const { contract, jobId, jobData } = getOutboxJob(outboxEvent);
+        if (contract.queueName !== queue.name || jobId !== getWebhookJobId(id)) {
+          throw new Error("Webhook outbox reference does not match the attempt.");
+        }
+
+        const job = await queue.getJob(jobId);
+        const state = await job?.getState();
+        if (job && (state === "failed" || state === "completed")) {
+          await job.retry(state, { resetAttemptsMade: true, resetAttemptsStarted: true });
+        } else if (!job || state === "unknown") {
+          // BullMQ deduplicates by job ID even when the record has no queue state.
+          if (job) await job.remove();
+          await queue.add(contract.jobName, jobData, { jobId, ...webhookJobOptions });
+        }
+      } catch {
+        console.error(`[parcelis] Could not recover webhook attempt ${id}.`);
+      }
+    }
+
+    if (attempts.length < 100) return;
   }
 }
 
@@ -258,6 +309,8 @@ export function startOutboxDispatcher(
 
       if (Date.now() >= nextNotificationRecoveryAt) {
         nextNotificationRecoveryAt = Date.now() + notificationRecoveryIntervalMs;
+        const webhookQueue = queues.get(queueNames.webhooks);
+        if (webhookQueue) await reconcileDispatchedWebhookJobs(prisma, webhookQueue);
         await reconcileDispatchedNotificationJobs(prisma, queues);
       }
       if (onSuccessfulPoll && !heartbeatInProgress && Date.now() >= nextHeartbeatAt) {

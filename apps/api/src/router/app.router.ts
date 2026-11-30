@@ -106,6 +106,7 @@ import {
   PrismaClient,
   UnitType,
   type UserRole,
+  queueMaintenanceTicketCreatedWebhook,
   replayFailedOutboxEvent,
   recordOutboxEvent,
 } from "@parcelis/db";
@@ -4229,22 +4230,37 @@ export const appRouter = router({
           });
         }
 
-        return ctx.prisma.maintenanceTicket.create({
-          data: {
-            organizationId: ctx.organization.organizationId,
-            propertyId: input.propertyId,
-            title: input.ticketTitle,
-            description: input.description || null,
-            categoryId: input.categoryId,
-            isUrgent: priority === "urgent",
-            priority,
-            consentToEnter: input.consentToEnter,
-            requestedByType: input.requestedByType,
-            requestedByTenantId: input.requestedByType === "tenant" ? input.requestedById : null,
-            requestedByLandlordId: input.requestedByType === "landlord" ? input.requestedById : null,
-            unitLabel: units.length === 1 ? (units[0]?.name ?? null) : null,
-            units: { create: units.map((unit) => ({ unitId: unit.id })) },
-          },
+        const organizationId = ctx.organization.organizationId;
+        return ctx.prisma.$transaction(async (tx) => {
+          const ticket = await tx.maintenanceTicket.create({
+            data: {
+              organizationId,
+              propertyId: input.propertyId,
+              title: input.ticketTitle,
+              description: input.description || null,
+              categoryId: input.categoryId,
+              isUrgent: priority === "urgent",
+              priority,
+              consentToEnter: input.consentToEnter,
+              requestedByType: input.requestedByType,
+              requestedByTenantId: input.requestedByType === "tenant" ? input.requestedById : null,
+              requestedByLandlordId: input.requestedByType === "landlord" ? input.requestedById : null,
+              unitLabel: units.length === 1 ? (units[0]?.name ?? null) : null,
+              units: { create: units.map((unit) => ({ unitId: unit.id })) },
+            },
+          });
+          await queueMaintenanceTicketCreatedWebhook(tx, organizationId, {
+            id: ticket.id,
+            ticketNumber: ticket.ticketNumber,
+            title: ticket.title,
+            propertyId: ticket.propertyId,
+            unitIds: units.map((unit) => unit.id).sort((left, right) => left - right),
+            categoryId: ticket.categoryId,
+            priority: ticket.priority,
+            status: ticket.status,
+            createdAt: ticket.createdAt.toISOString(),
+          });
+          return ticket;
         });
       }),
   }),

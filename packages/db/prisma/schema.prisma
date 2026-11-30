@@ -135,6 +135,37 @@ enum OutboxEventStatus {
   failed
 }
 
+enum WebhookDeliveryKind {
+  production
+  test
+}
+
+enum WebhookDeliveryStatus {
+  queued
+  sent
+  failed
+  canceled
+}
+
+enum WebhookAttemptStatus {
+  queued
+  sending
+  retrying
+  sent
+  failed
+  canceled
+}
+
+enum WebhookAttemptError {
+  endpoint_unavailable
+  invalid_configuration
+  invalid_destination
+  network_error
+  timeout
+  http_error
+  interrupted
+}
+
 enum NotificationDeliveryChannel {
   email
 }
@@ -206,6 +237,8 @@ model Organization {
   activityEvents        ActivityEvent[]
   outboxEvents          OutboxEvent[]
   notificationDeliveries NotificationDelivery[]
+  webhookEndpoint       WebhookEndpoint?
+  webhookDeliveries     WebhookDelivery[]
   defaultUsers          User[]                   @relation("UserDefaultOrganization")
   emailSettings         OrganizationEmailSettings?
   createdAt             DateTime                 @default(now())
@@ -885,6 +918,7 @@ model OutboxEvent {
   updatedAt      DateTime          @updatedAt
   organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   notificationDelivery NotificationDelivery?
+  webhookAttempt WebhookAttempt?
 
   @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, id])
@@ -919,6 +953,65 @@ model NotificationDelivery {
   @@unique([organizationId, outboxEventId])
   @@index([organizationId, status, createdAt, id])
   @@index([status, updatedAt, id])
+}
+
+model WebhookEndpoint {
+  id                String       @id @default(uuid())
+  organizationId    Int          @unique
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  destinationCipher String
+  destinationId     String       @default(uuid())
+  dispatchVersion   String       @default(uuid())
+  secretCipher      String
+  eventTypes        String[]
+  enabled           Boolean
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+}
+
+model WebhookDelivery {
+  id             String                @id @default(uuid())
+  organizationId Int
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  endpointId     String
+  destinationId  String
+  eventType      String
+  schemaVersion  Int
+  occurredAt     DateTime
+  snapshot       Json
+  kind           WebhookDeliveryKind
+  status         WebhookDeliveryStatus @default(queued)
+  createdAt      DateTime              @default(now())
+  attempts       WebhookAttempt[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, kind, createdAt, id])
+}
+
+model WebhookAttempt {
+  id              String               @id @default(uuid())
+  organizationId  Int
+  deliveryId      String
+  delivery        WebhookDelivery      @relation(fields: [organizationId, deliveryId], references: [organizationId, id], onDelete: Cascade)
+  outboxEventId   Int                  @unique
+  outboxEvent     OutboxEvent          @relation(fields: [organizationId, outboxEventId], references: [organizationId, id], onDelete: Cascade)
+  dispatchVersion String
+  number          Int
+  runNumber       Int
+  status          WebhookAttemptStatus @default(queued)
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  durationMs      Int?
+  httpStatus      Int?
+  error           WebhookAttemptError?
+  claimToken      String?
+  lockedUntil     DateTime?
+  createdAt       DateTime             @default(now())
+
+  @@unique([organizationId, outboxEventId])
+  @@unique([deliveryId, number])
+  @@index([organizationId, startedAt, id])
+  @@index([status, lockedUntil, id])
 }
 
 model MaintenanceAttachment {

@@ -992,6 +992,39 @@ export const activeMaintenanceTicketStatuses = ["new", "in_progress", "pending",
 export const terminalMaintenanceTicketStatuses = ["resolved", "closed", "canceled"] as const;
 export const maintenanceTicketStatusSchema = z.enum(maintenanceTicketStatuses);
 
+export const maintenanceTicketCreatedWebhookType = "maintenance.ticket.created";
+export const webhookDeliveryOutboxType = "webhook.deliver";
+export const webhookDeliveryVersion = 1;
+
+export const webhookDeliveryReferenceSchema = z.object({ organizationId: idSchema, attemptId: z.uuid() }).strict();
+
+export const maintenanceTicketCreatedWebhookSchema = z
+  .object({
+    id: z.uuid(),
+    type: z.literal(maintenanceTicketCreatedWebhookType),
+    version: z.literal(1),
+    occurredAt: z.iso.datetime(),
+    test: z.boolean(),
+    data: z
+      .object({
+        id: idSchema,
+        ticketNumber: idSchema,
+        title: z.string(),
+        propertyId: idSchema,
+        unitIds: z.array(idSchema),
+        categoryId: idSchema.nullable(),
+        priority: createMaintenanceTicketInputSchema.shape.priority.unwrap(),
+        status: maintenanceTicketStatusSchema,
+        createdAt: z.iso.datetime(),
+      })
+      .strict(),
+  })
+  .strict();
+export type MaintenanceTicketCreatedWebhook = z.infer<typeof maintenanceTicketCreatedWebhookSchema>;
+
+export const webhookEventTypeSchema = z.enum([maintenanceTicketCreatedWebhookType]);
+export type WebhookEventType = z.infer<typeof webhookEventTypeSchema>;
+
 export const maintenanceDashboardFiltersSchema = z.object({
   propertyId: idSchema.optional().catch(undefined),
   unitId: idSchema.optional().catch(undefined),
