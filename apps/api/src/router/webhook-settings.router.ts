@@ -6,11 +6,16 @@ import {
   openWebhookDestination,
   parseWebhookDestination,
   queueMaintenanceTicketWebhookTest,
+  resendFailedWebhookDelivery,
 } from "@parcelis/db";
 import {
   createWebhookEndpointInputSchema,
+  maintenanceTicketCreatedWebhookSchema,
+  resendWebhookDeliveryInputSchema,
   updateWebhookEndpointInputSchema,
+  webhookAttemptInputSchema,
   webhookEndpointIdInputSchema,
+  webhookHistoryInputSchema,
 } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { requireOrganizationAdministrator } from "../modules/authorization";
@@ -31,6 +36,20 @@ const deliveryResult = {
   },
 } as const satisfies Prisma.WebhookDeliverySelect;
 
+const historyPageSize = 25;
+const attemptMetadata = {
+  id: true,
+  status: true,
+  createdAt: true,
+  startedAt: true,
+  finishedAt: true,
+  durationMs: true,
+  httpStatus: true,
+  error: true,
+  number: true,
+  delivery: { select: { id: true, eventType: true, kind: true } },
+} as const satisfies Prisma.WebhookAttemptSelect;
+
 async function saveEndpoint(
   prisma: Parameters<typeof configureWebhookEndpoint>[0],
   input: Parameters<typeof configureWebhookEndpoint>[1],
@@ -49,7 +68,8 @@ async function saveEndpoint(
     if (error instanceof WebhookEncryptionConfigurationError) {
       throw new TRPCError({
         code: "PRECONDITION_FAILED",
-        message: "Webhook encryption is unavailable. Ask your deployment administrator to check WEBHOOK_ENDPOINT_ENCRYPTION_KEY.",
+        message:
+          "Webhook encryption is unavailable. Ask your deployment administrator to check WEBHOOK_ENDPOINT_ENCRYPTION_KEY.",
       });
     }
     if (
@@ -106,10 +126,109 @@ export const webhookSettingsRouter = router({
     const where = { organizationId, endpointId: input.endpointId, destinationId: endpoint.destinationId };
     const orderBy = [{ createdAt: "desc" }, { id: "desc" }] satisfies Prisma.WebhookDeliveryOrderByWithRelationInput[];
     const [latestProduction, latestTest] = await Promise.all([
-      ctx.prisma.webhookDelivery.findFirst({ where: { ...where, kind: "production" }, orderBy, select: deliveryResult }),
+      ctx.prisma.webhookDelivery.findFirst({
+        where: { ...where, kind: "production" },
+        orderBy,
+        select: deliveryResult,
+      }),
       ctx.prisma.webhookDelivery.findFirst({ where: { ...where, kind: "test" }, orderBy, select: deliveryResult }),
     ]);
     return { latestProduction, latestTest };
+  }),
+  history: manageWebhook.input(webhookHistoryInputSchema).query(async ({ ctx, input }) => {
+    const organizationId = ctx.organization.organizationId;
+    const endpoint = await ctx.prisma.webhookEndpoint.findUnique({
+      where: { id: input.endpointId, organizationId },
+      select: { id: true },
+    });
+    if (!endpoint) throw new TRPCError({ code: "NOT_FOUND", message: "Webhook endpoint not found." });
+
+    const search = input.search?.toLowerCase().replace(/[\\%_]/g, "\\$&");
+    const cursorDate = input.cursor && new Date(input.cursor.createdAt);
+    const attempts = await ctx.prisma.webhookAttempt.findMany({
+      where: {
+        organizationId,
+        delivery: { endpointId: endpoint.id, eventType: input.eventType },
+        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+        status:
+          input.outcome === "success"
+            ? "sent"
+            : input.outcome === "failed"
+              ? { in: ["failed", "retrying"] }
+              : undefined,
+        AND: [
+          ...(search ? [{ OR: [{ id: { contains: search } }, { deliveryId: { contains: search } }] }] : []),
+          ...(input.cursor && cursorDate
+            ? [{ OR: [{ createdAt: { lt: cursorDate } }, { createdAt: cursorDate, id: { lt: input.cursor.id } }] }]
+            : []),
+        ],
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: historyPageSize + 1,
+      select: attemptMetadata,
+    });
+    const items = attempts.slice(0, historyPageSize);
+    const last = items.at(-1);
+    const nextCursor =
+      last && attempts.length > historyPageSize ? { createdAt: last.createdAt.toISOString(), id: last.id } : null;
+    return { items, nextCursor };
+  }),
+  attempt: manageWebhook.input(webhookAttemptInputSchema).query(async ({ ctx, input }) => {
+    const organizationId = ctx.organization.organizationId;
+    const endpoint = await ctx.prisma.webhookEndpoint.findUnique({
+      where: { id: input.endpointId, organizationId },
+      select: { id: true, destinationId: true, enabled: true, eventTypes: true },
+    });
+    if (!endpoint) throw new TRPCError({ code: "NOT_FOUND", message: "Webhook endpoint not found." });
+
+    const attempt = await ctx.prisma.webhookAttempt.findFirst({
+      where: { id: input.attemptId, organizationId, delivery: { endpointId: endpoint.id } },
+      select: {
+        ...attemptMetadata,
+        delivery: { select: { ...attemptMetadata.delivery.select, destinationId: true, status: true } },
+      },
+    });
+    if (!attempt) throw new TRPCError({ code: "NOT_FOUND", message: "Webhook attempt not found." });
+
+    const {
+      delivery: { destinationId, status, ...delivery },
+      ...metadata
+    } = attempt;
+    const canResend =
+      attempt.status === "failed" &&
+      status === "failed" &&
+      endpoint.enabled &&
+      destinationId === endpoint.destinationId &&
+      endpoint.eventTypes.includes(delivery.eventType);
+    const sample =
+      delivery.kind === "test"
+        ? await ctx.prisma.webhookDelivery.findFirst({
+            where: { id: delivery.id, endpointId: endpoint.id, organizationId, kind: "test" },
+            select: { snapshot: true, schemaVersion: true, occurredAt: true },
+          })
+        : null;
+    const parsed =
+      sample &&
+      maintenanceTicketCreatedWebhookSchema.safeParse({
+        id: delivery.id,
+        type: delivery.eventType,
+        version: sample.schemaVersion,
+        occurredAt: sample.occurredAt.toISOString(),
+        test: true,
+        data: sample.snapshot,
+      });
+    return { ...metadata, delivery, canResend, sample: parsed?.success ? parsed.data : null };
+  }),
+  resend: manageWebhook.input(resendWebhookDeliveryInputSchema).mutation(async ({ ctx, input }) => {
+    const queued = await resendFailedWebhookDelivery(ctx.prisma, {
+      ...input,
+      organizationId: ctx.organization.organizationId,
+    });
+    if (!queued)
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: "Only failed deliveries to the original, enabled webhook destination can be resent.",
+      });
   }),
   create: manageWebhook.input(createWebhookEndpointInputSchema).mutation(async ({ ctx, input }) => {
     const { eventType, ...settings } = input;
