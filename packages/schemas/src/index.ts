@@ -1025,6 +1025,25 @@ export type MaintenanceTicketCreatedWebhook = z.infer<typeof maintenanceTicketCr
 export const webhookEventTypeSchema = z.enum([maintenanceTicketCreatedWebhookType]);
 export type WebhookEventType = z.infer<typeof webhookEventTypeSchema>;
 
+const webhookDestinationInputSchema = z.string().trim().min(1).max(2048);
+export const webhookSigningSecretSchema = z
+  .string()
+  .min(16, "Signing secrets must be at least 16 characters.")
+  .refine((secret) => new TextEncoder().encode(secret).length <= 512, "Signing secrets must be at most 512 bytes.");
+
+export const webhookEndpointIdInputSchema = z.object({ endpointId: z.uuid() }).strict();
+export const createWebhookEndpointInputSchema = z
+  .object({
+    destination: webhookDestinationInputSchema,
+    signingSecret: webhookSigningSecretSchema.optional(),
+    eventType: webhookEventTypeSchema,
+    enabled: z.boolean(),
+  })
+  .strict();
+export const updateWebhookEndpointInputSchema = webhookEndpointIdInputSchema.extend(
+  createWebhookEndpointInputSchema.partial().shape,
+);
+
 export const maintenanceDashboardFiltersSchema = z.object({
   propertyId: idSchema.optional().catch(undefined),
   unitId: idSchema.optional().catch(undefined),

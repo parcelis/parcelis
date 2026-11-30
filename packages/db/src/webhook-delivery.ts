@@ -17,7 +17,7 @@ type TicketSnapshot = MaintenanceTicketCreatedWebhook["data"];
 function subscribedEndpointWhere(
   organizationId: number,
   eventType: string,
-  identity?: Pick<WebhookDelivery, "endpointId" | "destinationId"> & { dispatchVersion?: string },
+  identity?: Partial<Pick<WebhookDelivery, "endpointId" | "destinationId">> & { dispatchVersion?: string },
 ): Prisma.WebhookEndpointWhereInput {
   return {
     organizationId,
@@ -63,9 +63,10 @@ async function queueMaintenanceTicketWebhook(
   organizationId: number,
   kind: "production" | "test",
   snapshot: TicketSnapshot,
+  endpointId?: string,
 ) {
   const endpoint = await tx.webhookEndpoint.findFirst({
-    where: subscribedEndpointWhere(organizationId, maintenanceTicketCreatedWebhookType),
+    where: subscribedEndpointWhere(organizationId, maintenanceTicketCreatedWebhookType, { endpointId }),
     select: endpointIdentity,
   });
   if (!endpoint) return null;
@@ -103,19 +104,25 @@ export function queueMaintenanceTicketCreatedWebhook(
   return queueMaintenanceTicketWebhook(tx, organizationId, "production", snapshot);
 }
 
-export function queueMaintenanceTicketWebhookTest(prisma: PrismaClient, organizationId: number) {
+export function queueMaintenanceTicketWebhookTest(prisma: PrismaClient, organizationId: number, endpointId?: string) {
   return prisma.$transaction((tx) =>
-    queueMaintenanceTicketWebhook(tx, organizationId, "test", {
-      id: 1,
-      ticketNumber: 1001,
-      title: "Example maintenance ticket",
-      propertyId: 1,
-      unitIds: [1],
-      categoryId: null,
-      priority: "medium",
-      status: "new",
-      createdAt: new Date().toISOString(),
-    }),
+    queueMaintenanceTicketWebhook(
+      tx,
+      organizationId,
+      "test",
+      {
+        id: 1,
+        ticketNumber: 1001,
+        title: "Example maintenance ticket",
+        propertyId: 1,
+        unitIds: [1],
+        categoryId: null,
+        priority: "medium",
+        status: "new",
+        createdAt: new Date().toISOString(),
+      },
+      endpointId,
+    ),
   );
 }
 
