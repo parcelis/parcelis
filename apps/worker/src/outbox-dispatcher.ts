@@ -179,6 +179,8 @@ export async function reconcileDispatchedWebhookJobs(prisma: PrismaClient, queue
         if (job && (state === "failed" || state === "completed")) {
           await job.retry(state, { resetAttemptsMade: true, resetAttemptsStarted: true });
         } else if (!job || state === "unknown") {
+          // BullMQ deduplicates by job ID even when the record has no queue state.
+          if (job) await job.remove();
           await queue.add(contract.jobName, jobData, { jobId, ...webhookJobOptions });
         }
       } catch {
