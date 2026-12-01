@@ -1,0 +1,23 @@
+apps/web/app/(authenticated)/settings/organization/webhooks/page.tsx
+  s_8e6eed9996d949::t_bfc2125dda3cb9 278-281
+  s_8e6eed9996d949::t_27ac0086f49200 412,414-417,490,521,526
+tests/e2e/webhook-settings.spec.ts
+  s_8e6eed9996d949::t_27ac0086f49200 10-11,62-63,222-227,233-244
+  s_8e6eed9996d949::t_bfc2125dda3cb9 37-38,82-91,150-162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b472df6efa8b55797d722802b398fbd0e5c330b",
+  "prompts": {},
+  "sessions": {
+    "s_8e6eed9996d949": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22dff-8fa1-7c13-8cb5-c0622ff3aedc",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
