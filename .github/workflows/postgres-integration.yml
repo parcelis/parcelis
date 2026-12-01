@@ -94,3 +94,7 @@ jobs:
           DATABASE_URL: postgresql://parcelis:parcelis@localhost:5432/parcelis_integration_test?schema=public
           LEASE_BILLING_INTEGRATION_TEST: "1"
         run: pnpm --filter @parcelis/api exec tsx --test src/tests/leases/lease-finalization.integration.test.ts
+      - if: matrix.suite == 'tenant-deletion'
+        env:
+          TENANT_DELETE_INTEGRATION_TEST: "1"
+        run: pnpm --filter @parcelis/api exec tsx --test src/tests/tenants/tenant-delete.integration.test.ts

@@ -2818,123 +2818,83 @@ export const appRouter = router({
           throw error;
         }
       }),
-    /** Permanently deletes a tenant and their lease history. */
+    /** Permanently deletes a tenant without finalized leases or financial history. */
     delete: permissionProcedure("tenants", "delete")
       .input(tenantByIdInputSchema)
       .mutation(async ({ ctx, input }) => {
-        await ctx.prisma.tenant.findFirstOrThrow({
-          where: { id: input.id, organizationId: ctx.organization.organizationId },
-        });
-        const [lease, invoice] = await Promise.all([
-          ctx.prisma.leaseTenant.findFirst({ where: { tenantId: input.id }, select: { leaseId: true } }),
-          ctx.prisma.invoice.findFirst({ where: { tenantId: input.id }, select: { id: true } }),
-        ]);
-        if (lease) await requirePermission(ctx.prisma, ctx.user.role, "leases", "delete");
-        if (invoice) await requirePermission(ctx.prisma, ctx.user.role, "invoices", "delete");
-        await ctx.prisma.$transaction(
-          async (tx) => {
-            const payment = await tx.invoicePayment.findFirst({
-              where: { OR: [{ tenantId: input.id }, { invoice: { tenantId: input.id } }] },
-              select: { id: true },
-            });
-            if (payment) {
-              throw new TRPCError({
-                code: "CONFLICT",
-                message: "A tenant with payment history cannot be deleted.",
-              });
-            }
-
-            const organizationId = ctx.organization.organizationId;
-            const today = getCalendarDate(new Date(), ctx.organization.organization.timeZone);
-            const tenantLeases = await tx.leaseTenant.findMany({
-              where: { organizationId, tenantId: input.id },
-              include: {
-                priorPeriods: leaseRosterPeriodSelect.priorPeriods,
-                lease: { select: { status: true, amendmentEffectiveOn: true } },
-              },
-            });
-            const leasesByRosterDate = new Map<string, number[]>();
-            for (const assignment of tenantLeases) {
-              if (assignment.lease.status === LeaseStatus.draft) continue;
-              const effectiveOn = assignment.lease.amendmentEffectiveOn?.toISOString().slice(0, 10);
-              const dates = effectiveOn && effectiveOn > today ? [today, effectiveOn] : [today];
-              for (const date of dates) {
-                if (!isOnLeaseRoster(assignment, new Date(date))) continue;
-                const ids = leasesByRosterDate.get(date) ?? [];
-                ids.push(assignment.leaseId);
-                leasesByRosterDate.set(date, ids);
-              }
-            }
-            for (const [date, leaseIds] of leasesByRosterDate) {
-              const remaining = await tx.leaseTenant.findMany({
-                where: {
-                  organizationId,
-                  leaseId: { in: leaseIds },
-                  tenantId: { not: input.id },
-                  ...leaseRosterWhere(date),
+        const where = { id: input.id, organizationId: ctx.organization.organizationId };
+        try {
+          await ctx.prisma.$transaction(
+            async (tx) => {
+              const tenant = await tx.tenant.findFirstOrThrow({
+                where,
+                select: {
+                  leases: {
+                    where: {
+                      lease: {
+                        OR: [{ status: { not: LeaseStatus.draft } }, { invoices: { some: {} } }],
+                      },
+                    },
+                    select: { leaseId: true },
+                    take: 1,
+                  },
+                  _count: {
+                    select: {
+                      leases: true,
+                      invoices: true,
+                      invoiceRecipients: true,
+                      paymentsMade: true,
+                      invoicePayments: true,
+                    },
+                  },
                 },
-                select: { leaseId: true },
-                distinct: ["leaseId"],
               });
-              if (remaining.length !== leaseIds.length) {
+              const { leases, invoices, invoiceRecipients, paymentsMade, invoicePayments } = tenant._count;
+              if (tenant.leases.length || invoices || invoiceRecipients || paymentsMade || invoicePayments) {
                 throw new TRPCError({
                   code: "CONFLICT",
-                  message: "The last current or scheduled resident of a finalized lease cannot be deleted.",
+                  message: "This tenant cannot be deleted because they have a finalized lease or billing history.",
+                  cause: { reason: "protected_history" },
                 });
               }
-            }
+              if (leases) await requirePermission(tx, ctx.user.role, "leases", "delete");
 
-            const jointInvoices = await tx.invoice.findMany({
-              where: { organizationId, tenantId: input.id, recipients: { some: { tenantId: { not: input.id } } } },
-              select: {
-                id: true,
-                recipients: {
-                  where: { tenantId: { not: input.id } },
-                  orderBy: { tenantId: "asc" },
-                  take: 1,
-                  select: { tenantId: true },
-                },
-              },
+              const draftLeaseIds = leases
+                ? (
+                    await tx.leaseTenant.findMany({
+                      where: {
+                        organizationId: where.organizationId,
+                        tenantId: where.id,
+                        lease: { status: LeaseStatus.draft },
+                      },
+                      select: { leaseId: true },
+                    })
+                  ).map(({ leaseId }) => leaseId)
+                : [];
+              if (draftLeaseIds.length) {
+                await tx.lease.updateMany({
+                  where: { organizationId: where.organizationId, id: { in: draftLeaseIds }, status: LeaseStatus.draft },
+                  data: { revision: { increment: 1 } },
+                });
+              }
+              await tx.maintenanceTicket.updateMany({
+                where: { organizationId: where.organizationId, requestedByTenantId: where.id },
+                data: { requestedByType: null, requestedByTenantId: null },
+              });
+              await tx.tenant.delete({ where });
+            },
+            { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+          );
+        } catch (error) {
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "This tenant changed while deleting. Please try again.",
+              cause: { reason: "retry" },
             });
-            await Promise.all(
-              jointInvoices.map((invoice) => {
-                const replacementTenantId = invoice.recipients[0]?.tenantId;
-                if (!replacementTenantId) return Promise.resolve();
-                return tx.invoice.update({ where: { id: invoice.id }, data: { tenantId: replacementTenantId } });
-              }),
-            );
-
-            await tx.invoice.deleteMany({ where: { tenantId: input.id } });
-            await tx.leaseTenant.deleteMany({ where: { tenantId: input.id } });
-
-            const remainingLeaseTenants = await tx.leaseTenant.findMany({
-              where: {
-                organizationId,
-                leaseId: {
-                  in: tenantLeases
-                    .filter(({ lease }) => lease.status === LeaseStatus.draft)
-                    .map(({ leaseId }) => leaseId),
-                },
-              },
-              select: { leaseId: true },
-              distinct: ["leaseId"],
-            });
-            const remainingLeaseIds = new Set(remainingLeaseTenants.map(({ leaseId }) => leaseId));
-            const orphanedDraftIds = tenantLeases
-              .filter(({ leaseId, lease }) => lease.status === LeaseStatus.draft && !remainingLeaseIds.has(leaseId))
-              .map(({ leaseId }) => leaseId);
-            await tx.lease.deleteMany({
-              where: { organizationId, status: LeaseStatus.draft, id: { in: orphanedDraftIds } },
-            });
-
-            await tx.maintenanceTicket.updateMany({
-              where: { requestedByTenantId: input.id },
-              data: { requestedByType: null, requestedByTenantId: null },
-            });
-            await tx.tenant.delete({ where: { id: input.id } });
-          },
-          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-        );
+          }
+          throw error;
+        }
       }),
   }),
   invoices: router({

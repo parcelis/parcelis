@@ -32,6 +32,10 @@ test(
       throw error;
     });
     let prisma: PrismaClient | undefined;
+    const protectedTenant = {
+      code: "CONFLICT",
+      message: /cannot be deleted because they have a finalized lease or billing history/,
+    };
 
     try {
       prisma = new PrismaClient({
@@ -208,7 +212,7 @@ test(
         (await caller.leases.byId({ id: lease.id }))?.tenants.map(({ id }) => id),
         [tenant.id],
       );
-      await assert.rejects(caller.tenants.delete({ id: nextResident.id }), /last current or scheduled resident/);
+      await assert.rejects(caller.tenants.delete({ id: nextResident.id }), protectedTenant);
       const memberships = await prisma.leaseTenant.findMany({ where: { leaseId: lease.id } });
       const effectiveRoster = await prisma.leaseTenant.findMany({
         where: { leaseId: lease.id, ...leaseRosterWhere(effectiveOn) },
@@ -318,7 +322,7 @@ test(
 
       t.mock.timers.enable({ apis: ["Date"], now: new Date(`${effectiveOn}T12:00:00Z`).getTime() });
       try {
-        await assert.rejects(caller.tenants.delete({ id: nextResident.id }), /last current or scheduled resident/);
+        await assert.rejects(caller.tenants.delete({ id: nextResident.id }), protectedTenant);
         const returning = {
           ...amendment,
           expectedRevision: 6,
@@ -395,6 +399,7 @@ test(
       await caller.leases.finalizeDraft({ leaseId: sharedLease.id, expectedRevision: 4 });
       const jointInvoice = await prisma.invoice.findFirstOrThrow({
         where: { leaseId: sharedLease.id, periodStartsOn: futureStart },
+        include: { recipients: { orderBy: { tenantId: "asc" } } },
       });
       assert.equal(jointInvoice.tenantId, formerPrimary.id);
       const individualAmendment = {
@@ -405,10 +410,14 @@ test(
       };
       const individualPreview = await caller.leases.previewAmendment(individualAmendment);
       await caller.leases.applyAmendment({ ...individualAmendment, previewToken: individualPreview.previewToken });
-      await caller.tenants.delete({ id: formerPrimary.id });
-      const preservedJoint = await prisma.invoice.findUniqueOrThrow({ where: { id: jointInvoice.id } });
-      assert.equal(preservedJoint.tenantId, remainingResident.id);
-      assert.equal(preservedJoint.amountCents, jointInvoice.amountCents);
+      await assert.rejects(caller.tenants.delete({ id: formerPrimary.id }), protectedTenant);
+      assert.deepEqual(
+        await prisma.invoice.findUniqueOrThrow({
+          where: { id: jointInvoice.id },
+          include: { recipients: { orderBy: { tenantId: "asc" } } },
+        }),
+        jointInvoice,
+      );
 
       const rollingLease = await createDraft("Rolling lease", new Date(Date.UTC(futureYear - 2, 0, 1)));
       await prisma.lease.update({
