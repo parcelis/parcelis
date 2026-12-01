@@ -302,5 +302,17 @@ test(
     }
     assert.equal((await attemptsFor(exhausted)).length, 5);
     assert.equal((await prisma.webhookDelivery.findUniqueOrThrow({ where: { id: exhausted } })).status, "failed");
+
+    await prisma.webhookEndpoint.deleteMany({ where: { organizationId } });
+    await configureWebhookEndpoint(prisma, { organizationId, destination, eventTypes: config.eventTypes, enabled: true });
+    simulateNetworkError = false;
+    const unsigned = await enqueueTest();
+    assert.equal((await runAttempt(unsigned)).status, "sent");
+    const unsignedPost = posts.at(-1);
+    assert.ok(unsignedPost);
+    assert.equal(unsignedPost.event.id, unsigned);
+    assert.equal(unsignedPost.headers["Content-Type"], "application/json");
+    assert.equal(unsignedPost.headers["X-Parcelis-Webhook-Timestamp"], undefined);
+    assert.equal(unsignedPost.headers["X-Parcelis-Webhook-Signature"], undefined);
   },
 );

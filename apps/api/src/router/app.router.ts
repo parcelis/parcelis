@@ -148,6 +148,7 @@ import { getInstallationMetadata } from "../modules/installation-metadata";
 import { authRouter } from "./auth.router";
 import { installationLicenseRouter } from "./installation-license.router";
 import { bugReportsRouter } from "./bug-reports.router";
+import { webhookSettingsRouter } from "./webhook-settings.router";
 import { getActivityActor } from "../modules/activity-actor";
 import { requireAdministrator, requireOrganizationAdministrator } from "../modules/authorization";
 import {
@@ -838,6 +839,7 @@ async function assertNonAdministratorUser(prisma: PrismaClient | Prisma.Transact
 }
 
 export const appRouter = router({
+  webhookSettings: webhookSettingsRouter,
   bugReports: bugReportsRouter,
   auth: authRouter,
   installationLicense: installationLicenseRouter,

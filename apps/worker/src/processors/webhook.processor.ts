@@ -133,7 +133,7 @@ async function sendWebhookAttempt(
   const current = await getWebhookAttemptEndpoint(prisma, attempt);
   if (!current) return { outcome: "canceled", error: "endpoint_unavailable" };
 
-  let secret: string;
+  let secret: string | null;
   try {
     secret = openWebhookSigningSecret(current);
   } catch {
@@ -141,21 +141,18 @@ async function sendWebhookAttempt(
   }
 
   const body = JSON.stringify(event.data);
-  const timestamp = String(Math.floor(Date.now() / 1_000));
+  const headers: Record<string, string | number> = {
+    "Content-Type": "application/json",
+    "Content-Length": Buffer.byteLength(body),
+  };
+  if (secret !== null) {
+    const timestamp = String(Math.floor(Date.now() / 1_000));
+    headers["X-Parcelis-Webhook-Timestamp"] = timestamp;
+    headers["X-Parcelis-Webhook-Signature"] = signWebhookBody(secret, timestamp, body);
+  }
   try {
     signal.throwIfAborted();
-    const httpStatus = await post(
-      destination,
-      pinned,
-      {
-        "Content-Type": "application/json",
-        "Content-Length": Buffer.byteLength(body),
-        "X-Parcelis-Webhook-Timestamp": timestamp,
-        "X-Parcelis-Webhook-Signature": signWebhookBody(secret, timestamp, body),
-      },
-      body,
-      signal,
-    );
+    const httpStatus = await post(destination, pinned, headers, body, signal);
     return classifyWebhookResponse(httpStatus);
   } catch {
     return { outcome: "retry", error: signal.aborted ? "timeout" : "network_error" };
