@@ -1,0 +1,19 @@
+apps/api/src/tests/tenants/tenant-delete.integration.test.ts
+  s_4fdd466775c21a::t_3c58a4a2197311 96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d1040398e2479b44bddbd79e064040dedd9f006",
+  "prompts": {},
+  "sessions": {
+    "s_4fdd466775c21a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23032-7929-7481-8d01-69b81e12ffca",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
