@@ -93,8 +93,7 @@ test(
             billingResponsibility,
             tenants: {
               create: tenantIds.map((tenantId) => ({
-                organizationId,
-                tenantId,
+                tenant: { connect: { organizationId_id: { organizationId, id: tenantId } } },
                 rentShareCents: 5_000,
                 depositShareCents: 1_000,
               })),
