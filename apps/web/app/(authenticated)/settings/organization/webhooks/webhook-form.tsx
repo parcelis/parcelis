@@ -129,7 +129,10 @@ export function WebhookForm({
                 type="url"
                 value={destination ?? savedDestination}
                 placeholder={destinationLoading ? "Loading saved URL…" : "https://receiver.example.com/webhook"}
-                onChange={(event) => setDestination(event.target.value)}
+                onChange={(event) => {
+                  setDestination(event.target.value);
+                  if (save.isError) save.reset();
+                }}
                 autoComplete="off"
                 spellCheck={false}
                 required={!endpoint || Boolean(savedDestination)}

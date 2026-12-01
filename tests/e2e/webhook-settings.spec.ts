@@ -41,6 +41,8 @@ test("manages webhooks and inspects, filters, and resends delivery attempts", as
   let hasProductionDelivery = false;
   let productionDetailReads = 0;
   let testResent = false;
+  let createAttempts = 0;
+  const retryCreateResponse = Promise.withResolvers<void>();
   const firstHistoryResponse = Promise.withResolvers<void>();
 
   await page.route("**/trpc/webhookSettings.*", async (route) => {
@@ -119,6 +121,16 @@ test("manages webhooks and inspects, filters, and resends delivery attempts", as
             data = { destination };
             break;
           case "create":
+            if (++createAttempts < 3) {
+              return {
+                error: {
+                  message: "The receiver could not be reached.",
+                  code: -32603,
+                  data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 },
+                },
+              };
+            }
+            await retryCreateResponse.promise;
             expect(input).toMatchObject({
               destination,
               eventType: selectedEvent,
@@ -177,7 +189,19 @@ test("manages webhooks and inspects, filters, and resends delivery attempts", as
   await trigger.press("Enter");
   await expect(removeTrigger).toBeVisible();
   await expect(page.getByLabel("Signing secret (optional)")).toHaveValue("");
-  await page.getByRole("button", { name: "Save webhook" }).click();
+  const saveWebhook = page.getByRole("button", { name: "Save webhook" });
+  const saveError = page.getByRole("alert").filter({ hasText: "The receiver could not be reached." });
+  await saveWebhook.click();
+  await expect(saveError).toBeVisible();
+  destination = "https://receiver.parcelis.dev/replacement";
+  await page.getByLabel("Webhook URL").fill(destination);
+  await expect(saveError).toBeHidden();
+  await saveWebhook.click();
+  await expect(saveError).toBeVisible();
+  await saveWebhook.click();
+  await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
+  await expect(saveError).toBeHidden();
+  retryCreateResponse.resolve();
   const table = page.getByRole("table", { name: "Outbound webhooks" });
   await expect(table.getByRole("columnheader")).toHaveText(["Webhook", "Status", "Event", "Created", "Actions"]);
   const row = table.getByRole("row").filter({ hasText: "https://receiver.parcelis.dev/••••" });
