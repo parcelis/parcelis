@@ -1,0 +1,38 @@
+scripts/postgres-integration-changes.test.mjs
+  s_4fdd466775c21a::t_5fd76dd4016442 44
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_4fdd466775c21a::t_4b5d618050bccc 35-38
+apps/api/src/tests/tenants/tenant-delete.integration.test.ts
+  s_4fdd466775c21a::t_ef73adfb4266b5 118,213-216,228-229,233
+  s_4fdd466775c21a::t_4b5d618050bccc 123-126
+apps/web/components/api-client.ts
+  s_4fdd466775c21a::t_4b5d618050bccc 3-10,40-42
+  s_4fdd466775c21a::t_481d1f6a95314b 39,43
+  s_4fdd466775c21a::t_30688c008f9df8 44
+apps/web/components/entity-lifecycle-controls.tsx
+  s_4fdd466775c21a::t_b285d9660ef900 36,59,88,140-164
+apps/web/app/(authenticated)/tenants/[id]/page.tsx
+  s_4fdd466775c21a::t_b285d9660ef900 58,613-614,620
+apps/api/src/router/app.router.ts
+  s_4fdd466775c21a::t_ef73adfb4266b5 2856
+scripts/postgres-integration-changes.mjs
+  s_4fdd466775c21a::t_d99287e8bf4de5 59
+apps/web/app/(authenticated)/tenants/page.tsx
+  s_4fdd466775c21a::t_481d1f6a95314b 50,197,261,270-272,320-324,366-370,396,403,406,697
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d0a3453df4a357c03477e84635f7408d674f336d",
+  "prompts": {},
+  "sessions": {
+    "s_4fdd466775c21a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23032-7929-7481-8d01-69b81e12ffca",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
