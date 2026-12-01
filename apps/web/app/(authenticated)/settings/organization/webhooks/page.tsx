@@ -275,7 +275,10 @@ function WebhookForm({
                 type="url"
                 value={destination ?? savedDestination}
                 placeholder={destinationLoading ? "Loading saved URL…" : "https://receiver.example.com/webhook"}
-                onChange={(event) => setDestination(event.target.value)}
+                onChange={(event) => {
+                  setDestination(event.target.value);
+                  if (save.isError) save.reset();
+                }}
                 autoComplete="off"
                 spellCheck={false}
                 required={!endpoint || Boolean(savedDestination)}
@@ -406,8 +409,12 @@ function WebhookSettings({
   const refresh = () => queryClient.invalidateQueries({ queryKey });
   const endpoint = settings.data;
   const [form, setForm] = useState<{ endpoint: Endpoint | null } | null>(null);
-  const [resultsOpen, setResultsOpen] = useState(false);
+  const [resultsEndpointId, setResultsEndpointId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  if (resultsEndpointId !== null && resultsEndpointId !== endpoint?.id) {
+    setResultsEndpointId(null);
+  }
+
   const remove = useMutation({
     mutationFn: (endpointId: string) => client.delete.mutate({ endpointId }),
     onSuccess: async () => {
@@ -480,7 +487,7 @@ function WebhookSettings({
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem onSelect={() => setResultsOpen(true)}>
+                          <DropdownMenuItem onSelect={() => setResultsEndpointId(endpoint.id)}>
                             <ScrollText className="h-4 w-4" aria-hidden="true" />
                             Logs
                           </DropdownMenuItem>
@@ -511,12 +518,12 @@ function WebhookSettings({
           ) : null}
         </CardContent>
       </Card>
-      {resultsOpen && endpoint ? (
+      {endpoint && endpoint.id === resultsEndpointId ? (
         <WebhookDeliveryResults
           endpoint={endpoint}
           organizationId={organizationId}
           client={client}
-          onClose={() => setResultsOpen(false)}
+          onClose={() => setResultsEndpointId(null)}
         />
       ) : null}
       {form ? (

@@ -7,6 +7,8 @@ const selectedEvent = "maintenance.ticket.created";
 test("manages webhooks from the table and views the latest production and test results", async ({ page }) => {
   test.setTimeout(60_000);
   const endpointId = randomUUID();
+  let currentEndpointId = endpointId;
+  let maskedDestination = "https://receiver.parcelis.dev/••••";
   const createdAt = "2026-11-28T12:00:00Z";
   const production = {
     status: "sent",
@@ -32,6 +34,8 @@ test("manages webhooks from the table and views the latest production and test r
   let loadFailed = false;
   let resultsFailed = false;
   let hasProductionDelivery = false;
+  let createAttempts = 0;
+  const retryCreateResponse = Promise.withResolvers<void>();
   const firstResultsResponse = Promise.withResolvers<void>();
 
   await page.route("**/trpc/webhookSettings.*", async (route) => {
@@ -55,8 +59,8 @@ test("manages webhooks from the table and views the latest production and test r
           case "get":
             if (configured)
               data = {
-                id: endpointId,
-                maskedDestination: "https://receiver.parcelis.dev/••••",
+                id: currentEndpointId,
+                maskedDestination,
                 eventTypes: [selectedEvent],
                 enabled,
                 createdAt,
@@ -75,6 +79,16 @@ test("manages webhooks from the table and views the latest production and test r
             data = { destination };
             break;
           case "create":
+            if (++createAttempts < 3) {
+              return {
+                error: {
+                  message: "The receiver could not be reached.",
+                  code: -32603,
+                  data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 },
+                },
+              };
+            }
+            await retryCreateResponse.promise;
             expect(input).toMatchObject({
               destination,
               eventType: selectedEvent,
@@ -133,7 +147,19 @@ test("manages webhooks from the table and views the latest production and test r
   await trigger.press("Enter");
   await expect(removeTrigger).toBeVisible();
   await expect(page.getByLabel("Signing secret (optional)")).toHaveValue("");
-  await page.getByRole("button", { name: "Save webhook" }).click();
+  const saveWebhook = page.getByRole("button", { name: "Save webhook" });
+  const saveError = page.getByRole("alert").filter({ hasText: "The receiver could not be reached." });
+  await saveWebhook.click();
+  await expect(saveError).toBeVisible();
+  destination = "https://receiver.parcelis.dev/replacement";
+  await page.getByLabel("Webhook URL").fill(destination);
+  await expect(saveError).toBeHidden();
+  await saveWebhook.click();
+  await expect(saveError).toBeVisible();
+  await saveWebhook.click();
+  await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
+  await expect(saveError).toBeHidden();
+  retryCreateResponse.resolve();
   const table = page.getByRole("table", { name: "Outbound webhooks" });
   await expect(table.getByRole("columnheader")).toHaveText(["Webhook", "Status", "Event", "Created", "Actions"]);
   const row = table.getByRole("row").filter({ hasText: "https://receiver.parcelis.dev/••••" });
@@ -193,12 +219,29 @@ test("manages webhooks from the table and views the latest production and test r
   await expect(results.getByText("Latest production delivery", { exact: true })).toBeVisible();
   await expect(results.getByText("Latest test delivery", { exact: true })).toBeVisible();
   await expect(results.getByText(/Delivered \(HTTP 204\)/)).toBeVisible();
+  const refreshSettings = () => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  const originalMaskedDestination = maskedDestination;
+  maskedDestination = "https://updated.parcelis.dev/••••";
+  await refreshSettings();
+  await expect(page.getByText(maskedDestination, { exact: true })).toBeVisible();
+  await expect(results).toBeVisible();
   await expect(sendTest).toBeEnabled();
   await sendTest.click();
   await expect(results.getByText(/Queued ·/)).toBeVisible();
   await expect(results.getByText(/Failed \(HTTP 403\)/)).toBeVisible({ timeout: 10_000 });
   await expect(results.getByText(/Delivered \(HTTP 204\)/)).toBeVisible();
-  await results.getByRole("button", { name: "Close drawer" }).click();
+
+  currentEndpointId = randomUUID();
+  maskedDestination = "https://replacement.parcelis.dev/••••";
+  await refreshSettings();
+  await expect(page.getByText(maskedDestination, { exact: true })).toBeVisible();
+  await expect(results).toBeHidden();
+
+  currentEndpointId = endpointId;
+  maskedDestination = originalMaskedDestination;
+  await refreshSettings();
+  await expect(row).toBeVisible();
+  await expect(results).toBeHidden();
 
   await selectAction("Delete");
   await page.getByRole("alertdialog").getByRole("button", { name: "Cancel", exact: true }).click();
