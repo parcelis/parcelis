@@ -1,0 +1,21 @@
+apps/worker/src/outbox-dispatcher.ts
+  s_8e6eed9996d949::t_36b16bc5933d4b 182-183
+apps/worker/src/tests/webhook-delivery.integration.ts
+  s_8e6eed9996d949::t_36b16bc5933d4b 182-197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8edef6c5fba730691f51f99fe1720c770e293611",
+  "prompts": {},
+  "sessions": {
+    "s_8e6eed9996d949": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22dff-8fa1-7c13-8cb5-c0622ff3aedc",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
