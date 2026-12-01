@@ -1,6 +1,7 @@
 import { ActivitySubjectType, Prisma } from "@parcelis/db";
 import { getCalendarDate } from "@parcelis/jobs";
 import {
+  hasInvoicePaymentHistory,
   leaseByIdInputSchema,
   leaseEditInputSchema,
   leaseEditTenantsInputSchema,
@@ -146,12 +147,16 @@ export const leaseOperationsRouter = router({
             });
           }
           const count = await tx.tenant.count({
-            where: { id: { in: input.tenantIds }, organizationId, archivedAt: null },
+            where: {
+              id: { in: input.tenantIds },
+              organizationId,
+              OR: [{ archivedAt: null }, { id: { in: previous } }],
+            },
           });
           if (count !== input.tenantIds.length)
             throw new TRPCError({
               code: "BAD_REQUEST",
-              message: "Select residents from this organization who are not archived.",
+              message: "New residents must belong to this organization and must not be archived.",
             });
           const referenced = await tx.invoice.count({
             where: {
@@ -214,7 +219,8 @@ export const leaseOperationsRouter = router({
           if (unitDraft) {
             throw new TRPCError({
               code: "CONFLICT",
-              message: "This unit already has an unfinished lease. Resume, archive, or delete that draft before creating a renewal.",
+              message:
+                "This unit already has an unfinished lease. Resume, archive, or delete that draft before creating a renewal.",
             });
           }
           const renewal = await tx.lease.create({
@@ -288,10 +294,8 @@ export const leaseOperationsRouter = router({
           if (
             futureInvoices.some(
               (invoice) =>
-                invoice._count.payments > 0 ||
-                invoice.paidOn ||
-                invoice.balanceCents !== invoice.amountCents ||
-                invoice.status === "paid",
+                hasInvoicePaymentHistory(invoice, invoice._count.payments) ||
+                invoice.balanceCents !== invoice.amountCents,
             )
           ) {
             throw new TRPCError({

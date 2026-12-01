@@ -1,9 +1,8 @@
 import type { Lease } from "@parcelis/schemas";
+import { formatDate as formatCalendarDate } from "@/lib/date";
 
 export function formatDate(value: Date | string | null) {
-  return value
-    ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value))
-    : "Not set";
+  return value ? formatCalendarDate(value) : "Not set";
 }
 export function formatCurrency(cents: number | null) {
   if (cents === null) return "Not set";
@@ -45,3 +44,18 @@ export const leaseStatusBadges = {
     dotClassName: "bg-current",
   },
 } satisfies Record<Lease["status"], { label: string; className: string; dotClassName: string }>;
+
+export function isLeaseRenewable(lease: {
+  status: string;
+  archivedAt: Date | string | null;
+  termType: string | null;
+  endsOn: Date | string | null;
+  continueMonthToMonthAfterEnd: boolean;
+  renewal?: { id: number } | null;
+}) {
+  return (
+    !lease.archivedAt &&
+    lease.status !== "draft" &&
+    Boolean(lease.renewal || (lease.termType === "fixed" && lease.endsOn && !lease.continueMonthToMonthAfterEnd))
+  );
+}

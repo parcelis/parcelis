@@ -61,7 +61,10 @@ export default function LeasesPage() {
     queryFn: () => apiClient.properties.list.query(),
   });
   const leases = (propertiesQuery.data ?? []).flatMap((property) =>
-    property.leases.map((lease) => ({ ...lease, property })),
+    [...property.leases, ...property.leaseHistory.filter((lease) => lease.archivedAt !== null)].map((lease) => ({
+      ...lease,
+      property,
+    })),
   );
   const filteredLeases = leases.filter((lease) => {
     const query = search.trim().toLowerCase();
@@ -76,8 +79,8 @@ export default function LeasesPage() {
       ].some((value) => value.toLowerCase().includes(query))
     );
   });
-  const activeLeases = leases.filter((lease) => lease.status === "active");
-  const noticeLeases = leases.filter((lease) => lease.status === "notice");
+  const activeLeases = leases.filter((lease) => !lease.archivedAt && lease.status === "active");
+  const noticeLeases = leases.filter((lease) => !lease.archivedAt && lease.status === "notice");
   const expiringLeases = activeLeases.filter((lease) => {
     if (!lease.endsOn) return false;
     const days = (new Date(lease.endsOn).getTime() - Date.now()) / 86400000;
@@ -133,7 +136,7 @@ export default function LeasesPage() {
               </p>
             </div>
             <div className="grid gap-2 text-sm text-white/75 sm:grid-cols-4 md:min-w-[540px]">
-              <LeaseMetric label="All leases" value={leases.length} />
+              <LeaseMetric label="All leases" value={leases.filter((lease) => !lease.archivedAt).length} />
               <LeaseMetric label="Active" value={activeLeases.length} />
               <LeaseMetric label="Expiring soon" value={expiringLeases.length} />
               <LeaseMetric label="Notice given" value={noticeLeases.length} />

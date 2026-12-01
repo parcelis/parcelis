@@ -32,12 +32,12 @@ import { LeaseTenantList } from "../../../../components/lease-tenant-list";
 import { NotesDrawer } from "../../../../components/notes-drawer";
 import { LeaseOperationDrawer, type LeaseOperation } from "../components/lease-operation-drawer";
 import { getPropertyLink, getTenantLink, getUnitLink } from "../../../../lib/entity-links";
+import { isLeaseRenewable } from "../components/lease-presentation";
+import { formatDate as formatCalendarDate } from "../../../../lib/date";
 import { formatCurrency, formatLeaseEndDate } from "../../../../lib/format";
 
 function formatDate(value: Date | string | null) {
-  return value
-    ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value))
-    : "Not set";
+  return value ? formatCalendarDate(value) : "Not set";
 }
 
 function formatStatus(status: string) {
@@ -287,7 +287,7 @@ export default function LeaseDetailPage() {
               ) : null}
               {canRenewLease ? (
                 <Button
-                  disabled={!leaseRecord || leaseRecord.status === "draft" || Boolean(leaseRecord.archivedAt)}
+                  disabled={!leaseRecord || !isLeaseRenewable(leaseRecord)}
                   onClick={() => setOperation("renew")}
                   className={`hidden md:inline-flex ${canEditLease ? "rounded-none border-l-0" : "rounded-r-none"}`}
                   variant="secondary"
@@ -327,7 +327,7 @@ export default function LeaseDetailPage() {
                 {canRenewLease ? (
                   <DropdownMenuItem
                     className="md:hidden"
-                    disabled={!leaseRecord || leaseRecord.status === "draft" || Boolean(leaseRecord.archivedAt)}
+                    disabled={!leaseRecord || !isLeaseRenewable(leaseRecord)}
                     onSelect={() => setOperation("renew")}
                   >
                     <RefreshCw className="h-4 w-4" />

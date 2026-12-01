@@ -654,11 +654,13 @@ export const leaseEditInputSchema = leaseOperationInputSchema.extend({
 export const leaseEditTenantsInputSchema = leaseOperationInputSchema.extend({
   tenantIds: leaseDraftTenantIdsSchema.min(1),
 });
+const requiredLeaseOperationDateSchema = z.preprocess((value) => (value === null ? undefined : value), z.coerce.date());
+
 export const leaseRenewInputSchema = leaseOperationInputSchema.extend({
-  startsOn: z.coerce.date(),
+  startsOn: requiredLeaseOperationDateSchema,
 });
 export const leaseTerminateInputSchema = leaseOperationInputSchema.extend({
-  endsOn: z.coerce.date(),
+  endsOn: requiredLeaseOperationDateSchema,
   reason: z.string().trim().min(1).max(2000),
   finalPeriodPolicy: z.literal("full_period"),
 });

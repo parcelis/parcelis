@@ -66,7 +66,7 @@ export function LeaseOperationDrawer({
         </DrawerHeader>
         {leaseQuery.isPending ? (
           <LoadingState label="Loading lease…" />
-        ) : leaseQuery.error ? (
+        ) : leaseQuery.error && !leaseQuery.data ? (
           <div className="p-6" role="alert">
             <p className="text-red-700">{leaseQuery.error.message}</p>
             <Button onClick={() => void leaseQuery.refetch()} variant="secondary">
@@ -216,7 +216,11 @@ function LeaseOperationForm({
               (tenantsQuery.data ?? []).map((tenant) => (
                 <label key={tenant.id} className="flex items-center gap-3 rounded-md border border-parcelis-border p-3">
                   <Checkbox
-                    disabled={pending || tenant.tenantStatus === "archived"}
+                    disabled={
+                      pending ||
+                      (tenant.tenantStatus === "archived" &&
+                        !lease.tenants.some(({ tenantId }) => tenantId === tenant.id))
+                    }
                     checked={tenantIds.includes(tenant.id)}
                     onCheckedChange={(value) =>
                       setTenantIds((previous) =>

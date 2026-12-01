@@ -3,15 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  EllipsisVertical,
-  Eye,
-  Pencil,
-  RefreshCw,
-  StickyNote,
-  UserRoundCog,
-  XCircle,
-} from "lucide-react";
+import { EllipsisVertical, Eye, Pencil, RefreshCw, StickyNote, UserRoundCog, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button, DropdownMenuItem, DropdownMenuSeparator } from "@parcelis/ui";
 import { apiClient, queryKeys } from "@/components/api-client";
@@ -20,6 +12,7 @@ import { NotesDrawer } from "@/components/notes-drawer";
 import { hasPermission } from "@/components/property-access";
 import { getLeaseDraftLink, getLeaseLink } from "@/lib/entity-links";
 import { LeaseOperationDrawer, type LeaseOperation } from "./lease-operation-drawer";
+import { isLeaseRenewable } from "./lease-presentation";
 
 export function LeaseWorkflowMenu({
   lease,
@@ -27,7 +20,7 @@ export function LeaseWorkflowMenu({
   showView = true,
   children,
 }: {
-  lease: { id: number; status: string; archivedAt: Date | string | null; hasInvoices?: boolean };
+  lease: Parameters<typeof isLeaseRenewable>[0] & { id: number; hasInvoices?: boolean };
   draftKey?: string;
   showView?: boolean;
   children?: ReactNode;
@@ -113,7 +106,7 @@ export function LeaseWorkflowMenu({
           </DropdownMenuItem>
         ) : null}
         {canRenew && lease.status !== "draft" ? (
-          <DropdownMenuItem disabled={Boolean(lease.archivedAt)} onSelect={() => setOperation("renew")}>
+          <DropdownMenuItem disabled={!isLeaseRenewable(lease)} onSelect={() => setOperation("renew")}>
             <RefreshCw className="h-4 w-4 text-parcelis-green" />
             Renew Lease
           </DropdownMenuItem>
