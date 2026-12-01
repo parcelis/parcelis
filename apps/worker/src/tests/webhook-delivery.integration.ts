@@ -179,6 +179,22 @@ test(
     assert.deepEqual(originalJob.data, { organizationId, attemptId: first.id, outboxEventId: first.outboxEventId });
     await originalJob.remove();
     await reconcileDispatchedWebhookJobs(prisma, queue);
+    assert.equal(await queue.getWaitingCount(), 1);
+
+    // Leave the job record in Redis without a queue state.
+    const redis = await queue.getBackend().client;
+    const jobId = getWebhookJobId(first.id);
+    await redis.ltrim(queue.toKey("wait"), 1, -1);
+    assert.equal(await (await getJob(first.id)).getState(), "unknown");
+    const lockKey = queue.toKey(`${jobId}:lock`);
+    await redis.set(lockKey, "test-worker", { PX: 30_000 });
+    await reconcileDispatchedWebhookJobs(prisma, queue);
+    assert.equal(await redis.get(lockKey), "test-worker");
+    assert.equal(await (await getJob(first.id)).getState(), "unknown");
+    assert.equal(await queue.getWaitingCount(), 0);
+
+    await redis.del(lockKey);
+    await reconcileDispatchedWebhookJobs(prisma, queue);
     await reconcileDispatchedWebhookJobs(prisma, queue);
     assert.equal(await queue.getWaitingCount(), 1);
     const restored = await getJob(first.id);
