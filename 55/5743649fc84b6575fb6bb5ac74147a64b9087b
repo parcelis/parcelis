@@ -1,0 +1,199 @@
+apps/web/package.json
+  s_4fdd466775c21a::t_19bec6b2123e7e 52
+packages/db/src/index.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 3-4,6-7
+CONTRIBUTING.md
+  s_4fdd466775c21a::t_19bec6b2123e7e 280-292,335,339-344,360-365,525
+packages/ui/src/index.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 7
+Dockerfile.app
+  s_4fdd466775c21a::t_19bec6b2123e7e 78
+apps/api/src/tests/webhooks/webhook-settings.router.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-330
+ARCHITECTURE.md
+  s_4fdd466775c21a::t_19bec6b2123e7e 67,119-124,154-155,353,361-362
+  s_4fdd466775c21a::t_7e4037d4d431ce 363
+apps/api/src/modules/database-config.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 2,5
+apps/api/src/leases/lease-rent-invoices.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 9,33
+apps/worker/src/processors/webhook.processor.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-182
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 7-12,26,28,43-48,115-211,213-321,323-398,400-409,418-502,512-513,556-559,562-603,620
+  s_4fdd466775c21a::t_b29d8b545f4a54 35,212,322,399,410-417
+packages/db/prisma/seed.mjs
+  s_4fdd466775c21a::t_19bec6b2123e7e 7,270-284,338-341,343-344,347,871-876
+packages/db/src/webhook-delivery.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-265
+packages/email/package.json
+  s_4fdd466775c21a::t_19bec6b2123e7e 32
+packages/schemas/src/index.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 43-45,47-49,765-784,786-792,995-1054
+  s_4fdd466775c21a::t_41b62f0952d0b3 1055
+packages/ui/src/components/chip-select.tsx
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-163
+.env.example
+  s_4fdd466775c21a::t_19bec6b2123e7e 2,51-52,54,65-66
+  s_4fdd466775c21a::t_a4b212946144f4 67
+scripts/postgres-integration-changes.mjs
+  s_4fdd466775c21a::t_92ff329ad67ac6 44-52
+  s_4fdd466775c21a::t_19bec6b2123e7e 25
+tests/e2e/webhook-settings.spec.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-319
+apps/api/src/router/webhook-settings.router.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-269
+.env.production.example
+  s_4fdd466775c21a::t_19bec6b2123e7e 2,46-48,59-60
+  s_4fdd466775c21a::t_a55393da5ca03f 61
+apps/web/components/settings-rail.tsx
+  s_4fdd466775c21a::t_19bec6b2123e7e 5,17-26,32,49-54
+docker-compose-single-image.yml
+  s_4fdd466775c21a::t_19bec6b2123e7e 132,177
+.github/workflows/postgres-integration.yml
+  s_4fdd466775c21a::t_19bec6b2123e7e 73-83,86-87,92-96
+  s_4fdd466775c21a::t_0664191f19e783 72
+apps/web/app/(authenticated)/settings/organization/webhooks/logs/page.tsx
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-537
+apps/worker/src/tests/webhook-delivery.integration.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-318
+apps/web/app/(authenticated)/leases/[id]/page.tsx
+  s_4fdd466775c21a::t_19bec6b2123e7e 31,34,71,81-85,97-127,156,171,201-215,240-256,270-275,309-313,327,424-428,430,472,539-561
+apps/worker/src/main.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1,21,23,33,35,64,115-128,130,139,176
+apps/web/app/login/page.tsx
+  s_4fdd466775c21a::t_19bec6b2123e7e 9-10,13,56,71-72,147,217,219,221,223-227,238-239,244,342-345,357-358,360,391-438,443-463
+apps/worker/src/tests/outbox-dispatcher.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 263,339,376-381,392-436,470-475,519,622-626
+packages/db/src/organization-demo.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-196
+apps/api/src/tests/leases/leases.router.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 553-560,608-615
+apps/web/app/(authenticated)/properties/[id]/units/[unitId]/page.tsx
+  s_4fdd466775c21a::t_19bec6b2123e7e 631-635
+DEPENDENCIES.md
+  s_4fdd466775c21a::t_19bec6b2123e7e 21-22
+apps/worker/src/tests/notification-recovery.integration.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 3-5,7-13,15-18,21-23,28,59-63,72-75,78,104-266
+apps/api/src/router/auth.router.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 11,76-78,80-82,214-215,271-272
+apps/api/src/tests/notifications/notification-outbox.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 160-184
+apps/worker/src/tests/webhook.processor.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-68
+apps/web/app/(authenticated)/settings/organization/webhooks/page.tsx
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-251
+apps/web/components/lease-amendment-drawer.tsx
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-379
+package.json
+  s_4fdd466775c21a::t_19bec6b2123e7e 31-32,40
+packages/jobs/src/notification-jobs.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 36-59,72,92
+apps/api/src/modules/service-checks.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 85
+packages/jobs/src/notification-jobs.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 6,26,37,41-64,78,94-100,105
+apps/api/src/router/app.router.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 11-12,109,114-125,151,562-568,574-576,618,770-820,842,1621,1632,1643,1711-1716,1719-1727,1733-1753,1755,1757,1792,1807,1820,1868-1874,1876,1884-1906,1908,1914-1915,2349,2358,2404,2413-2414,2423,2477,2779,3062-3064,3068-3069,3076-3077,3081,3098-3122,3124,3146-3156,3160,4195-4225,4235-4236,4238,4267-4269,4670-4671,4673,4676,4687-4689,4693-4699,4703-4728,4739,4745-4749,4779-4886,5206,5225,5590
+packages/db/prisma/migrations/20261126010000_protect_existing_rent_invoices/migration.sql
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-4
+apps/api/src/leases/lease-amendments.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-465
+apps/api/src/tests/maintenance/maintenance-create-webhook.router.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-123
+AGENTS.md
+  s_4fdd466775c21a::t_19bec6b2123e7e 31-32,39-40,43,89
+apps/api/src/tests/permissions/permissions.router.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 53,354,359-361,388-390
+apps/web/app/(authenticated)/settings/organization/webhooks/webhook-form.tsx
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-247
+apps/web/lib/demo-ready.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-44
+apps/api/src/tests/invoices/invoices.router.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 5,420,436,461-463,466,486,494,503
+packages/db/prisma/migrations/20261128000000_add_webhook_delivery/migration.sql
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-102
+scripts/postgres-integration-changes.test.mjs
+  s_4fdd466775c21a::t_92ff329ad67ac6 10,22,27,47
+  s_4fdd466775c21a::t_19bec6b2123e7e 28-29
+packages/ui/package.json
+  s_4fdd466775c21a::t_19bec6b2123e7e 37
+apps/worker/src/tests/notification-email.processor.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 51,130-132,135,166,169,199,234,266,299-301,304,396,399,444-445,575-578
+demo/render/README.md
+  s_4fdd466775c21a::t_19bec6b2123e7e 20,30-33
+apps/api/src/tests/leases/lease-rent-invoices.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 35,48,118
+apps/api/src/tests/runtime/database-config.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 6-7,12-29,31-34,38-39,41,51
+packages/db/prisma/migrations/20261126000000_add_lease_amendment_fields/migration.sql
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-4
+packages/db/src/webhook-endpoint.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-209
+apps/api/scripts/server.mjs
+  s_4fdd466775c21a::t_19bec6b2123e7e 48
+apps/api/src/tests/auth/email-verification.router.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 9,83,91-97,102-105,154-287,442,538,562-674
+packages/db/package.json
+  s_4fdd466775c21a::t_19bec6b2123e7e 12,21
+demo/render/prepare.mjs
+  s_4fdd466775c21a::t_19bec6b2123e7e 4,7,23-27
+packages/db/prisma/migrations/20261130000000_index_webhook_attempt_history/migration.sql
+  s_4fdd466775c21a::t_19bec6b2123e7e 1
+packages/db/src/organization-bootstrap.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-126
+packages/jobs/src/contracts.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 2,6,16,19-25,70-77
+apps/api/src/tests/invoices/invoice-pdf.http.integration.test.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 133-134,265
+packages/db/prisma/migrations/20261129000000_make_webhook_signing_secret_optional/migration.sql
+  s_4fdd466775c21a::t_19bec6b2123e7e 1
+docker-compose.yml
+  s_4fdd466775c21a::t_19bec6b2123e7e 130,162
+apps/worker/src/processors/notification-email.processor.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-8,11,14,16-25,62,124-125,127,129,133,138,165-221
+  s_4fdd466775c21a::t_6b29a9dee11155 222
+packages/db/prisma/schema.prisma
+  s_4fdd466775c21a::t_19bec6b2123e7e 138-168,240-241,678,719-720,724,731-742,753,921,958-1016
+  s_4fdd466775c21a::t_8e1023555b93e0 1017
+apps/web/lib/format.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 10-13
+apps/web/app/(authenticated)/maintenance/page.tsx
+  s_4fdd466775c21a::t_19bec6b2123e7e 5,22,55,57,123-130,342,348-361
+  s_4fdd466775c21a::t_3b09e3d5a99965 362-363
+apps/worker/package.json
+  s_4fdd466775c21a::t_19bec6b2123e7e 20
+apps/web/app/(authenticated)/setup/demo-ready/page.tsx
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-83
+packages/jobs/src/queue-names.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 6
+apps/web/app/(authenticated)/settings/organization/webhooks/webhook-settings-layout.tsx
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-68
+README.md
+  s_4fdd466775c21a::t_19bec6b2123e7e 27,30-31,34
+  s_4fdd466775c21a::t_89009349e7ec43 35
+packages/db/prisma/migrations/20261127000000_add_lease_tenant_periods/migration.sql
+  s_4fdd466775c21a::t_19bec6b2123e7e 1-16
+apps/api/src/modules/notification-outbox.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 31-39,41-50,52-55
+apps/worker/src/outbox-dispatcher.ts
+  s_4fdd466775c21a::t_19bec6b2123e7e 13,16-18,21,31-35,50-55,100,103,108-109,114,128,130,152-194,229-231,233-242,244-255,312-313
+pnpm-lock.yaml
+  s_4fdd466775c21a::t_5b4d64577ef6a2 204-205,208,238,244,259,262,274,289,311,314,320,323,326,329,332,335,338,341,344,356,359,362,365,371,392,395,413-414,417,439-441,485-487,493,502,533,540,545-546,593,596,599,602,605,608,611,614,626,635,641,650-651,654,2187-2188,2193-2194,2202-2203,2216-2217,2219-2220,2224-2225,2230-2231,2233-2234,2397-2398,2404-2405,2420-2421,2423,2426-2427,2513-2514,2547-2548,2801-2802,3132-3134,3188-3189,3578-3579,3617-3618,3971-3972,4146-4147,4466-4467,4727-4728,4822-4823,4847-4848,5460,5465,5487,5555,5608,5610,5615,5618,5632,5653,5655,5660,5663,5665,5670,5673,5675,5680,5683,5685,5690,5693,5695,5700,5703,5705,5707,5711,5714,5716,5718-5720,5724,5727,5729,5734,5737,5739,5741-5742,5746,5782,5794,5970,5972,6206,6210,6282,6284-6285,6305,6307,6311-6312,6314,6317-6322,6326-6327,6329,6331-6335,6339-6340,6342,6346,6348,6352,6354,6358,6360,6363-6374,6378,6380-6381,6383,6387,6389,6392-6395,6399-6400,6402,6405-6410,6414-6415,6417,6421,6423,6425-6427,6431-6432,6434,6436,6439,6441,6444-6458,6462,6464-6465,6467,6470-6482,6486,6488-6489,6491,6494-6501,6506-6507,6509,6511-6512,6516-6517,6519,6521,6525-6526,6528,6530,6534-6535,6537,6539,6543-6544,6546,6549-6556,6560-6561,6563,6566-6575,6579-6580,6582,6584,6587,6589,6591,6594,6596,6599-6603,6607-6608,6610,6613-6614,6618-6619,6621,6624-6636,6640-6641,6643,6645,6648,6650,6652-6653,6656,6658,6661-6662,6665,6667,6669,6672,6674,6676,6679,6681,6685,6687,6691,6693,6697,6699,6704,6706,6708,6711,6713,6715,6719-6720,6733,6751,6753,6769,6772,6776-6778,6793,6798-6799,6806,6810-6811,6814-6815,6823,6826,6836,6839,6845,6847,6849,6991,6995,6997,7001,7006,7008,7010,7013,7072,7096,7098,7100,7102,7104,7121,7213,7218,7229,7238,7249,7478,7507,7509-7510,7808,7862,8110,8386,8431,8547,8743,8747,8866,8908,8920,9146,9151,9212,9218,9225,9259,9262,9265,9267,9270-9271,9273-9274,9276,9278,9282,9284,9290,9295,9301,9303,9307,9310,9553,9558,9564,9667,9672,9677,9701,9714,9716,9848,9853,9855,9859,9861,9867
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "555743649fc84b6575fb6bb5ac74147a64b9087b",
+  "prompts": {},
+  "sessions": {
+    "s_4fdd466775c21a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23032-7929-7481-8d01-69b81e12ffca",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
