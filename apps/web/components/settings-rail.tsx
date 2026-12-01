@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import Link from "next/link";
-import { Building2, KeyRound, Mail, ReceiptText, Server, ShieldCheck, Users } from "lucide-react";
+import { Building2, KeyRound, Mail, ReceiptText, Server, ShieldCheck, Users, Webhook } from "lucide-react";
 import { Select, SettingsPanelGroup } from "@parcelis/ui";
 import { useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
@@ -14,12 +14,22 @@ export function SettingsRail({
   canManageRoles = false,
   canManageInvoicing = false,
 }: {
-  active: "none" | "organization" | "email" | "api-tokens" | "installation" | "invoicing" | "roles" | "users";
+  active:
+    | "none"
+    | "organization"
+    | "email"
+    | "api-tokens"
+    | "webhooks"
+    | "installation"
+    | "invoicing"
+    | "roles"
+    | "users";
   canManageRoles?: boolean;
   canManageInvoicing?: boolean;
   canManageUsers?: boolean;
 }) {
   const pathname = usePathname();
+  const organizationPath = pathname.match(/^\/o\/[^/]+/)?.[0] ?? "";
   const router = useRouter();
   const selectId = useId();
   const organizationQuery = useQuery({
@@ -36,6 +46,12 @@ export function SettingsRail({
         ...(canManageOrganization
           ? [
               { key: "api-tokens", href: "/settings/organization/api-tokens", label: "API tokens", icon: KeyRound },
+              {
+                key: "webhooks",
+                href: `${organizationPath}/settings/organization/webhooks`,
+                label: "Webhooks",
+                icon: Webhook,
+              },
               { key: "installation", href: "/settings/organization/installation", label: "Installation", icon: Server },
             ]
           : []),

@@ -40,8 +40,13 @@ export const authCredentialsInputSchema = z.object({
   password: z.string().min(12).max(1024),
 });
 
+export const setupModeSchema = z.enum(["fresh", "demo"]);
+export type SetupMode = z.infer<typeof setupModeSchema>;
+
 export const authLoginInputSchema = authCredentialsInputSchema;
-export const authRegisterInputSchema = authCredentialsInputSchema;
+export const authRegisterInputSchema = authCredentialsInputSchema.extend({
+  setupMode: setupModeSchema.default("fresh"),
+});
 export const requestPasswordResetInputSchema = z.object({
   email: z
     .string()
@@ -757,16 +762,34 @@ function validateLeaseTenantAllocations(lease: LeaseTenantBillingValues, ctx: z.
   }
 }
 
-export const leaseTenantBillingStepSchema = z
-  .object({
-    tenantIds: leaseTenantIdsSchema,
-    billingResponsibility: leaseBillingResponsibilitySchema,
-    allowPartialPayments: z.boolean(),
-    monthlyRentCents: z.number().int().positive().max(maxDatabaseInteger),
-    securityDepositCents: z.number().int().nonnegative().max(maxDatabaseInteger),
-    tenantAllocations: z.array(leaseTenantAllocationSchema).max(50),
+const leaseTenantBillingFieldsSchema = z.object({
+  tenantIds: leaseTenantIdsSchema,
+  billingResponsibility: leaseBillingResponsibilitySchema,
+  allowPartialPayments: z.boolean(),
+  monthlyRentCents: z.number().int().positive().max(maxDatabaseInteger),
+  securityDepositCents: z.number().int().nonnegative().max(maxDatabaseInteger),
+  tenantAllocations: z.array(leaseTenantAllocationSchema).max(50),
+});
+
+export const leaseTenantBillingStepSchema = leaseTenantBillingFieldsSchema.superRefine(validateLeaseTenantAllocations);
+
+export const leaseAmendmentInputSchema = leaseTenantBillingFieldsSchema
+  .omit({ securityDepositCents: true, allowPartialPayments: true })
+  .extend({
+    leaseId: idSchema,
+    expectedRevision: z.number().int().nonnegative(),
+    effectiveOn: z.iso.date(),
+    endsOn: z.iso.date().nullable(),
+    rentDueDay: z.number().int().min(1).max(31),
+    reason: z.string().trim().min(1, "Enter a reason for the change.").max(1000),
   })
-  .superRefine(validateLeaseTenantAllocations);
+  .strict();
+
+export const applyLeaseAmendmentInputSchema = leaseAmendmentInputSchema
+  .extend({ previewToken: z.string().regex(/^[a-f0-9]{64}$/) })
+  .strict();
+
+export type LeaseAmendmentInput = z.infer<typeof leaseAmendmentInputSchema>;
 
 export const leaseSchema = z.object({
   id: idSchema,
@@ -968,6 +991,67 @@ export const maintenanceTicketStatuses = [
 export const activeMaintenanceTicketStatuses = ["new", "in_progress", "pending", "scheduled"] as const;
 export const terminalMaintenanceTicketStatuses = ["resolved", "closed", "canceled"] as const;
 export const maintenanceTicketStatusSchema = z.enum(maintenanceTicketStatuses);
+
+export const maintenanceTicketCreatedWebhookType = "maintenance.ticket.created";
+export const webhookDeliveryOutboxType = "webhook.deliver";
+export const webhookDeliveryVersion = 1;
+
+export const webhookDeliveryReferenceSchema = z.object({ organizationId: idSchema, attemptId: z.uuid() }).strict();
+
+export const maintenanceTicketCreatedWebhookSchema = z
+  .object({
+    id: z.uuid(),
+    type: z.literal(maintenanceTicketCreatedWebhookType),
+    version: z.literal(1),
+    occurredAt: z.iso.datetime(),
+    test: z.boolean(),
+    data: z
+      .object({
+        id: idSchema,
+        ticketNumber: idSchema,
+        title: z.string(),
+        propertyId: idSchema,
+        unitIds: z.array(idSchema),
+        categoryId: idSchema.nullable(),
+        priority: createMaintenanceTicketInputSchema.shape.priority.unwrap(),
+        status: maintenanceTicketStatusSchema,
+        createdAt: z.iso.datetime(),
+      })
+      .strict(),
+  })
+  .strict();
+export type MaintenanceTicketCreatedWebhook = z.infer<typeof maintenanceTicketCreatedWebhookSchema>;
+
+export const webhookEventTypeSchema = z.enum([maintenanceTicketCreatedWebhookType]);
+export type WebhookEventType = z.infer<typeof webhookEventTypeSchema>;
+
+const webhookDestinationInputSchema = z.string().trim().min(1).max(2048);
+export const webhookSigningSecretSchema = z
+  .string()
+  .min(16, "Signing secrets must be at least 16 characters.")
+  .refine((secret) => new TextEncoder().encode(secret).length <= 512, "Signing secrets must be at most 512 bytes.");
+
+export const webhookEndpointIdInputSchema = z.object({ endpointId: z.uuid() }).strict();
+export const webhookHistoryOutcomeSchema = z.enum(["all", "success", "failed"]);
+export const webhookHistoryInputSchema = webhookEndpointIdInputSchema.extend({
+  search: z.string().trim().max(36).optional(),
+  eventType: webhookEventTypeSchema.optional(),
+  outcome: webhookHistoryOutcomeSchema.default("all"),
+  cursor: z.object({ createdAt: z.iso.datetime(), id: z.uuid() }).strict().optional(),
+});
+export const webhookAttemptInputSchema = webhookEndpointIdInputSchema.extend({ attemptId: z.uuid() });
+export const resendWebhookDeliveryInputSchema = webhookEndpointIdInputSchema.extend({ deliveryId: z.uuid() });
+export const createWebhookEndpointInputSchema = z
+  .object({
+    destination: webhookDestinationInputSchema,
+    signingSecret: webhookSigningSecretSchema.optional(),
+    eventType: webhookEventTypeSchema,
+    enabled: z.boolean(),
+  })
+  .strict();
+export const updateWebhookEndpointInputSchema = webhookEndpointIdInputSchema.extend(
+  createWebhookEndpointInputSchema.partial().shape,
+);
 
 export const maintenanceDashboardFiltersSchema = z.object({
   propertyId: idSchema.optional().catch(undefined),

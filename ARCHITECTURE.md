@@ -64,7 +64,7 @@ The local launcher watches schemas and jobs in parallel so the worker receives s
 | ------------------ | ------------- | ------------------------------------------------------------ | ------------ |
 | `@parcelis/web`    | `apps/web`    | Next.js App Router operational UI                            | 30000        |
 | `@parcelis/api`    | `apps/api`    | Next.js API, tRPC, REST handlers, object-storage integration | 40010        |
-| `@parcelis/worker` | `apps/worker` | PostgreSQL outbox dispatch and BullMQ job enqueueing         | —            |
+| `@parcelis/worker` | `apps/worker` | PostgreSQL outbox dispatch and BullMQ job processing        | —            |
 
 ### Shared packages
 
@@ -116,6 +116,12 @@ Future leases write `lease.activate` outbox events that dispatch delayed BullMQ 
 
 The account email flow and recovery paths are illustrated in [Email Configuration](https://github.com/parcelis/parcelis-docs/blob/docusaurus-docs-site/docusaurus-site/docs/Deployment/email-configuration.md#background-delivery-and-recovery).
 
+The maintenance creation mutation saves the ticket and unit associations alongside the outbound event, delivery, and first attempt in one PostgreSQL transaction when the organization has an enabled subscription. Each attempt has a `webhook.deliver` outbox record. The dispatcher sends its versioned reference to the dedicated `webhooks` queue using the attempt UUID as the deterministic job key. The same worker processes production deliveries, synthetic tests, retries, and resends. It stores attempt outcomes and schedules temporary failures through new outbox records. The dispatcher restores missing Redis jobs for pending attempts and recovers expired attempt claims. All attempts for a delivery share its event ID and creation snapshot so receivers can deduplicate after interruptions.
+
+Webhook endpoint URLs and optional signing secrets are encrypted in PostgreSQL. The API and worker share `WEBHOOK_ENDPOINT_ENCRYPTION_KEY`. The worker resolves the destination to public IPs, then rechecks the organization, endpoint identity, destination version, enabled state, and subscription. It signs the request when the endpoint has a secret. It pins the HTTPS connection to a checked IP and verifies the original hostname. Redirects are treated as failures. Attempt history stores timing, outcome, HTTP status, and a fixed error code.
+
+Organization owners and administrators manage the endpoint through session-authenticated tRPC procedures. Settings reads return a masked destination and separate production and test results. A test writes a synthetic delivery and its first outbox attempt without creating a maintenance ticket.
+
 The API mounts Bull Board at `/admin/jobs` for application administrators. Administrators can operate queue jobs from the dashboard; unsafe requests require the configured web origin. The dashboard hides Redis connection details and redacts job payloads and error diagnostics before returning them. Local and production proxies expose it at `/admin/jobs/` on the Parcelis host. The web app routes dashboard visits through `/settings/jobs`, where Bull Board runs in a same-origin frame. The API validates the NextAuth JWT and current administrator account on every dashboard request.
 
 Idempotency keys preserve the first recorded event and its initial schedule. Repeating a key does not reschedule the event; `availableAt` can subsequently change through retry backoff or administrator replay.
@@ -144,6 +150,8 @@ requests to Next.js App Router handlers:
 - `/admin/jobs/[[...path]]` serves the authenticated Bull Board dashboard and its assets.
 
 The API build produces a Next.js application with the routes listed above.
+
+Finalized lease amendments use a read-only tRPC preview and a serializable apply transaction. The preview uses the shared rent planner and existing invoice source keys. Apply checks the lease revision and recomputes the preview before writing the amended terms, effective roster dates, eligible future rent invoices, and the activity event in one transaction. Until the effective date, lease details and property reads use the activity event's pre-amendment snapshot. A returning resident's earlier occupancy period stays in lease tenant period history. The lease tenant identity remains stable for invoice references. Historical invoices retain their assigned recipients and payment records.
 
 Object storage is configured in `apps/api/src/modules/object-storage.config.ts`. The API generates signed download and upload URLs for private property and tenant images; the browser uploads directly to object storage after receiving a signed URL.
 
@@ -342,12 +350,16 @@ see [the contribution workflow](CONTRIBUTING.md#documentation-across-repositorie
 ```bash
 pnpm install
 cp .env.example .env
+# Set SEED_ADMIN_EMAIL, SEED_ORGANIZATION_NAME, and a unique SEED_ADMIN_PASSWORD (12+ chars).
 docker compose -f docker-compose-dev.yml up -d
 pnpm db:generate
 pnpm db:migrate
 pnpm db:seed
 pnpm dev
 ```
+
+For starter records, use `pnpm db:seed:demo` in place of `pnpm db:seed` on a local or dedicated demo
+database. Demo seed reruns can overwrite or delete existing records.
 
 The usual verification commands are:
 

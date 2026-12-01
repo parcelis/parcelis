@@ -22,6 +22,7 @@ const suites = [
   { suite: "worker", name: "Worker" },
   { suite: "api-tokens", name: "API tokens" },
   { suite: "installation", name: "Installation identity" },
+  { suite: "lease-billing", name: "Lease billing" },
   { suite: "tenant-deletion", name: "Tenant deletion" },
 ];
 
@@ -40,6 +41,15 @@ export function selectPostgresIntegrationSuites(files, force = false) {
     ({ suite }) =>
       shared ||
       files.some((file) => {
+        if (suite === "lease-billing") {
+          return (
+            file === "apps/api/src/router/app.router.ts" ||
+            file === "apps/api/src/modules/permissions.ts" ||
+            file.startsWith("apps/api/src/leases/") ||
+            file.startsWith("apps/api/src/tests/leases/") ||
+            file.startsWith("packages/schemas/")
+          );
+        }
         if (suite === "tenant-deletion") {
           return (
             ["apps/api/src/tests/tenants/", "packages/schemas/", "packages/email/", "packages/jobs/"].some((prefix) =>

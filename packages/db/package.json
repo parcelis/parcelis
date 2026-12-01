@@ -9,6 +9,7 @@
     "db:generate": "node ../../scripts/prisma-with-env.mjs generate",
     "db:migrate": "node ../../scripts/prisma-with-env.mjs migrate dev",
     "db:seed": "node ../../scripts/prisma-with-env.mjs db seed",
+    "db:seed:demo": "node ../../scripts/prisma-with-env.mjs db seed -- --demo",
     "db:studio": "node ../../scripts/prisma-with-env.mjs studio",
     "build": "tsc -p tsconfig.json",
     "lint": "eslint .",
@@ -17,6 +18,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@parcelis/schemas": "workspace:*",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
     "argon2": "^0.45.1",
