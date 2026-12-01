@@ -117,7 +117,14 @@ test(
           },
           include: { recipients: true },
         });
-      const protectedTenant = { code: "CONFLICT", message: /Archive the tenant instead/ };
+      const protectedTenant = (error: unknown) => {
+        assert.ok(error instanceof TRPCError);
+        assert.equal(error.code, "CONFLICT");
+        assert.match(error.message, /Archive the tenant instead/);
+        assert.ok(error.cause && "reason" in error.cause);
+        assert.equal(error.cause.reason, "protected_history");
+        return true;
+      };
 
       const unused = await createTenant();
       await assert.rejects(
@@ -127,19 +134,43 @@ test(
           error.cause instanceof Prisma.PrismaClientKnownRequestError &&
           error.cause.code === "P2025",
       );
-      await assert.rejects(createCaller(prisma, organization, "property_manager").tenants.delete({ id: unused.id }), {
+      const propertyManager = createCaller(prisma, organization, "property_manager");
+      await assert.rejects(propertyManager.tenants.delete({ id: unused.id }), {
         code: "FORBIDDEN",
       });
       await caller.tenants.delete({ id: unused.id });
       assert.equal(await prisma.tenant.findUnique({ where: { id: unused.id } }), null);
 
+      await prisma.rolePermission.create({
+        data: { role: "property_manager", resource: "tenants", canDelete: true, canArchive: true },
+      });
       const draftTenant = await createTenant();
       const otherTenant = await createTenant();
       const sharedDraft = await createLease([draftTenant.id, otherTenant.id], "draft", "individual");
       await prisma.lease.update({ where: { id: sharedDraft.id }, data: { revision: 7 } });
       const soleDraft = await createLease([draftTenant.id]);
+      await assert.rejects(propertyManager.tenants.delete({ id: draftTenant.id }), {
+        code: "FORBIDDEN",
+        message: "Permission denied: you cannot delete leases.",
+      });
+      const ticket = await prisma.maintenanceTicket.create({
+        data: {
+          organizationId,
+          propertyId: property.id,
+          title: "Draft tenant maintenance request",
+          requestedByType: "tenant",
+          requestedByTenantId: draftTenant.id,
+        },
+      });
       const draftAssignments = await prisma.leaseTenant.findMany({ where: { tenantId: otherTenant.id } });
       await caller.tenants.delete({ id: draftTenant.id });
+      assert.deepEqual(
+        await prisma.maintenanceTicket.findUniqueOrThrow({
+          where: { id: ticket.id },
+          select: { requestedByTenantId: true, requestedByType: true },
+        }),
+        { requestedByTenantId: null, requestedByType: null },
+      );
       assert.deepEqual(await prisma.leaseTenant.findMany({ where: { leaseId: sharedDraft.id } }), draftAssignments);
       assert.equal((await prisma.lease.findUniqueOrThrow({ where: { id: sharedDraft.id } })).revision, 8);
       await assert.rejects(caller.leases.finalizeDraft({ leaseId: sharedDraft.id, expectedRevision: 7 }), {
@@ -147,12 +178,13 @@ test(
         message: "Lease draft has changed. Reload and try again.",
       });
       assert.ok(await prisma.lease.findUnique({ where: { id: soleDraft.id } }));
+      assert.equal(await prisma.leaseTenant.count({ where: { leaseId: soleDraft.id } }), 0);
       assert.deepEqual(await caller.leases.delete({ id: soleDraft.id }), { id: soleDraft.id });
 
       for (const status of ["scheduled", "active", "notice", "ended"] as const) {
         const tenant = await createTenant();
         const lease = await createLease([tenant.id], status);
-        await assert.rejects(caller.tenants.delete({ id: tenant.id }), protectedTenant);
+        await assert.rejects(propertyManager.tenants.delete({ id: tenant.id }), protectedTenant);
         await assert.rejects(caller.leases.delete({ id: lease.id }), { code: "CONFLICT" });
       }
 

@@ -42,10 +42,15 @@ export function selectPostgresIntegrationSuites(files, force = false) {
       files.some((file) => {
         if (suite === "tenant-deletion") {
           return (
-            file.startsWith("apps/api/src/tests/tenants/") ||
+            ["apps/api/src/tests/tenants/", "packages/schemas/", "packages/email/", "packages/jobs/"].some((prefix) =>
+              file.startsWith(prefix),
+            ) ||
             [
+              "apps/api/tsconfig.json",
               "apps/api/src/router/app.router.ts",
               "apps/api/src/router/trpc.ts",
+              "apps/api/src/modules/activity-actor.ts",
+              "apps/api/src/modules/api-tokens.ts",
               "apps/api/src/modules/permissions.ts",
             ].includes(file)
           );

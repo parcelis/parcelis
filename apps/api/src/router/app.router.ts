@@ -2734,7 +2734,6 @@ export const appRouter = router({
                 },
               });
               const { leases, invoices, invoiceRecipients, paymentsMade, invoicePayments } = tenant._count;
-              if (leases) await requirePermission(tx, ctx.user.role, "leases", "delete");
               if (tenant.leases.length || invoices || invoiceRecipients || paymentsMade || invoicePayments) {
                 throw new TRPCError({
                   code: "CONFLICT",
@@ -2742,6 +2741,7 @@ export const appRouter = router({
                   cause: { reason: "protected_history" },
                 });
               }
+              if (leases) await requirePermission(tx, ctx.user.role, "leases", "delete");
 
               const draftLeaseIds = leases
                 ? (

@@ -271,12 +271,11 @@ export default function TenantsPage() {
     deleteError instanceof TRPCClientError
       ? ((deleteError.data as { reason?: string } | undefined)?.reason ?? null)
       : null;
-  const canArchiveInstead =
-    canArchiveTenants &&
-    deleteTenant?.tenantStatus !== "archived" &&
+  const hasProtectedHistory =
     deleteError instanceof TRPCClientError &&
     deleteError.data?.code === "CONFLICT" &&
     deleteErrorReason === "protected_history";
+  const canArchiveInstead = hasProtectedHistory && canArchiveTenants && deleteTenant?.tenantStatus !== "archived";
   const tenants = tenantsQuery.data ?? [];
   const activeTenants = tenants.filter((tenant) => tenant.tenantStatus === "active");
   const pastTenants = tenants.filter((tenant) => tenant.tenantStatus === "past");
@@ -390,7 +389,9 @@ export default function TenantsPage() {
           </AlertDialogHeader>
           {deleteError ? (
             <p className="text-sm text-red-700" role="alert">
-              {deleteError.message}
+              {hasProtectedHistory && !canArchiveInstead
+                ? "This tenant cannot be deleted because they have a finalized lease or billing history."
+                : deleteError.message}
             </p>
           ) : null}
           <AlertDialogFooter>
@@ -407,7 +408,7 @@ export default function TenantsPage() {
               >
                 Archive instead
               </Button>
-            ) : (
+            ) : !hasProtectedHistory ? (
               <Button
                 disabled={deleteTenantMutation.isPending}
                 onClick={() => deleteTenant && deleteTenantMutation.mutate(deleteTenant)}
@@ -416,7 +417,7 @@ export default function TenantsPage() {
               >
                 Delete
               </Button>
-            )}
+            ) : null}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
