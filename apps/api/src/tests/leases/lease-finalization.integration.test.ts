@@ -32,7 +32,10 @@ test(
       throw error;
     });
     let prisma: PrismaClient | undefined;
-    const protectedTenant = { code: "CONFLICT", message: /Archive the tenant instead/ };
+    const protectedTenant = {
+      code: "CONFLICT",
+      message: /cannot be deleted because they have a finalized lease or billing history/,
+    };
 
     try {
       prisma = new PrismaClient({

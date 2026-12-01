@@ -41,7 +41,7 @@ for (const [file, expected] of [
   ["apps/api/src/modules/login-rate-limit.ts", ["api-tokens", "installation"]],
   ["apps/api/src/tests/installation/installation.integration.ts", ["installation"]],
   ["packages/db/src/installation.ts", all],
-  ["apps/api/package.json", ["api-tokens", "installation"]],
+  ["apps/api/package.json", ["api-tokens", "installation", "tenant-deletion"]],
   ["apps/api/tsconfig.json", ["api-tokens", "installation", "tenant-deletion"]],
   ["apps/web/package.json", ["installation"]],
   ["packages/schemas/src/index.ts", ["api-tokens", "installation", "lease-billing", "tenant-deletion"]],

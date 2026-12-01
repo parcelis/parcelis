@@ -2853,7 +2853,7 @@ export const appRouter = router({
               if (tenant.leases.length || invoices || invoiceRecipients || paymentsMade || invoicePayments) {
                 throw new TRPCError({
                   code: "CONFLICT",
-                  message: "This tenant has a finalized lease or billing history. Archive the tenant instead.",
+                  message: "This tenant cannot be deleted because they have a finalized lease or billing history.",
                   cause: { reason: "protected_history" },
                 });
               }

@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { TRPCClientError } from "@trpc/client";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
@@ -48,7 +47,7 @@ import {
   TableHeader,
   TableRow,
 } from "@parcelis/ui";
-import { apiClient, queryKeys } from "../../../components/api-client";
+import { apiClient, isProtectedTenantHistoryError, queryKeys } from "../../../components/api-client";
 import { LoadingState } from "../../../components/loading-state";
 import { NotesDrawer } from "../../../components/notes-drawer";
 import { TenantDrawer, initialTenantFormState, type TenantFormState } from "../../../components/tenant-drawer";
@@ -195,7 +194,7 @@ export default function TenantsPage() {
   const archiveMutation = useMutation({
     mutationFn: (id: number) => apiClient.tenants.archive.mutate({ id }),
     onSuccess: async (tenant, id) => {
-      setArchiveTenant(null);
+      setArchiveTenant((current) => (current?.id === id ? null : current));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.tenants.list }),
         queryClient.invalidateQueries({ queryKey: queryKeys.tenants.byId(id) }),
@@ -259,6 +258,7 @@ export default function TenantsPage() {
     mutationFn: (tenant: TenantListItem) => apiClient.tenants.delete.mutate({ id: tenant.id }),
     onSuccess: async (_tenant, tenant) => {
       setDeleteTenant((current) => (current?.id === tenant.id ? null : current));
+      queryClient.removeQueries({ queryKey: queryKeys.tenants.byId(tenant.id), exact: true });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.tenants.list }),
         queryClient.invalidateQueries({ queryKey: queryKeys.leases.all }),
@@ -267,15 +267,9 @@ export default function TenantsPage() {
     },
   });
   const deleteError = deleteTenantMutation.error;
-  const deleteErrorReason =
-    deleteError instanceof TRPCClientError
-      ? ((deleteError.data as { reason?: string } | undefined)?.reason ?? null)
-      : null;
-  const hasProtectedHistory =
-    deleteError instanceof TRPCClientError &&
-    deleteError.data?.code === "CONFLICT" &&
-    deleteErrorReason === "protected_history";
-  const canArchiveInstead = hasProtectedHistory && canArchiveTenants && deleteTenant?.tenantStatus !== "archived";
+  const hasProtectedHistory = isProtectedTenantHistoryError(deleteError);
+  const archiveInsteadTenant =
+    hasProtectedHistory && canArchiveTenants && deleteTenant?.tenantStatus !== "archived" ? deleteTenant : null;
   const tenants = tenantsQuery.data ?? [];
   const activeTenants = tenants.filter((tenant) => tenant.tenantStatus === "active");
   const pastTenants = tenants.filter((tenant) => tenant.tenantStatus === "past");
@@ -323,6 +317,11 @@ export default function TenantsPage() {
     setIsFilterOpen(false);
   }
 
+  function openArchiveConfirmation(tenant: TenantListItem) {
+    archiveMutation.reset();
+    setArchiveTenant(tenant);
+  }
+
   function openEdit(tenant: TenantListItem) {
     const emergencyContact = tenant.emergencyContacts?.[0];
 
@@ -364,6 +363,11 @@ export default function TenantsPage() {
               leases, invoices, and payments.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {archiveMutation.error ? (
+            <p className="text-sm text-red-700" role="alert">
+              {archiveMutation.error.message}
+            </p>
+          ) : null}
           <AlertDialogFooter>
             <Button onClick={() => setArchiveTenant(null)} type="button" variant="secondary">
               Cancel
@@ -389,19 +393,17 @@ export default function TenantsPage() {
           </AlertDialogHeader>
           {deleteError ? (
             <p className="text-sm text-red-700" role="alert">
-              {hasProtectedHistory && !canArchiveInstead
-                ? "This tenant cannot be deleted because they have a finalized lease or billing history."
-                : deleteError.message}
+              {deleteError.message}
             </p>
           ) : null}
           <AlertDialogFooter>
             <Button onClick={() => setDeleteTenant(null)} type="button" variant="secondary">
               Cancel
             </Button>
-            {canArchiveInstead ? (
+            {archiveInsteadTenant ? (
               <Button
                 onClick={() => {
-                  setArchiveTenant(deleteTenant);
+                  openArchiveConfirmation(archiveInsteadTenant);
                   setDeleteTenant(null);
                 }}
                 type="button"
@@ -692,7 +694,7 @@ export default function TenantsPage() {
                           </TableCell>
                           <TableCell className="px-5 py-4 text-right">
                             <TenantActionsMenu
-                              onArchive={() => setArchiveTenant(tenant)}
+                              onArchive={() => openArchiveConfirmation(tenant)}
                               onDelete={() => {
                                 deleteTenantMutation.reset();
                                 setDeleteTenant(tenant);

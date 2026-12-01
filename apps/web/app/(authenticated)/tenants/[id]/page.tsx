@@ -55,7 +55,7 @@ import {
   TableHeader,
   TableRow,
 } from "@parcelis/ui";
-import { apiClient, queryKeys } from "../../../../components/api-client";
+import { apiClient, isProtectedTenantHistoryError, queryKeys } from "../../../../components/api-client";
 import { deleteTenantImage, uploadTenantImage } from "../../../../components/tenant-image-upload";
 import { TenantDrawer, initialTenantFormState, type TenantFormState } from "../../../../components/tenant-drawer";
 import { LoadingState } from "../../../../components/loading-state";
@@ -610,13 +610,14 @@ export default function TenantDetailPage() {
               canDelete={hasPermission(currentUserQuery.data?.permissions, "tenants", "delete")}
               deleteDescription={
                 <>
-                  This permanently deletes {tenant ? `${tenant.firstName} ${tenant.lastName}` : "this tenant"} and their
-                  lease history. This cannot be undone.
+                  This permanently deletes {tenant ? `${tenant.firstName} ${tenant.lastName}` : "this tenant"} and
+                  removes them from any draft lease assignments. This cannot be undone.
                 </>
               }
               entityLabel="tenant"
               isArchived={tenant?.tenantStatus === "archived"}
               isAvailable={Boolean(tenant)}
+              isDeletionBlocked={isProtectedTenantHistoryError}
               onArchive={() => apiClient.tenants.archive.mutate({ id: tenantId })}
               onArchiveSuccess={async () => {
                 await Promise.all([

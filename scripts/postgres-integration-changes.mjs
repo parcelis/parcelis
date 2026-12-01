@@ -56,6 +56,7 @@ export function selectPostgresIntegrationSuites(files, force = false) {
               file.startsWith(prefix),
             ) ||
             [
+              "apps/api/package.json",
               "apps/api/tsconfig.json",
               "apps/api/src/router/app.router.ts",
               "apps/api/src/router/trpc.ts",

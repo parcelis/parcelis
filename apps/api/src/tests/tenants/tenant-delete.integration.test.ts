@@ -115,12 +115,15 @@ test(
             balanceCents: 10_000,
             recipients: { create: recipientIds.map((id) => ({ tenantId: id })) },
           },
-          include: { recipients: true },
+          include: { recipients: { orderBy: { tenantId: "asc" } } },
         });
       const protectedTenant = (error: unknown) => {
         assert.ok(error instanceof TRPCError);
         assert.equal(error.code, "CONFLICT");
-        assert.match(error.message, /Archive the tenant instead/);
+        assert.equal(
+          error.message,
+          "This tenant cannot be deleted because they have a finalized lease or billing history.",
+        );
         assert.ok(error.cause && "reason" in error.cause);
         assert.equal(error.cause.reason, "protected_history");
         return true;
@@ -207,7 +210,10 @@ test(
         );
         for (const saved of invoices) {
           assert.deepEqual(
-            await prisma.invoice.findUnique({ where: { id: saved.id }, include: { recipients: true } }),
+            await prisma.invoice.findUnique({
+              where: { id: saved.id },
+              include: { recipients: { orderBy: { tenantId: "asc" } } },
+            }),
             saved,
           );
         }
@@ -219,10 +225,12 @@ test(
       const primary = await createTenant();
       const recipient = await createTenant();
       const legacyPayer = await createTenant();
-      const billedDraft = await createLease([primary.id]);
+      const unbilledResident = await createTenant();
+      const billedDraft = await createLease([primary.id, unbilledResident.id]);
       const invoice = await createInvoice(billedDraft.id, primary.id, [primary.id, recipient.id]);
       await prisma.invoice.update({ where: { id: invoice.id }, data: { paidByTenantId: legacyPayer.id } });
       await assert.rejects(caller.tenants.delete({ id: primary.id }), protectedTenant);
+      await assert.rejects(caller.tenants.delete({ id: unbilledResident.id }), protectedTenant);
       await assert.rejects(caller.tenants.delete({ id: recipient.id }), protectedTenant);
       await assert.rejects(caller.tenants.delete({ id: legacyPayer.id }), protectedTenant);
       await assert.rejects(caller.leases.delete({ id: billedDraft.id }), { code: "CONFLICT" });

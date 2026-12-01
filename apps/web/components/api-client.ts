@@ -1,6 +1,13 @@
 "use client";
 
-import { createTRPCProxyClient, httpBatchLink, httpLink, splitLink, isNonJsonSerializable } from "@trpc/client";
+import {
+  TRPCClientError,
+  createTRPCProxyClient,
+  httpBatchLink,
+  httpLink,
+  splitLink,
+  isNonJsonSerializable,
+} from "@trpc/client";
 import type { AppRouter } from "@parcelis/api/router";
 import type { NoteSubjectInput } from "@parcelis/schemas";
 
@@ -28,6 +35,12 @@ export function createApiClient(organizationSlug?: string) {
 }
 
 export const apiClient = createApiClient();
+
+export function isProtectedTenantHistoryError(error: unknown) {
+  return (
+    error instanceof TRPCClientError && error.data?.code === "CONFLICT" && error.data.reason === "protected_history"
+  );
+}
 
 export const queryKeys = {
   auth: {
