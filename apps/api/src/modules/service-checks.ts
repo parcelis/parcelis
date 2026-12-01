@@ -82,7 +82,7 @@ function getQueues() {
       maxRetriesPerRequest: 1,
       retryStrategy: (attempt: number) => Math.min(attempt * 500, 2_000),
     };
-    queues = [queueNames.accountNotifications, queueNames.leasingNotifications].map((name) => {
+    queues = [queueNames.accountNotifications, queueNames.leasingNotifications, queueNames.webhooks].map((name) => {
       const queue = new Queue(name, { connection });
       queue.on("error", () => {});
       return queue;

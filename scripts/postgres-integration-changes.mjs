@@ -21,6 +21,8 @@ const suites = [
   { suite: "database", name: "Database / outbox" },
   { suite: "worker", name: "Worker" },
   { suite: "api-tokens", name: "API tokens" },
+  { suite: "installation", name: "Installation identity" },
+  { suite: "lease-billing", name: "Lease billing" },
 ];
 
 export function selectPostgresIntegrationSuites(files, force = false) {
@@ -38,6 +40,40 @@ export function selectPostgresIntegrationSuites(files, force = false) {
     ({ suite }) =>
       shared ||
       files.some((file) => {
+        if (suite === "lease-billing") {
+          return (
+            file === "apps/api/src/router/app.router.ts" ||
+            file === "apps/api/src/modules/permissions.ts" ||
+            file.startsWith("apps/api/src/leases/") ||
+            file.startsWith("apps/api/src/tests/leases/") ||
+            file.startsWith("packages/schemas/")
+          );
+        }
+        if (suite === "installation") {
+          return (
+            ["apps/api/src/tests/installation/", "packages/schemas/", "packages/email/", "packages/jobs/"].some(
+              (prefix) => file.startsWith(prefix),
+            ) ||
+            [
+              "apps/api/src/router/auth.router.ts",
+              "apps/api/src/router/installation-license.router.ts",
+              "apps/api/src/router/trpc.ts",
+              "apps/api/src/modules/activity-actor.ts",
+              "apps/api/src/modules/api-tokens.ts",
+              "apps/api/src/modules/auth.ts",
+              "apps/api/src/modules/authorization.ts",
+              "apps/api/src/modules/installation-metadata.ts",
+              "apps/api/src/modules/object-storage.config.ts",
+              "apps/api/src/modules/parcelis-accounts-license.ts",
+              "apps/api/src/modules/permissions.ts",
+              "apps/api/src/modules/notification-outbox.ts",
+              "apps/api/src/modules/login-rate-limit.ts",
+              "apps/api/package.json",
+              "apps/api/tsconfig.json",
+              "apps/web/package.json",
+            ].includes(file)
+          );
+        }
         if (suite === "worker") {
           return file.startsWith("apps/worker/") || file.startsWith("packages/jobs/");
         }

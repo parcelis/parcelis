@@ -35,6 +35,7 @@ COPY packages packages
 COPY apps/api/package.json apps/api/package.json
 RUN pnpm install --frozen-lockfile --filter @parcelis/api...
 COPY apps/api apps/api
+COPY apps/web/package.json apps/web/package.json
 # Build the api and every workspace it depends on so the runtime can resolve
 # the declared `dist/index.js` entries (notably @parcelis/email and
 # @parcelis/jobs, which the api imports).
@@ -74,6 +75,7 @@ COPY apps/api/tsconfig.json apps/api/tsconfig.json
 COPY apps/api/src apps/api/src
 COPY apps/web apps/web
 ENV NEXT_TELEMETRY_DISABLED=1
+RUN pnpm --filter @parcelis/schemas build
 RUN pnpm --filter @parcelis/web build
 
 # The worker runtime is independent of the web and API build stages.
@@ -86,6 +88,7 @@ COPY --from=worker-build /repo/packages/jobs/package.json packages/jobs/package.
 COPY --from=worker-build /repo/packages/jobs/dist packages/jobs/dist
 COPY --from=worker-build /repo/packages/schemas/package.json packages/schemas/package.json
 COPY --from=worker-build /repo/packages/schemas/src packages/schemas/src
+COPY --from=worker-build /repo/packages/schemas/dist packages/schemas/dist
 COPY --from=worker-build /repo/apps/worker/package.json apps/worker/package.json
 COPY --from=worker-build /repo/apps/worker/dist apps/worker/dist
 RUN pnpm install --frozen-lockfile --prod --filter @parcelis/worker...

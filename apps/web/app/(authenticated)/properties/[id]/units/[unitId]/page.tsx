@@ -235,10 +235,12 @@ export default function UnitDetailPage() {
   ];
   const invoiceRows =
     canViewInvoices && canViewLeases && today
-      ? invoices.filter(
-          (invoice) =>
-            invoice.status !== "void" && invoice.balanceCents > 0 && getInvoiceCalendarDate(invoice.dueOn) > today,
-        )
+      ? invoices
+          .filter(
+            (invoice) =>
+              invoice.status !== "void" && invoice.balanceCents > 0 && getInvoiceCalendarDate(invoice.dueOn) > today,
+          )
+          .sort((left, right) => getInvoiceCalendarDate(left.dueOn).localeCompare(getInvoiceCalendarDate(right.dueOn)))
       : [];
   const isUpcomingInvoicesLoading = currentUserQuery.isLoading || (canViewInvoices && organizationQuery.isLoading);
   const isUpcomingInvoicesUnavailable =
@@ -626,9 +628,11 @@ export default function UnitDetailPage() {
                 <Card>
                   <CardHeader className="flex items-center justify-between gap-3 sm:flex-row">
                     <h2 className="font-semibold text-parcelis-charcoal">Upcoming Invoices</h2>
-                    <Button size="sm" variant="ghost">
-                      View All
-                    </Button>
+                    {canViewInvoices && canViewLeases ? (
+                      <Button asChild size="sm" variant="ghost">
+                        <Link href={`/income?unitId=${unitId}`}>View All</Link>
+                      </Button>
+                    ) : null}
                   </CardHeader>
                   <CardContent>
                     {invoiceRows.length > 0 ? (

@@ -17,6 +17,7 @@
     "@parcelis/db": "workspace:*",
     "@parcelis/email": "workspace:*",
     "@parcelis/jobs": "workspace:*",
+    "@parcelis/schemas": "workspace:*",
     "bullmq": "^6.3.8",
     "ioredis": "^6.0.0"
   },

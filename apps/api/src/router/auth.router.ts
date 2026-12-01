@@ -8,7 +8,7 @@ import {
   updateUserProfileInputSchema,
   verifyEmailInputSchema,
 } from "@parcelis/schemas";
-import { Prisma } from "@parcelis/db";
+import { initializeInstallationIdentity, Prisma, seedOrganizationBootstrapData, seedOrganizationDemoData } from "@parcelis/db";
 import { TRPCError } from "@trpc/server";
 import { sendPasswordResetEmail, sendVerificationEmail } from "@parcelis/email";
 import {
@@ -73,14 +73,13 @@ export const authRouter = router({
           data: { name: "My organization", slug: `organization-${createdUser.id}` },
           select: { id: true },
         });
-        await tx.invoiceCharge.create({
-          data: {
+        const { defaultInvoiceCharge } = await seedOrganizationBootstrapData(tx, organization.id);
+        if (input.setupMode === "demo") {
+          await seedOrganizationDemoData(tx, {
             organizationId: organization.id,
-            name: "Rent",
-            description: "Monthly rent for {month} {year}",
-            isDefault: true,
-          },
-        });
+            defaultInvoiceChargeId: defaultInvoiceCharge.id,
+          });
+        }
         await tx.organizationMembership.create({
           data: { userId: createdUser.id, organizationId: organization.id, role: "owner" },
         });
@@ -105,6 +104,7 @@ export const authRouter = router({
           },
           idempotencyKey: `auth.register:${createdUser.id}:token:${createdToken.id}`,
         });
+        await initializeInstallationIdentity(tx);
         return { ...createdUser, organizationId: organization.id };
       });
     } catch (error) {
@@ -211,8 +211,8 @@ export const authRouter = router({
                 verificationUrl: getEmailVerificationUrl(token),
               });
             }
-          } catch (error) {
-            console.error("Unable to create email verification token or enqueue notification email.", error);
+          } catch {
+            console.error("Unable to create email verification token or enqueue notification email.");
           }
         })();
       }
@@ -268,8 +268,8 @@ export const authRouter = router({
               resetUrl: getLoginTokenUrl("reset", token),
             });
           }
-        } catch (error) {
-          console.error("Unable to create password reset token or enqueue reset email notification.", error);
+        } catch {
+          console.error("Unable to create password reset token or enqueue reset email notification.");
         }
       })();
     }

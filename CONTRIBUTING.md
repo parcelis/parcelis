@@ -271,14 +271,24 @@ Install dependencies and run the apps on your machine with hot reload:
 ```bash
 pnpm install
 cp .env.example .env
-# Set a unique, 12+ character SEED_ADMIN_PASSWORD in .env
 # Generate NEXTAUTH_SECRET with: openssl rand -base64 32
 docker compose -f docker-compose-dev.yml up -d
 pnpm db:generate
 pnpm db:migrate
-pnpm db:seed
-pnpm dev
 ```
+
+Choose one setup path on a new local database.
+
+- **Command line** — Set `SEED_ADMIN_EMAIL` to a new address. Set `SEED_ORGANIZATION_NAME` and a unique
+  `SEED_ADMIN_PASSWORD` of at least 12 characters in `.env`. Run `pnpm db:seed` for a bootstrap-only
+  workspace or `pnpm db:seed:demo` to include sample records. Start `pnpm dev` and sign in with the
+  seeded administrator.
+- **Registration UI** — Skip the seed commands and start `pnpm dev`. Select **Fresh install** for a
+  bootstrap-only workspace or **Demo install** for starter records, then create your account.
+  After signing in with the demo account in the same browser, you’ll see the demo welcome page.
+
+Use an email other than `admin@parcelis.dev` for a new account. A historical migration already
+creates that account, and seed reruns leave existing passwords in place.
 
 Set `NEXTAUTH_URL` in `.env` to the public browser origin (normally `http://localhost` through nginx). When using the web app's port directly, include that port. The web app forwards `/api/auth/*` to the API. NextAuth uses host-only cookies and enables Secure when `NEXTAUTH_URL` is HTTPS; the old `AUTH_COOKIE_DOMAIN`, `AUTH_COOKIE_SECURE`, and `AUTH_DISABLED` overrides are removed. Use the same private, stable `NEXTAUTH_SECRET` in the web and API processes; changing it invalidates NextAuth cookies. NextAuth JWT sessions have a seven-day rolling expiry: checking the session renews it for another seven days. There is no separate server-enforced idle timeout or database session record. Cookies from the previous session implementation require signing in again using existing credentials.
 
@@ -294,7 +304,7 @@ Run `pnpm status:dev` separately to edit the status monitor with automatic serve
 restarts. Service results update in place every 15 seconds without closing details;
 refresh the browser after layout or script changes. Restarting resets its in-memory history.
 
-`pnpm dev` starts the web, API, React Email preview, shared jobs compiler, and worker apps with hot reload. It also starts nginx, PostgreSQL, Redis, MinIO, and the one-shot MinIO initialization job, so Docker must be running. It uses the configured ports when available and increments occupied ports without stopping existing listeners. The selected web, API, Redis, database, and storage connection settings are saved privately in `.parcelis/dev-status.json`. `pnpm status:dev` reads these settings and restarts when they change, so its probes follow the running development services. Start `pnpm dev` first; plain `pnpm status` continues to use environment configuration.
+`pnpm dev` starts the web, API, React Email preview, shared schemas and jobs compilers, and worker apps with hot reload. The schemas watcher rebuilds shared billing helpers as they change so the worker reloads their compiled output. It also starts nginx, PostgreSQL, Redis, MinIO, and the one-shot MinIO initialization job, so Docker must be running. It uses the configured ports when available and increments occupied ports without stopping existing listeners. The selected web, API, Redis, database, and storage connection settings are saved privately in `.parcelis/dev-status.json`. `pnpm status:dev` reads these settings and restarts when they change, so its probes follow the running development services. Start `pnpm dev` first; plain `pnpm status` continues to use environment configuration.
 
 Use nginx as the normal local entry point:
 
@@ -322,11 +332,16 @@ The host processes and local services are also available directly:
 
 #### Local database
 
-Prisma commands run through `pnpm db:*` automatically load the root `.env`. If `DATABASE_URL` is unset, the API uses `postgresql://parcelis:parcelis@localhost:54320/parcelis?schema=public` only when `NODE_ENV` is `development` or `test`. Other environments require an explicit PostgreSQL URL; empty or invalid values fail startup.
+Prisma commands run through `pnpm db:*` automatically load the root `.env`. If `DATABASE_URL` is unset, the API uses `postgresql://parcelis:parcelis@localhost:54320/parcelis?schema=public` only when `ENVIRONMENT` is `development` or `test` (falling back to `NODE_ENV` when `ENVIRONMENT` is unset). Other environments require an explicit PostgreSQL URL; empty or invalid values fail startup.
 
 pgAdmin is available at `http://localhost:8000` with `admin@parcelis.dev` / `parcelis`. The Parcelis database is preconfigured; use `parcelis` as its password when connecting for the first time.
 
-Set `SEED_ADMIN_PASSWORD` to a unique password of at least 12 characters before the first `pnpm db:seed`. Set `SEED_ADMIN_EMAIL` to use an address other than the default `admin@parcelis.dev`. The seed creates the local administrator account without replacing an existing password.
+Set `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, and `SEED_ORGANIZATION_NAME` before the first `pnpm db:seed`. To use `admin@parcelis.dev` on your local database, set `ENVIRONMENT=development` and `SEED_ADMIN_EMAIL=admin@parcelis.dev` in `.env`. The seed falls back to `NODE_ENV` when `ENVIRONMENT` is unset.
+
+`pnpm db:seed` creates or updates the bootstrap organization, administrator ownership and membership,
+and required lookup catalogs. Setting `SEED_DEMO_DATA=true` also enables demo seeding.
+
+Run `pnpm db:seed:demo` only in local/demo environments where you explicitly want sample records. This command runs the same seed with the `--demo` flag and can apply destructive demo updates.
 
 The demo organization also includes **Demo active token** and **Demo revoked token**
 for the API-token settings table, with creator, usage, expiration, and revocation
@@ -342,7 +357,12 @@ pnpm db:migrate
 pnpm db:generate
 ```
 
-Run `pnpm db:seed` only when setting up demo data or when a change explicitly requires updated seed data.
+In a real environment, run `pnpm db:seed` only for initial bootstrap or when an update explicitly
+requires a bootstrap seed-data change. Export the intended database's `DATABASE_URL` before running
+the command and ensure `SEED_DEMO_DATA` is unset or `false` in the shell and `.env`. The Prisma wrapper
+falls back to local PostgreSQL if no URL is configured. Reruns can update the bootstrap organization
+and the administrator's role, membership, and default organization.
+Keep demo seeding opt-in and limited to local or dedicated demo databases.
 
 #### Useful commands
 
@@ -495,19 +515,19 @@ Review generated code before committing it; replace fragile selectors and add ou
 
 Parcelis uses two Compose workflows:
 
-- `docker-compose-dev.yml` starts nginx and the local infrastructure services needed for development: PostgreSQL, pgAdmin, Redis, MinIO, and the one-shot MinIO initialization job. Use it with `pnpm dev`; the web, API, jobs, and worker processes stay on the host so you get hot reload.
+- `docker-compose-dev.yml` starts nginx and the local infrastructure services needed for development: PostgreSQL, pgAdmin, Redis, MinIO, and the one-shot MinIO initialization job. Use it with `pnpm dev`; the web, API, schemas, jobs, and worker processes stay on the host so you get hot reload.
 - `docker-compose.yml` runs the production-style application stack using published images for the app and proxy containers, a dedicated `parcelis/worker` image, plus PostgreSQL, Redis, and MinIO. The optional `docker-compose-single-image.yml` retains its worker in the bundled `parcelis/parcelis` image.
 
 #### Local development dependencies
 
 ```bash
 cp .env.example .env
-# Set a unique, 12+ character SEED_ADMIN_PASSWORD in .env
+# For CLI seeding, set SEED_ADMIN_EMAIL, SEED_ORGANIZATION_NAME, and a unique SEED_ADMIN_PASSWORD (12+ chars).
 # Generate NEXTAUTH_SECRET with: openssl rand -base64 32
 docker compose -f docker-compose-dev.yml up -d
 ```
 
-The development stack provides the nginx proxy and local dependencies. `pnpm dev` starts nginx, PostgreSQL, Redis, MinIO, and MinIO initialization before starting the host-based web, API, React Email preview, jobs, and worker processes. Keep the compose stack running while you work, then stop it when you are done. Set `PROXY_PORT` when port 80 is already in use.
+The development stack provides the nginx proxy and local dependencies. `pnpm dev` starts nginx, PostgreSQL, Redis, MinIO, and MinIO initialization before starting the host-based web, API, React Email preview, schemas, jobs, and worker processes. Keep the compose stack running while you work, then stop it when you are done. Set `PROXY_PORT` when port 80 is already in use.
 
 #### Production-style deployment
 
