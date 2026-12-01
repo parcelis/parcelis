@@ -1011,6 +1011,7 @@ model WebhookAttempt {
   @@unique([organizationId, outboxEventId])
   @@unique([deliveryId, number])
   @@index([organizationId, startedAt, id])
+  @@index([organizationId, createdAt, id])
   @@index([status, lockedUntil, id])
 }
 

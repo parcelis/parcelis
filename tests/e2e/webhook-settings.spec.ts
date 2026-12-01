@@ -4,39 +4,46 @@ import { expect, test } from "./fixtures/authenticated";
 const settingsPath = "/settings/organization/webhooks";
 const selectedEvent = "maintenance.ticket.created";
 
-test("manages webhooks from the table and views the latest production and test results", async ({ page }) => {
+test("manages webhooks and inspects, filters, and resends delivery attempts", async ({ page }) => {
   test.setTimeout(60_000);
   const endpointId = randomUUID();
-  let currentEndpointId = endpointId;
-  let maskedDestination = "https://receiver.parcelis.dev/••••";
   const createdAt = "2026-11-28T12:00:00Z";
-  const production = {
+  const productionEventId = randomUUID();
+  const testEventId = randomUUID();
+  const productionAttempt = {
+    id: randomUUID(),
+    number: 1,
     status: "sent",
     createdAt,
-    attempts: [{ status: "sent", finishedAt: createdAt, httpStatus: 204 }],
+    startedAt: createdAt,
+    finishedAt: createdAt,
+    durationMs: 10,
+    httpStatus: 204,
+    error: null,
+    delivery: { id: productionEventId, eventType: selectedEvent, kind: "production" },
   };
-  const queued = {
-    status: "queued",
-    createdAt,
-    attempts: [{ status: "queued" }],
-  };
-  const failed = {
-    ...queued,
+  const testAttempt = {
+    ...productionAttempt,
+    id: randomUUID(),
     status: "failed",
-    attempts: [{ status: "failed", finishedAt: createdAt, httpStatus: 403, error: "http_error" }],
+    httpStatus: 403,
+    error: "http_error",
+    delivery: { id: testEventId, eventType: selectedEvent, kind: "test" },
   };
+  const nextCursor = { createdAt, id: productionAttempt.id };
   let configured = false;
   let enabled = true;
-  let testReads = 0;
   let testRequested = false;
   let signingSecret: string | undefined;
   let destination = "https://receiver.parcelis.dev/private-hook?token=example";
   let loadFailed = false;
-  let resultsFailed = false;
+  let historyFailed = false;
   let hasProductionDelivery = false;
+  let productionDetailReads = 0;
+  let testResent = false;
   let createAttempts = 0;
   const retryCreateResponse = Promise.withResolvers<void>();
-  const firstResultsResponse = Promise.withResolvers<void>();
+  const firstHistoryResponse = Promise.withResolvers<void>();
 
   await page.route("**/trpc/webhookSettings.*", async (route) => {
     const request = route.request();
@@ -50,7 +57,7 @@ test("manages webhooks from the table and views the latest production and test r
         const procedure = path.split(".").at(-1);
         const input = batched ? body?.[String(index)] : body;
         let data: unknown = null;
-        if ((procedure === "get" && loadFailed) || (procedure === "deliveryResults" && resultsFailed)) {
+        if ((procedure === "get" && loadFailed) || (procedure === "history" && historyFailed)) {
           return {
             error: { message: "Unavailable", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } },
           };
@@ -59,20 +66,55 @@ test("manages webhooks from the table and views the latest production and test r
           case "get":
             if (configured)
               data = {
-                id: currentEndpointId,
-                maskedDestination,
+                id: endpointId,
+                maskedDestination: "https://receiver.parcelis.dev/••••",
                 eventTypes: [selectedEvent],
                 enabled,
                 createdAt,
               };
             break;
-          case "deliveryResults":
-            expect(input).toEqual({ endpointId });
-            await firstResultsResponse.promise;
+          case "history": {
+            expect(input.endpointId).toBe(endpointId);
+            await firstHistoryResponse.promise;
+            const all = [
+              ...(hasProductionDelivery ? [productionAttempt] : []),
+              ...(testRequested && !testResent ? [testAttempt] : []),
+            ].filter(
+              (attempt) =>
+                (!input.search || attempt.delivery.id.includes(input.search)) &&
+                (!input.eventType || input.eventType === attempt.delivery.eventType) &&
+                (input.outcome === "all" || attempt.status === (input.outcome === "success" ? "sent" : "failed")),
+            );
+            if (input.cursor) expect(input.cursor).toEqual(nextCursor);
             data = {
-              latestProduction: hasProductionDelivery ? production : null,
-              latestTest: testRequested ? (testReads++ === 0 ? queued : failed) : null,
+              items: input.cursor ? all.slice(1) : all.slice(0, 1),
+              nextCursor: !input.cursor && all.length > 1 ? nextCursor : null,
             };
+            break;
+          }
+          case "attempt":
+            expect(input.endpointId).toBe(endpointId);
+            if (input.attemptId === productionAttempt.id) {
+              const status = ["queued", "sending"][productionDetailReads++] ?? productionAttempt.status;
+              data = {
+                ...productionAttempt,
+                status,
+                httpStatus: status === "sent" ? productionAttempt.httpStatus : null,
+                canResend: false,
+                sample: null,
+              };
+            } else {
+              expect(input.attemptId).toBe(testAttempt.id);
+              data = {
+                ...testAttempt,
+                canResend: true,
+                sample: { test: true, data: { title: "Example maintenance ticket" } },
+              };
+            }
+            break;
+          case "resend":
+            expect(input).toEqual({ endpointId, deliveryId: testEventId });
+            testResent = true;
             break;
           case "destination":
             expect(input).toEqual({ endpointId });
@@ -183,19 +225,20 @@ test("manages webhooks from the table and views the latest production and test r
   await expect(row.getByText("Paused", { exact: true })).toBeVisible();
 
   await selectAction("Logs");
-  const results = page.getByRole("dialog", { name: "Webhook delivery results" });
   try {
-    await expect(results.getByRole("status")).toHaveText("Loading delivery results…");
+    await expect(page.getByRole("heading", { name: "Webhook logs" })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${settingsPath}/logs$`));
+    await expect(page.getByText("Loading webhook deliveries…")).toBeVisible();
   } finally {
-    firstResultsResponse.resolve();
+    firstHistoryResponse.resolve();
   }
-  await expect(results.getByText("No deliveries yet.")).toHaveCount(2);
-  const sendTest = results.getByRole("button", { name: "Send test" });
+  await expect(page.getByText("No delivery attempts match these filters in the last 24 hours.")).toBeVisible();
+  const sendTest = page.getByRole("button", { name: "Send test" });
   await expect(sendTest).toBeDisabled();
-  await expect(sendTest).toHaveAccessibleDescription("This webhook is paused. Enable it in Edit to send a test.");
-  await results.getByRole("button", { name: "Close drawer" }).click();
+  await expect(sendTest).toHaveAccessibleDescription("Enable this webhook in Edit to send a test.");
+  await expect(page.getByText(destination, { exact: true })).toHaveCount(0);
 
-  await selectAction("Edit");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   const urlField = page.getByLabel("Webhook URL");
   await expect(urlField).toHaveValue(destination);
   await urlField.fill("https://receiver.parcelis.dev/new-hook?token=example");
@@ -210,38 +253,51 @@ test("manages webhooks from the table and views the latest production and test r
   expect(signingSecret).toBe(generated);
   expect(destination).toBe("https://receiver.parcelis.dev/new-hook?token=example");
 
-  resultsFailed = true;
+  await page.getByRole("link", { name: "Webhooks", exact: true }).last().click();
+  historyFailed = true;
   hasProductionDelivery = true;
   await selectAction("Logs");
-  await expect(results.getByText("Webhook delivery results could not be loaded.")).toBeVisible({ timeout: 15_000 });
-  resultsFailed = false;
-  await results.getByRole("button", { name: "Retry" }).click();
-  await expect(results.getByText("Latest production delivery", { exact: true })).toBeVisible();
-  await expect(results.getByText("Latest test delivery", { exact: true })).toBeVisible();
-  await expect(results.getByText(/Delivered \(HTTP 204\)/)).toBeVisible();
-  const refreshSettings = () => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  const originalMaskedDestination = maskedDestination;
-  maskedDestination = "https://updated.parcelis.dev/••••";
-  await refreshSettings();
-  await expect(page.getByText(maskedDestination, { exact: true })).toBeVisible();
-  await expect(results).toBeVisible();
+  await expect(page.getByText("Webhook deliveries could not be loaded.")).toBeVisible({ timeout: 15_000 });
+  historyFailed = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  const attempts = page.getByRole("table", { name: "Webhook delivery attempts" });
+  await expect(attempts.getByRole("columnheader")).toHaveText(["Status", "Event", "Sent", "Actions"]);
+  await expect(attempts.getByText(productionEventId)).toBeVisible();
+  await expect(attempts.getByText("Delivered · 204", { exact: true })).toBeVisible();
+  await expect(page.getByText("Latest production", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Latest test", { exact: true })).toHaveCount(0);
+  await attempts.getByRole("button", { name: `Details for attempt 1 of event ${productionEventId}` }).click();
+  const detail = page.getByRole("dialog", { name: "Delivery attempt" });
+  await expect(detail.locator("dd").getByText("Queued", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Sending", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Delivered · 204", { exact: true })).toBeVisible();
+  await expect(page.waitForRequest("**/trpc/*webhookSettings.attempt*", { timeout: 2_500 })).rejects.toThrow(/Timeout/);
+  expect(productionDetailReads).toBe(3);
+  await expect(detail.getByText("HTTPS POST · application/json")).toBeVisible();
+  await expect(detail.getByText("Synthetic test payload")).toHaveCount(0);
+  await detail.getByRole("button", { name: "Close", exact: true }).click();
   await expect(sendTest).toBeEnabled();
   await sendTest.click();
-  await expect(results.getByText(/Queued ·/)).toBeVisible();
-  await expect(results.getByText(/Failed \(HTTP 403\)/)).toBeVisible({ timeout: 10_000 });
-  await expect(results.getByText(/Delivered \(HTTP 204\)/)).toBeVisible();
-
-  currentEndpointId = randomUUID();
-  maskedDestination = "https://replacement.parcelis.dev/••••";
-  await refreshSettings();
-  await expect(page.getByText(maskedDestination, { exact: true })).toBeVisible();
-  await expect(results).toBeHidden();
-
-  currentEndpointId = endpointId;
-  maskedDestination = originalMaskedDestination;
-  await refreshSettings();
-  await expect(row).toBeVisible();
-  await expect(results).toBeHidden();
+  await expect(page.getByText("Test delivery queued.", { exact: true })).toBeVisible();
+  const pages = page.getByRole("navigation", { name: "Delivery history pages" });
+  await pages.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(attempts.getByText(testEventId)).toBeVisible();
+  await pages.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(attempts.getByText(productionEventId)).toBeVisible();
+  await page.getByLabel("Event", { exact: true }).selectOption(selectedEvent);
+  await page.getByRole("radio", { name: "Failed", exact: true }).click();
+  await expect(attempts.getByText(testEventId)).toBeVisible();
+  await expect(attempts.getByText(productionEventId)).toHaveCount(0);
+  await page.getByRole("searchbox", { name: "Search by ID" }).fill(testEventId);
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(attempts.getByText(testEventId)).toBeVisible();
+  await attempts.getByRole("button", { name: `Details for attempt 1 of event ${testEventId}` }).click();
+  await expect(detail.getByText("Synthetic test payload")).toBeVisible();
+  await expect(detail.getByText(/Example maintenance ticket/)).toBeVisible();
+  await detail.getByRole("button", { name: "Resend delivery" }).click();
+  await expect(detail).toBeHidden();
+  expect(testResent).toBe(true);
+  await page.getByRole("link", { name: "Webhooks", exact: true }).last().click();
 
   await selectAction("Delete");
   await page.getByRole("alertdialog").getByRole("button", { name: "Cancel", exact: true }).click();

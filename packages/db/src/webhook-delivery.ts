@@ -128,12 +128,12 @@ export function queueMaintenanceTicketWebhookTest(prisma: PrismaClient, organiza
 
 export async function resendFailedWebhookDelivery(
   prisma: PrismaClient,
-  input: { organizationId: number; deliveryId: string },
+  input: { organizationId: number; deliveryId: string; endpointId?: string },
 ) {
-  const { organizationId, deliveryId } = input;
+  const { organizationId, deliveryId, endpointId } = input;
   return prisma.$transaction(async (tx) => {
     const delivery = await tx.webhookDelivery.findFirst({
-      where: { id: deliveryId, organizationId, status: "failed" },
+      where: { id: deliveryId, organizationId, endpointId, status: "failed" },
     });
     if (!delivery) return false;
 
