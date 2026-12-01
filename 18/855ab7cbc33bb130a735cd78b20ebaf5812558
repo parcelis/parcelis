@@ -1,0 +1,27 @@
+scripts/postgres-integration-changes.test.mjs
+  s_4fdd466775c21a::t_b2d8316f358586 20-21,23,43,45-46,72
+apps/api/src/tests/tenants/tenant-delete.integration.test.ts
+  s_4fdd466775c21a::t_f4aaef4845a3a5 120-127,137-138,144-146,152-164,167-173,181,187
+apps/api/src/router/app.router.ts
+  s_4fdd466775c21a::t_f4aaef4845a3a5 2744
+scripts/postgres-integration-changes.mjs
+  s_4fdd466775c21a::t_b2d8316f358586 45-47,49,52-53
+apps/web/app/(authenticated)/tenants/page.tsx
+  s_4fdd466775c21a::t_c433816009cca1 274,278,392-394,411,420
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "18855ab7cbc33bb130a735cd78b20ebaf5812558",
+  "prompts": {},
+  "sessions": {
+    "s_4fdd466775c21a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23032-7929-7481-8d01-69b81e12ffca",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
