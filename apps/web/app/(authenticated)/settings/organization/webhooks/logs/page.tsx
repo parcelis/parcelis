@@ -95,6 +95,10 @@ function AttemptDetails({
   const detail = useQuery({
     queryKey: ["webhookSettings", organizationId, "attempt", endpoint.id, attemptId],
     queryFn: () => client.attempt.query(input),
+    refetchInterval: ({ state }) => {
+      const status = state.data?.status;
+      return status === "queued" || status === "sending" ? 2_000 : false;
+    },
   });
   const resend = useMutation({
     mutationFn: (deliveryId: string) => client.resend.mutate({ endpointId: endpoint.id, deliveryId }),

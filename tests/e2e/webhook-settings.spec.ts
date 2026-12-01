@@ -39,6 +39,7 @@ test("manages webhooks and inspects, filters, and resends delivery attempts", as
   let loadFailed = false;
   let historyFailed = false;
   let hasProductionDelivery = false;
+  let productionDetailReads = 0;
   let testResent = false;
   const firstHistoryResponse = Promise.withResolvers<void>();
 
@@ -92,7 +93,14 @@ test("manages webhooks and inspects, filters, and resends delivery attempts", as
           case "attempt":
             expect(input.endpointId).toBe(endpointId);
             if (input.attemptId === productionAttempt.id) {
-              data = { ...productionAttempt, canResend: false, sample: null };
+              const status = ["queued", "sending"][productionDetailReads++] ?? productionAttempt.status;
+              data = {
+                ...productionAttempt,
+                status,
+                httpStatus: status === "sent" ? productionAttempt.httpStatus : null,
+                canResend: false,
+                sample: null,
+              };
             } else {
               expect(input.attemptId).toBe(testAttempt.id);
               data = {
@@ -236,6 +244,11 @@ test("manages webhooks and inspects, filters, and resends delivery attempts", as
   await expect(page.getByText("Latest test", { exact: true })).toHaveCount(0);
   await attempts.getByRole("button", { name: `Details for attempt 1 of event ${productionEventId}` }).click();
   const detail = page.getByRole("dialog", { name: "Delivery attempt" });
+  await expect(detail.locator("dd").getByText("Queued", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Sending", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Delivered · 204", { exact: true })).toBeVisible();
+  await expect(page.waitForRequest("**/trpc/*webhookSettings.attempt*", { timeout: 2_500 })).rejects.toThrow(/Timeout/);
+  expect(productionDetailReads).toBe(3);
   await expect(detail.getByText("HTTPS POST · application/json")).toBeVisible();
   await expect(detail.getByText("Synthetic test payload")).toHaveCount(0);
   await detail.getByRole("button", { name: "Close", exact: true }).click();
