@@ -325,6 +325,8 @@ export default function TenantsPage() {
   function openEdit(tenant: TenantListItem) {
     const emergencyContact = tenant.emergencyContacts?.[0];
 
+    createTenantMutation.reset();
+    updateTenantMutation.reset();
     setEditTenant(tenant);
     setEditForm({
       firstName: tenant.firstName,
@@ -342,6 +344,8 @@ export default function TenantsPage() {
   }
 
   function openCreate() {
+    createTenantMutation.reset();
+    updateTenantMutation.reset();
     setEditTenant(null);
     setEditForm(initialTenantFormState);
     setTenantImageFile(null);
@@ -437,6 +441,8 @@ export default function TenantsPage() {
         onOpenChange={(open) => {
           setIsTenantDrawerOpen(open);
           if (!open) {
+            createTenantMutation.reset();
+            updateTenantMutation.reset();
             setEditTenant(null);
             setEditForm(initialTenantFormState);
           }

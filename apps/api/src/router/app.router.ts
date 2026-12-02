@@ -2553,24 +2553,35 @@ export const appRouter = router({
           data: { archivedAt: null },
         });
       }),
-    /** Updates tenant contact and account details. */
+    /** Creates a tenant within the active organization. */
     create: permissionProcedure("tenants", "create")
       .input(createTenantInputSchema)
-      .mutation(({ ctx, input }) => {
+      .mutation(async ({ ctx, input }) => {
         const emergencyContact = getEmergencyContact(input);
 
-        return ctx.prisma.tenant.create({
-          data: {
-            organizationId: ctx.organization.organizationId,
-            firstName: input.firstName,
-            lastName: input.lastName,
-            email: input.email,
-            phone: input.phone || null,
-            emergencyContacts: emergencyContact ? { create: emergencyContact } : undefined,
-            accountStatus: input.accountStatus,
-            insuranceStatus: input.insuranceStatus,
-          },
-        });
+        try {
+          return await ctx.prisma.tenant.create({
+            data: {
+              organizationId: ctx.organization.organizationId,
+              firstName: input.firstName,
+              lastName: input.lastName,
+              email: input.email,
+              phone: input.phone || null,
+              emergencyContacts: emergencyContact ? { create: emergencyContact } : undefined,
+              accountStatus: input.accountStatus,
+              insuranceStatus: input.insuranceStatus,
+            },
+          });
+        } catch (error) {
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "A tenant with this email address already exists in this organization.",
+              cause: { reason: "duplicate_tenant_email" },
+            });
+          }
+          throw error;
+        }
       }),
     /** Updates tenant contact and account details. */
     update: permissionProcedure("tenants", "edit")
@@ -2581,21 +2592,32 @@ export const appRouter = router({
         });
         const emergencyContact = getEmergencyContact(input);
 
-        return ctx.prisma.tenant.update({
-          where: { id: input.id },
-          data: {
-            firstName: input.firstName,
-            lastName: input.lastName,
-            email: input.email,
-            phone: input.phone || null,
-            emergencyContacts: {
-              deleteMany: {},
-              ...(emergencyContact ? { create: emergencyContact } : {}),
+        try {
+          return await ctx.prisma.tenant.update({
+            where: { id: input.id },
+            data: {
+              firstName: input.firstName,
+              lastName: input.lastName,
+              email: input.email,
+              phone: input.phone || null,
+              emergencyContacts: {
+                deleteMany: {},
+                ...(emergencyContact ? { create: emergencyContact } : {}),
+              },
+              accountStatus: input.accountStatus,
+              insuranceStatus: input.insuranceStatus,
             },
-            accountStatus: input.accountStatus,
-            insuranceStatus: input.insuranceStatus,
-          },
-        });
+          });
+        } catch (error) {
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "A tenant with this email address already exists in this organization.",
+              cause: { reason: "duplicate_tenant_email" },
+            });
+          }
+          throw error;
+        }
       }),
     /** Updates an emergency contact linked to a tenant. */
     updateEmergencyContact: permissionProcedure("tenants", "edit")

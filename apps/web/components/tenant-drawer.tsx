@@ -15,6 +15,7 @@ import {
   Label,
   Select,
 } from "@parcelis/ui";
+import { isDuplicateTenantEmailError } from "./api-client";
 import { ImageUploadPanel } from "./image-upload-panel";
 
 export type TenantFormState = {
@@ -85,6 +86,14 @@ export function TenantDrawer({
 }: TenantDrawerProps) {
   const [currentStep, setCurrentStep] = React.useState<TenantDrawerStep>("tenant");
   const [imagePreviewUrl, setImagePreviewUrl] = React.useState(imageUrl);
+  const [dismissedError, setDismissedError] = React.useState<Error | null>(null);
+  const emailInputRef = React.useRef<HTMLInputElement>(null);
+  const shouldFocusEmailRef = React.useRef(false);
+  const emailErrorId = React.useId();
+
+  const activeError = error && error !== dismissedError ? error : null;
+  const duplicateEmailError = activeError && isDuplicateTenantEmailError(activeError) ? activeError.message : null;
+  const generalError = activeError && !duplicateEmailError ? activeError : null;
 
   React.useEffect(() => {
     if (!imageFile) {
@@ -98,12 +107,36 @@ export function TenantDrawer({
   }, [imageFile, imageUrl]);
 
   React.useEffect(() => {
-    if (!open) setCurrentStep("tenant");
+    if (!open) {
+      setCurrentStep("tenant");
+      setDismissedError(null);
+      shouldFocusEmailRef.current = false;
+    }
   }, [open]);
+
+  React.useEffect(() => {
+    if (!error) setDismissedError(null);
+  }, [error]);
+
+  React.useEffect(() => {
+    if (open && duplicateEmailError) {
+      shouldFocusEmailRef.current = true;
+      setCurrentStep("tenant");
+    }
+  }, [open, duplicateEmailError]);
+
+  React.useEffect(() => {
+    if (open && currentStep === "tenant" && shouldFocusEmailRef.current) {
+      shouldFocusEmailRef.current = false;
+      emailInputRef.current?.focus();
+    }
+  }, [open, currentStep, duplicateEmailError]);
 
   function setOpen(nextOpen: boolean) {
     if (!nextOpen) {
       setCurrentStep("tenant");
+      setDismissedError(null);
+      shouldFocusEmailRef.current = false;
       onImageChange(null);
     }
     onOpenChange(nextOpen);
@@ -230,16 +263,37 @@ export function TenantDrawer({
                         value={form.lastName}
                       />
                     </Label>
-                    <Label className="sm:col-span-2">
-                      Email
-                      <Input
-                        className="mt-1"
-                        onChange={(event) => onFormChange({ ...form, email: event.target.value })}
-                        required
-                        type="email"
-                        value={form.email}
-                      />
-                    </Label>
+                    <div className="sm:col-span-2">
+                      <Label>
+                        Email
+                        <Input
+                          aria-describedby={duplicateEmailError ? emailErrorId : undefined}
+                          aria-invalid={Boolean(duplicateEmailError) || undefined}
+                          className={`mt-1 ${
+                            duplicateEmailError
+                              ? "border-red-700 focus:border-red-700 dark:border-red-400 dark:focus:border-red-400"
+                              : ""
+                          }`}
+                          onChange={(event) => {
+                            if (duplicateEmailError && activeError) setDismissedError(activeError);
+                            onFormChange({ ...form, email: event.target.value });
+                          }}
+                          ref={emailInputRef}
+                          required
+                          type="email"
+                          value={form.email}
+                        />
+                      </Label>
+                      {duplicateEmailError ? (
+                        <p
+                          className="mt-1.5 text-sm font-medium break-words text-red-700 dark:text-red-300"
+                          id={emailErrorId}
+                          role="alert"
+                        >
+                          {duplicateEmailError}
+                        </p>
+                      ) : null}
+                    </div>
                     <Label className="sm:col-span-2">
                       Phone
                       <Input
@@ -313,7 +367,29 @@ export function TenantDrawer({
                     </Label>
                   </div>
                 )}
-                {error ? <p className="mt-4 text-sm font-medium text-red-700">{error.message}</p> : null}
+                {currentStep === "emergency" && duplicateEmailError ? (
+                  <div
+                    className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800/70 dark:bg-red-950/40 dark:text-red-300"
+                    role="alert"
+                  >
+                    <span className="min-w-0 break-words font-medium">{duplicateEmailError}</span>
+                    <button
+                      className="shrink-0 font-semibold underline hover:no-underline"
+                      onClick={() => {
+                        shouldFocusEmailRef.current = true;
+                        setCurrentStep("tenant");
+                      }}
+                      type="button"
+                    >
+                      Edit email
+                    </button>
+                  </div>
+                ) : null}
+                {generalError ? (
+                  <p className="mt-4 text-sm font-medium break-words text-red-700 dark:text-red-300" role="alert">
+                    {generalError.message}
+                  </p>
+                ) : null}
               </section>
             </div>
           </div>

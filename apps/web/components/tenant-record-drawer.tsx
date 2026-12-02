@@ -93,6 +93,7 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
   function openEditDrawer() {
     if (!tenant) return;
 
+    updateTenantMutation.reset();
     const emergencyContact = tenant.emergencyContacts[0];
     setTenantForm({
       firstName: tenant.firstName,
@@ -280,7 +281,10 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
         onImageChange={setTenantImageFile}
         onOpenChange={(nextOpen) => {
           setIsEditDrawerOpen(nextOpen);
-          if (!nextOpen) setTenantImageFile(null);
+          if (!nextOpen) {
+            updateTenantMutation.reset();
+            setTenantImageFile(null);
+          }
         }}
         onSubmit={(form, imageFile) => {
           if (tenantId) updateTenantMutation.mutate({ input: { id: tenantId, ...form }, imageFile });
