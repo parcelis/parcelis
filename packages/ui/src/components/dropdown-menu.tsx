@@ -9,9 +9,9 @@ const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 
 const DropdownMenuContent = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content>
->(({ align = "center", className, sideOffset = 8, ...props }, ref) => (
-  <DropdownMenuPrimitive.Portal>
+  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content> & { portalled?: boolean }
+>(({ align = "center", className, portalled = true, sideOffset = 8, ...props }, ref) => {
+  const content = (
     <DropdownMenuPrimitive.Content
       align={align}
       className={cn(
@@ -22,8 +22,10 @@ const DropdownMenuContent = React.forwardRef<
       sideOffset={sideOffset}
       {...props}
     />
-  </DropdownMenuPrimitive.Portal>
-));
+  );
+
+  return portalled ? <DropdownMenuPrimitive.Portal>{content}</DropdownMenuPrimitive.Portal> : content;
+});
 
 DropdownMenuContent.displayName = DropdownMenuPrimitive.Content.displayName;
 
@@ -56,10 +58,4 @@ const DropdownMenuSeparator = React.forwardRef<
 
 DropdownMenuSeparator.displayName = DropdownMenuPrimitive.Separator.displayName;
 
-export {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-};
+export { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger };

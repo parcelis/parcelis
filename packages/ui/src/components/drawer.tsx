@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { X } from "lucide-react";
+import { Ellipsis, X } from "lucide-react";
 import { Button } from "./button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./dropdown-menu";
 import { cn } from "../lib/utils";
 
 type DrawerContextValue = {
@@ -56,7 +57,7 @@ export function Drawer({
     document.body.style.overflow = "hidden";
 
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && openDrawerIds[openDrawerIds.length - 1] === drawerId) {
+      if (event.key === "Escape" && !event.defaultPrevented && openDrawerIds.at(-1) === drawerId) {
         onOpenChangeRef.current(false);
       }
     }
@@ -139,6 +140,7 @@ export function DrawerContent({
       if (event.key !== "Tab" || event.defaultPrevented || openDrawerIds.at(-1) !== drawerId) return;
       const focusedModal = document.activeElement?.closest('[aria-modal="true"]');
       if (focusedModal && focusedModal !== contentRef.current) return;
+      if (document.activeElement?.closest('[role="menu"]')) return;
       const elements = focusableElements();
       const first = elements[0];
       const last = elements.at(-1);
@@ -239,8 +241,56 @@ export function DrawerClose({ className, ...props }: React.ButtonHTMLAttributes<
 export function DrawerFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("border-t border-parcelis-border bg-white px-4 py-4 dark:bg-parcelis-slate md:px-6", className)}
+      className={cn(
+        "border-t border-parcelis-border bg-white px-4 py-4 dark:bg-parcelis-slate md:px-6 max-sm:gap-2 max-sm:[&>button]:min-w-0",
+        className,
+      )}
       {...props}
     />
+  );
+}
+
+type DrawerSecondaryAction = {
+  label: string;
+  onSelect: () => void;
+  disabled?: boolean;
+  icon?: React.ReactNode;
+};
+
+export function DrawerSecondaryActions({ actions }: { actions: DrawerSecondaryAction[] }) {
+  return (
+    <>
+      {actions.map(({ label, onSelect, disabled, icon }, index) => (
+        <Button
+          key={label}
+          className={cn("min-w-40", index === 0 && "mr-auto", actions.length > 1 && "hidden sm:inline-flex")}
+          disabled={disabled}
+          onClick={onSelect}
+          type="button"
+          variant="secondary"
+        >
+          {icon}
+          {label}
+        </Button>
+      ))}
+      {actions.length > 1 ? (
+        <div className="shrink-0 sm:hidden">
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button aria-label="Actions" className="w-10 px-0" type="button" variant="secondary">
+                <Ellipsis aria-hidden="true" className="size-5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" portalled={false} side="top">
+              {actions.map(({ label, onSelect, disabled }) => (
+                <DropdownMenuItem key={label} disabled={disabled} onSelect={onSelect}>
+                  {label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ) : null}
+    </>
   );
 }
