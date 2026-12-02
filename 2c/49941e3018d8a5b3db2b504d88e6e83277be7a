@@ -1,0 +1,64 @@
+apps/web/app/(authenticated)/leases/new/page.tsx
+  s_c7d22cb83223b4::t_2fc83986e74e95 1181-1183,1190-1193,1200-1206,1212-1225,1234-1237,1239-1243,1248-1252,1257-1258,1262-1268,1272-1281,1283-1287,1590-1595,1823-1829,1831-1833,2238-2240,2801-2804
+  s_c7d22cb83223b4::t_4e4d2f8a9a1ef5 2337
+  s_c7d22cb83223b4::t_badf21c8f3292b 66-67,69,72,75,104,133,175,1158-1180,1184-1189,1194-1199,1207-1211,1226-1233,1238,1244-1247,1253-1256,1259-1261,1269-1271,1282,1288-1298,1300,1316,1540,1548,1563
+  s_c7d22cb83223b4::t_6a3da73ad4a702 1814-1822,1830,1834-1839,2102,2115,2233-2237,2241-2243,2350,2399,2418,2709,2724-2728,2731-2737,2744-2750,2793-2800,2805-2808,2814
+apps/api/src/tests/auth/email-verification.router.test.ts
+  s_c7d22cb83223b4::t_a2b6cb20a2b7e2 273,279,284-285,287
+  s_c7d22cb83223b4::t_2fc83986e74e95 274-278
+packages/db/prisma/schema.prisma
+  s_c7d22cb83223b4::t_a2b6cb20a2b7e2 668,753,778
+apps/api/src/router/app.router.ts
+  s_c7d22cb83223b4::t_0f663a344c5036 18-19,644-659,668-686,3211,4957,4994,5089,5262-5263,5268-5274,5277-5282,5299
+  s_c7d22cb83223b4::t_2fc83986e74e95 128-132,660-667,5264-5267,5275-5276,5304-5316,5329-5334
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_c7d22cb83223b4::t_2fc83986e74e95 136-145,147,185-188,196-199,202-207,237-240,263-280
+  s_c7d22cb83223b4::t_f1039acb3fc0bc 154-158,163
+  s_c7d22cb83223b4::t_5c6025dae67af3 127-135,146,148-151,171-184,189-191,193-195,200,208,213-236,241-262,281-283
+  s_c7d22cb83223b4::t_accf41f9fd35de 78,152-153,159-162,164-170,192,201,209-212
+apps/web/components/invoice-detail-view.tsx
+  s_c7d22cb83223b4::t_2fc83986e74e95 329-331
+  s_c7d22cb83223b4::t_d48db622786e3a 335-341
+apps/api/src/tests/leases/lease-finalization.router.test.ts
+  s_c7d22cb83223b4::t_4e4d2f8a9a1ef5 33,304,311-312,318,321-326
+  s_c7d22cb83223b4::t_2fc83986e74e95 319-320
+apps/api/src/tests/leases/lease-draft.schema.test.ts
+  s_c7d22cb83223b4::t_accf41f9fd35de 7-8,11-47
+  s_c7d22cb83223b4::t_c9e33bd774ef3f 48
+packages/db/src/organization-demo.ts
+  s_c7d22cb83223b4::t_a2b6cb20a2b7e2 165,169
+apps/api/src/leases/lease-rent-invoices.ts
+  s_c7d22cb83223b4::t_a2b6cb20a2b7e2 22-35,49
+apps/web/components/record-payment-drawer.tsx
+  s_c7d22cb83223b4::t_4e4d2f8a9a1ef5 24,30,79
+packages/schemas/src/index.ts
+  s_c7d22cb83223b4::t_2fc83986e74e95 602-604,608-630,644-650
+  s_c7d22cb83223b4::t_60789f6781d485 591-601,605-607,631-643,651-695,706,980
+packages/db/prisma/migrations/20261202000000_add_lease_deposit_billing/migration.sql
+  s_c7d22cb83223b4::t_a2b6cb20a2b7e2 1-6
+packages/db/prisma/seed.mjs
+  s_c7d22cb83223b4::t_a2b6cb20a2b7e2 227-232
+apps/web/app/(authenticated)/income/page.tsx
+  s_c7d22cb83223b4::t_4e4d2f8a9a1ef5 243-244,249,393-394,728,833
+  s_c7d22cb83223b4::t_2fc83986e74e95 240-242,245-248
+tests/e2e/lease-draft.spec.ts
+  s_c7d22cb83223b4::t_2fc83986e74e95 712,714
+  s_c7d22cb83223b4::t_6b9bfffcb17d62 652-658,660,677-678,682-685,703-711,715,735
+  s_c7d22cb83223b4::t_836f4642f0ea70 659,713
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2c49941e3018d8a5b3db2b504d88e6e83277be7a",
+  "prompts": {},
+  "sessions": {
+    "s_c7d22cb83223b4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2388e-c15c-7821-95e4-74bc4096eec9",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
