@@ -29,15 +29,16 @@ test("keeps Add Property footer actions usable on phones and desktop", async ({ 
 
   const actions = drawer.getByRole("button", { name: "Actions", exact: true });
   const back = drawer.getByRole("button", { name: "Back", exact: true });
+  const createProperty = drawer.getByRole("button", { name: "Create Property", exact: true });
   await expect(cancel).toBeHidden();
   await expect(back).toBeHidden();
   await drawer.getByRole("textbox", { name: "Unit Name", exact: true }).fill("Unit 1");
   await drawer.getByRole("spinbutton", { name: "Market Rate", exact: true }).fill("950");
-  await expect(next).toBeInViewport({ ratio: 1 });
-  await next.tap({ trial: true });
+  await expect(createProperty).toBeInViewport({ ratio: 1 });
+  await createProperty.tap({ trial: true });
   await page.setViewportSize({ width: 320, height: 844 });
   await expect(actions).toBeInViewport({ ratio: 1 });
-  await expect(next).toBeInViewport({ ratio: 1 });
+  await expect(createProperty).toBeInViewport({ ratio: 1 });
 
   await actions.press("Enter");
   await expect(drawer.getByRole("menuitem", { name: "Back" })).toBeVisible();
@@ -59,7 +60,7 @@ test("keeps Add Property footer actions usable on phones and desktop", async ({ 
   await expect(actions).toBeHidden();
   await expect(cancel).toBeInViewport({ ratio: 1 });
   await expect(back).toBeInViewport({ ratio: 1 });
-  await expect(next).toBeInViewport({ ratio: 1 });
+  await expect(createProperty).toBeInViewport({ ratio: 1 });
   await back.click();
   await expect(propertyDetails).toBeVisible();
   await cancel.click();

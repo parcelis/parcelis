@@ -617,7 +617,7 @@ export default function PropertiesPage() {
           }
         }}
         open={isFormOpen && (!editingProperty || canEditProperty)}
-        submitLabel={editingProperty ? "Save" : "Next"}
+        submitLabel={editingProperty ? "Save" : "Create Property"}
       />
       <AlertDialog open={Boolean(deleteUnitTarget)} onOpenChange={(open) => !open && setDeleteUnitTarget(null)}>
         <AlertDialogContent>
