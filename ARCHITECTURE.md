@@ -54,7 +54,6 @@ During local development, nginx listens on `http://localhost` and routes `/` to
 the web app and `/trpc/*` and `/api/*` to the API. Next.js redirects legacy `/docs`
 links to the independent site at `https://docs.parcelis.dev/`.
 The web, API, and worker application processes continue to run on their own host runtime for hot reload.
-The local launcher watches schemas and jobs in parallel so the worker receives shared billing helper updates.
 
 ## Monorepo structure
 
@@ -64,7 +63,7 @@ The local launcher watches schemas and jobs in parallel so the worker receives s
 | ------------------ | ------------- | ------------------------------------------------------------ | ------------ |
 | `@parcelis/web`    | `apps/web`    | Next.js App Router operational UI                            | 30000        |
 | `@parcelis/api`    | `apps/api`    | Next.js API, tRPC, REST handlers, object-storage integration | 40010        |
-| `@parcelis/worker` | `apps/worker` | PostgreSQL outbox dispatch and BullMQ job processing         | —            |
+| `@parcelis/worker` | `apps/worker` | PostgreSQL outbox dispatch and BullMQ job enqueueing         | —            |
 
 ### Shared packages
 
@@ -116,12 +115,6 @@ Future leases write `lease.activate` outbox events that dispatch delayed BullMQ 
 
 The account email flow and recovery paths are illustrated in [Email Configuration](https://github.com/parcelis/parcelis-docs/blob/docusaurus-docs-site/docusaurus-site/docs/Deployment/email-configuration.md#background-delivery-and-recovery).
 
-The maintenance creation mutation saves the ticket and unit associations alongside the outbound event, delivery, and first attempt in one PostgreSQL transaction when the organization has an enabled subscription. Each attempt has a `webhook.deliver` outbox record. The dispatcher sends its versioned reference to the dedicated `webhooks` queue using the attempt UUID as the deterministic job key. The same worker processes production deliveries, synthetic tests, retries, and resends. It stores attempt outcomes and schedules temporary failures through new outbox records. The dispatcher restores missing Redis jobs for pending attempts and recovers expired attempt claims. All attempts for a delivery share its event ID and creation snapshot so receivers can deduplicate after interruptions.
-
-Webhook endpoint URLs and optional signing secrets are encrypted in PostgreSQL. The API and worker share `WEBHOOK_ENDPOINT_ENCRYPTION_KEY`. The worker resolves the destination to public IPs, then rechecks the organization, endpoint identity, destination version, enabled state, and subscription. It signs the request when the endpoint has a secret. It pins the HTTPS connection to a checked IP and verifies the original hostname. Redirects are treated as failures. Attempt history stores timing, outcome, HTTP status, and a fixed error code.
-
-Organization owners and administrators manage the endpoint through session-authenticated tRPC procedures. Settings reads return a masked destination and separate production and test results. A test writes a synthetic delivery and its first outbox attempt without creating a maintenance ticket.
-
 The API mounts Bull Board at `/admin/jobs` for application administrators. Administrators can operate queue jobs from the dashboard; unsafe requests require the configured web origin. The dashboard hides Redis connection details and redacts job payloads and error diagnostics before returning them. Local and production proxies expose it at `/admin/jobs/` on the Parcelis host. The web app routes dashboard visits through `/settings/jobs`, where Bull Board runs in a same-origin frame. The API validates the NextAuth JWT and current administrator account on every dashboard request.
 
 Idempotency keys preserve the first recorded event and its initial schedule. Repeating a key does not reschedule the event; `availableAt` can subsequently change through retry backoff or administrator replay.
@@ -150,8 +143,6 @@ requests to Next.js App Router handlers:
 - `/admin/jobs/[[...path]]` serves the authenticated Bull Board dashboard and its assets.
 
 The API build produces a Next.js application with the routes listed above.
-
-Finalized lease amendments use a read-only tRPC preview and a serializable apply transaction. The preview uses the shared rent planner and existing invoice source keys. Apply checks the lease revision and recomputes the preview before writing the amended terms, effective roster dates, eligible future rent invoices, and the activity event in one transaction. Until the effective date, lease details and property reads use the activity event's pre-amendment snapshot. A returning resident's earlier occupancy period stays in lease tenant period history. The lease tenant identity remains stable for invoice references. Historical invoices retain their assigned recipients and payment records.
 
 Object storage is configured in `apps/api/src/modules/object-storage.config.ts`. The API generates signed download and upload URLs for private property and tenant images; the browser uploads directly to object storage after receiving a signed URL.
 
@@ -241,35 +232,6 @@ sanitized diagnostic on failure.
 
 ## Data model
 
-### Installation identity
-
-One `Installation` row stores the deployment UUID and its creation timestamp,
-independently of users, organizations, and licensing. `@parcelis/db` exports the shared
-`initializeInstallationIdentity` helper. Account registration calls it inside the transaction that
-creates the account, organization, and verification-email outbox entry; failure rolls back the entire
-transaction. The administrator seed path initializes the same row in its account transaction.
-The upgrade migration backfills the row for databases with existing users. License activation
-also initializes the row if it is missing.
-
-The database constrains the lookup key to `installation`. Later setup calls return the existing UUID
-and timestamp, and concurrent initial calls use a database upsert. API startup, sign-in, and email
-verification do not create an identity. Creating the identity makes no outbound request. The support
-ID follows the installation database through restarts and restores and is omitted from public
-registration responses.
-
-An installation administrator can explicitly link the deployment to Parcelis Accounts. The API
-reuses the installation ID and persists a private credential before redeeming a one-time code.
-Activation and manual refresh verify the signed license against Accounts' public signing keys before
-saving the tier, expiry, and sync time in `InstallationLicense`. A database claim serializes license
-operations across API instances. Settings reads the verified tier until expiry or revocation, then
-uses the Free default. Accounts outages leave the last verified license in place until it expires.
-Activation and refresh send the public URL from the API's `NEXTAUTH_URL` and the version from
-`apps/web/package.json`. The API image build includes that manifest so the version can be bundled.
-Unlink deactivates the credential-matched registration in Accounts before the API resets the local
-plan to Free. If the API cannot confirm the unlink, it leaves the local link and license unchanged.
-The portal keeps the old registration in history. The next activation uses a new remote
-registration ID and credential, while the installation's support ID stays the same.
-
 Prisma models live in `packages/db/prisma/schema.prisma`. The operational model centers on:
 
 ```text
@@ -350,16 +312,12 @@ see [the contribution workflow](CONTRIBUTING.md#documentation-across-repositorie
 ```bash
 pnpm install
 cp .env.example .env
-# Set SEED_ADMIN_EMAIL, SEED_ORGANIZATION_NAME, and a unique SEED_ADMIN_PASSWORD (12+ chars).
 docker compose -f docker-compose-dev.yml up -d
 pnpm db:generate
 pnpm db:migrate
 pnpm db:seed
 pnpm dev
 ```
-
-For starter records, use `pnpm db:seed:demo` in place of `pnpm db:seed` on a local or dedicated demo
-database. Demo seed reruns can overwrite or delete existing records.
 
 The usual verification commands are:
 
@@ -415,41 +373,3 @@ oversized chunked requests with HTTP 413 rather than parse a truncated upload.
 Screenshot file types, sizes, and signatures are checked before email delivery. Existing
 per-process email throttling limits submissions to five attempts per staff user in
 15 minutes; this is not a distributed quota across replicas.
-
-## Lease operations
-
-The session-only `leaseOperations` tRPC router contains lease settings, renewal,
-and termination operations. Listing and detail-page resident edits use the shared
-amendment preview/apply flow, including effective roster dates and future invoice recipients. Shared schemas
-validate inputs, organization checks scope every record, and lease permissions
-are checked independently of property permissions. Mutations use serializable
-transactions and revision checks. Lease notes reuse `Note` with an exclusive
-`leaseId` subject and a separate `lease_notes` permission resource; parent lease
-view permission is required as well. Existing non-administrator roles must be
-granted the new note permissions explicitly.
-
-A renewal creates a linked draft and reuses the existing lease wizard and
-finalization path for validation, invoices, and activation. A unique predecessor
-reference prevents duplicate successor drafts. Renewal creation also checks for
-an existing unarchived unit draft inside the serializable transaction and rejects
-conflicts before inserting another draft. Renewal copies the effective roster at the
-new start date; an archived linked renewal must be explicitly unarchived before resuming.
-Creation, finalization, and amendments share one continuation-aware overlap predicate.
-Termination rejects pending amendments before changing billing and records its date,
-reason, and explicit final-period policy in the activity log, disables continued
-month-to-month occupancy, and voids only wholly unpaid later-period invoices.
-It requires invoice edit permission when later-period invoices must be voided,
-preserves the existing final-period charge, and rejects credits/refunds. A lease
-continuing month to month may receive a termination date after its original fixed
-term; other fixed leases cannot be extended through termination.
-Existing lifecycle reconciliation reads the updated lease from PostgreSQL and
-ends occupancy after the final day; immediate past-date termination updates
-occupancy in the same transaction. Stale worker jobs cannot revive an ended lease.
-
-Settings, household, renewal, and termination writes record lease activity events.
-Termination invoice IDs are redacted from lease activity reads without invoice-view
-permission; the stored audit record retains them. Voided invoices cannot be edited.
-The listing and detail page share the resident amendment, renewal, termination,
-and Notes drawers, mounted outside each dropdown. Listing settings remain in
-`LeaseOperationDrawer`; detail-page contract editing uses `LeaseAmendmentDrawer`.
-The detail page keeps its desktop buttons, mobile menu, and lifecycle controls.
