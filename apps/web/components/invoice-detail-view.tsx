@@ -32,7 +32,7 @@ import {
   Textarea,
 } from "@parcelis/ui";
 import { apiClient, queryKeys } from "./api-client";
-import { formatInvoiceNumber } from "@parcelis/schemas";
+import { formatInvoiceNumber, formatPaymentMethod } from "@parcelis/schemas";
 import { InvoiceActions } from "./invoice-actions";
 import { LoadingState } from "./loading-state";
 import { NavigationRail } from "./navigation-rail";
@@ -60,13 +60,6 @@ function getInvoiceStamp(invoice: { amountCents: number; balanceCents: number; s
   }
   if (invoice.status === "overdue") return { label: "Overdue", className: "border-red-600 text-red-600" };
   return null;
-}
-
-function formatPaymentMethod(method: string) {
-  return method
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
 }
 
 function formatDateTime(value: Date | string) {

@@ -592,12 +592,23 @@ export const invoicePaymentMethods = {
   cash: "Cash",
   money_order: "Money order",
   check: "Check",
+  echeck: "E-Check",
   cashiers_check: "Cashier’s check",
   paypal: "PayPal",
   venmo: "Venmo",
   zelle: "Zelle",
   other: "Other",
 } as const;
+
+export function formatPaymentMethod(method: string) {
+  if (Object.hasOwn(invoicePaymentMethods, method)) {
+    return invoicePaymentMethods[method as keyof typeof invoicePaymentMethods];
+  }
+  return method
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
 
 const invoicePaymentMethodSchema = z.enum(
   Object.keys(invoicePaymentMethods) as Array<keyof typeof invoicePaymentMethods>,

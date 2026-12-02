@@ -656,7 +656,7 @@ test("resumes a draft and creates the same lease from Review", async ({ page }) 
     await expect(page.getByLabel("Amount collected")).toHaveValue("500.00");
     const paymentDate = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
     await page.getByLabel("Payment date").fill(paymentDate);
-    await page.getByLabel("Payment method").selectOption("check");
+    await page.getByLabel("Payment method").selectOption({ label: "E-Check" });
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Review lease" })).toBeVisible();
 
@@ -710,9 +710,11 @@ test("resumes a draft and creates the same lease from Review", async ({ page }) 
       status: "paid",
       balanceCents: 0,
       payments: [
-        { tenantId: createdTenantId, amountCents: 50_000, paidOn: new Date(paymentDate), paymentMethod: "check" },
+        { tenantId: createdTenantId, amountCents: 50_000, paidOn: new Date(paymentDate), paymentMethod: "echeck" },
       ],
     });
+    await page.goto(`/o/${organizationSlug}/income/invoices/${deposits[0]!.id}`);
+    await expect(page.getByText("E-Check", { exact: true })).toBeVisible();
   } finally {
     try {
       await prisma.$transaction(async (tx) => {
