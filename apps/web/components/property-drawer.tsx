@@ -33,6 +33,7 @@ import {
   DrawerClose,
   DrawerContent,
   DrawerFooter,
+  DrawerSecondaryActions,
   DrawerHeader,
   DrawerTitle,
   FieldLabel,
@@ -1107,31 +1108,25 @@ export function PropertyDrawer({
           </div>
 
           <DrawerFooter className="flex items-center justify-between gap-3">
-            <Button className="min-w-40" onClick={closeAndReset} type="button" variant="secondary">
-              <X className="h-4 w-4" />
-              Cancel
+            <DrawerSecondaryActions
+              actions={[
+                { label: "Cancel", onSelect: closeAndReset, icon: <X className="h-4 w-4" /> },
+                ...(currentStep === "unit" ? [{ label: "Back", onSelect: () => setCurrentStep("property") }] : []),
+              ]}
+            />
+            <Button
+              className={currentStep === "unit" ? "min-w-40 max-sm:flex-1" : "min-w-40"}
+              disabled={!canSubmit || isPending}
+              type="submit"
+            >
+              {isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : primaryActionLabel === "Next" ? null : (
+                <Plus className="h-4 w-4" />
+              )}
+              {primaryActionLabel}
+              {!isPending && primaryActionLabel === "Next" ? <ChevronRight className="h-4 w-4" /> : null}
             </Button>
-            <div className="flex items-center gap-3">
-              {currentStep === "unit" ? (
-                <Button
-                  className="min-w-40"
-                  onClick={() => setCurrentStep("property")}
-                  type="button"
-                  variant="secondary"
-                >
-                  Back
-                </Button>
-              ) : null}
-              <Button className="min-w-40" disabled={!canSubmit || isPending} type="submit">
-                {isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : primaryActionLabel === "Next" ? null : (
-                  <Plus className="h-4 w-4" />
-                )}
-                {primaryActionLabel}
-                {!isPending && primaryActionLabel === "Next" ? <ChevronRight className="h-4 w-4" /> : null}
-              </Button>
-            </div>
           </DrawerFooter>
         </form>
       </DrawerContent>
