@@ -1,0 +1,22 @@
+apps/web/app/(authenticated)/properties/page.tsx
+  s_936adaa467cb3a::t_d3ef277e4348c7 620
+tests/e2e/drawer-footer.spec.ts
+  s_936adaa467cb3a::t_8ef419ab44691c 32,37-38,41
+  s_936adaa467cb3a::t_53be8526495203 63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "066b7cf34b9d9230be2a59f75e32147925e5fe47",
+  "prompts": {},
+  "sessions": {
+    "s_936adaa467cb3a": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "ee6f48f5-9dee-491f-b3c4-e79ce9293049",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
