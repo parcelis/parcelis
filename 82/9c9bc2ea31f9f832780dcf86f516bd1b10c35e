@@ -1,0 +1,25 @@
+packages/db/src/organization-bootstrap.ts
+  s_c7d22cb83223b4::t_f1a05698269366 64,74-85
+  s_c7d22cb83223b4::t_4bb28f9b949859 86
+packages/db/prisma/migrations/20261202010000_seed_security_deposit_charge/migration.sql
+  s_c7d22cb83223b4::t_f1a05698269366 1-9
+apps/api/src/tests/auth/email-verification.router.test.ts
+  s_c7d22cb83223b4::t_f1a05698269366 154-164,561-566
+  s_c7d22cb83223b4::t_526c6663c91712 567
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "829c9bc2ea31f9f832780dcf86f516bd1b10c35e",
+  "prompts": {},
+  "sessions": {
+    "s_c7d22cb83223b4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2388e-c15c-7821-95e4-74bc4096eec9",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
