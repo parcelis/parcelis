@@ -306,6 +306,13 @@ refresh the browser after layout or script changes. Restarting resets its in-mem
 
 `pnpm dev` starts the web, API, React Email preview, shared schemas and jobs compilers, and worker apps with hot reload. The schemas watcher rebuilds shared billing helpers as they change so the worker reloads their compiled output. It also starts nginx, PostgreSQL, Redis, MinIO, and the one-shot MinIO initialization job, so Docker must be running. It uses the configured ports when available and increments occupied ports without stopping existing listeners. The selected web, API, Redis, database, and storage connection settings are saved privately in `.parcelis/dev-status.json`. `pnpm status:dev` reads these settings and restarts when they change, so its probes follow the running development services. Start `pnpm dev` first; plain `pnpm status` continues to use environment configuration.
 
+To run only the worker while PostgreSQL and Redis are already running, use
+`pnpm --filter @parcelis/worker dev:fixed`. This command loads the root `.env`;
+variables passed by `pnpm dev` or your shell take precedence. Build shared packages
+with `pnpm --filter @parcelis/jobs --filter @parcelis/email build` first on a fresh checkout.
+After pulling database changes, apply the checked-in migrations with `pnpm db:deploy`
+and regenerate the Prisma client with `pnpm db:generate` before restarting the worker.
+
 Use nginx as the normal local entry point:
 
 | Service              | URL                                                                                                      |

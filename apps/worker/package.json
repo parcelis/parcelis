@@ -6,7 +6,7 @@
   "main": "./dist/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "dev:fixed": "tsx watch src/main.ts",
+    "dev:fixed": "tsx watch --env-file-if-exists=../../.env src/main.ts",
     "lint": "eslint .",
     "start": "node dist/main.js",
     "test": "tsx --test \"src/tests/**/*.test.ts\"",
