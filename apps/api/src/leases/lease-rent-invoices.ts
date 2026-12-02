@@ -18,8 +18,21 @@ function calendarDate(value: string) {
   return new Date(`${value}T00:00:00.000Z`);
 }
 
-// Creates lease rent invoices based on the provided charge plan.
 export async function createLeaseRentInvoices(tx: Prisma.TransactionClient, input: CreateLeaseRentInvoicesInput) {
+  return createLeaseInvoices(tx, input);
+}
+
+export async function createLeaseDepositInvoices(
+  tx: Prisma.TransactionClient,
+  input: Omit<CreateLeaseRentInvoicesInput, "item" | "description">,
+) {
+  return createLeaseInvoices(tx, { ...input, item: "Security deposit", description: null, isSecurityDeposit: true });
+}
+
+async function createLeaseInvoices(
+  tx: Prisma.TransactionClient,
+  input: CreateLeaseRentInvoicesInput & { isSecurityDeposit?: true },
+) {
   const invoices = [];
   const recipients: Prisma.InvoiceRecipientCreateManyInput[] = [];
   const items: Prisma.InvoiceItemCreateManyInput[] = [];
@@ -33,6 +46,7 @@ export async function createLeaseRentInvoices(tx: Prisma.TransactionClient, inpu
         currencyCode: input.currencyCode,
         tenantId: charge.primaryTenantId,
         sourceKey: charge.sourceKey,
+        ...(input.isSecurityDeposit ? { isSecurityDeposit: true } : {}),
         billingRevision: input.billingRevision,
         periodStartsOn: calendarDate(charge.periodStartsOn),
         periodEndsOn: calendarDate(charge.periodEndsOn),

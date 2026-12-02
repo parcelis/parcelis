@@ -224,7 +224,12 @@ async function seedInvoice({ lease, charge, tenantId, periodStartsOn, amountCent
 
   await prisma.invoice.upsert({
     where: {
-      leaseId_tenantId_periodStartsOn: { leaseId: lease.id, tenantId, periodStartsOn },
+      leaseId_tenantId_periodStartsOn_isSecurityDeposit: {
+        leaseId: lease.id,
+        tenantId,
+        periodStartsOn,
+        isSecurityDeposit: false,
+      },
     },
     update: {
       recipients: {

@@ -15,6 +15,8 @@ import {
   leaseDraftUpdateInputSchema,
   leaseDraftFinalizeInputSchema,
   leaseDraftDataSchema,
+  leaseDepositTermsSchema,
+  planLeaseDeposits,
   leaseDraftCreateInputSchema,
   leaseDraftByKeyInputSchema,
   deleteInvoiceInputSchema,
@@ -123,7 +125,11 @@ import {
   planLeaseAmendment,
   summarizeLeaseAmendment,
 } from "../leases/lease-amendments";
-import { createLeaseRentInvoices, getLeaseRentInvoiceSummary } from "../leases/lease-rent-invoices";
+import {
+  createLeaseDepositInvoices,
+  createLeaseRentInvoices,
+  getLeaseRentInvoiceSummary,
+} from "../leases/lease-rent-invoices";
 import { TRPCError } from "@trpc/server";
 import {
   createPropertyImageDownloadUrl,
@@ -633,6 +639,49 @@ async function writeLeaseRentSchedule(
   });
   for (const invoice of invoices) await recordInvoiceActivity(tx, invoice, "invoice.created");
   return getLeaseRentInvoiceSummary(tx, input.organizationId, input.leaseId, 1);
+}
+
+async function writeLeaseDepositSchedule(
+  tx: Prisma.TransactionClient,
+  input: Parameters<typeof createLeaseDepositInvoices>[1] & { charges: ReturnType<typeof planLeaseDeposits> },
+  actor: { id: string | number; name: string },
+) {
+  if (!input.charges.length) return;
+  const invoices = await createLeaseDepositInvoices(tx, input);
+  for (const [index, invoice] of invoices.entries()) {
+    await recordInvoiceActivity(tx, invoice, "invoice.created", undefined, actor);
+    const payment = input.charges[index]?.payment;
+    if (!payment) continue;
+
+    const { paidByTenantId: tenantId, amountCents, paidOn: paymentDate, paymentMethod } = payment;
+    const paidOn = new Date(paymentDate);
+    const balanceCents = invoice.amountCents - amountCents;
+    await tx.invoicePayment.create({
+      data: {
+        organizationId: input.organizationId,
+        invoiceId: invoice.id,
+        tenantId,
+        amountCents,
+        paidOn,
+        paymentMethod,
+      },
+    });
+    await tx.invoice.update({
+      where: { id: invoice.id },
+      data: {
+        balanceCents,
+        status: getReceivableStatus({ dueOn: invoice.dueOn, balanceCents, status: "open" }, input.today),
+        ...(balanceCents === 0 ? { paidOn, paidByTenantId: tenantId, paymentMethod } : {}),
+      },
+    });
+    await recordInvoiceActivity(
+      tx,
+      invoice,
+      "invoice.payment_recorded",
+      { tenantId, amountCents, paidOn: paidOn.toISOString(), paymentMethod },
+      actor,
+    );
+  }
 }
 
 async function synchronizeOverdueInvoices(
@@ -3159,6 +3208,7 @@ export const appRouter = router({
                   leaseId: lease.id,
                   ...(billingResponsibility === "joint" ? {} : { tenantId }),
                   periodStartsOn: dueOn,
+                  isSecurityDeposit: false,
                 },
                 select: { invoiceNumber: true },
               });
@@ -4904,6 +4954,7 @@ export const appRouter = router({
                   monthlyRentCents: true,
                   rentChargeId: true,
                   securityDepositCents: true,
+                  depositTerms: true,
                   rentDueDay: true,
                   continueMonthToMonthAfterEnd: true,
                   billingResponsibility: true,
@@ -4940,6 +4991,7 @@ export const appRouter = router({
                 rentChargeId: data.rentChargeId === undefined ? current.rentChargeId : data.rentChargeId,
                 securityDepositCents:
                   data.securityDepositCents === undefined ? current.securityDepositCents : data.securityDepositCents,
+                depositTerms: data.depositTerms ?? current.depositTerms,
                 rentDueDay: data.rentDueDay === undefined ? current.rentDueDay : data.rentDueDay,
                 continueMonthToMonthAfterEnd:
                   data.continueMonthToMonthAfterEnd === undefined
@@ -5034,6 +5086,7 @@ export const appRouter = router({
                 monthlyRentCents: parsed.data.monthlyRentCents ?? null,
                 rentChargeId: parsed.data.rentChargeId ?? null,
                 securityDepositCents: parsed.data.securityDepositCents ?? 0,
+                depositTerms: parsed.data.depositTerms ?? [],
                 rentDueDay: parsed.data.rentDueDay ?? 1,
                 continueMonthToMonthAfterEnd: parsed.data.continueMonthToMonthAfterEnd ?? false,
                 billingResponsibility: parsed.data.billingResponsibility ?? null,
@@ -5206,6 +5259,27 @@ export const appRouter = router({
                   select: { timeZone: true, currencyCode: true },
                 });
                 const today = getCalendarDate(new Date(), organization.timeZone);
+                const depositTerms = leaseDepositTermsSchema.safeParse(lease.depositTerms ?? []);
+                if (!depositTerms.success) {
+                  throw new TRPCError({
+                    code: "BAD_REQUEST",
+                    message: "Lease terms: Check the security deposit details.",
+                  });
+                }
+                let depositCharges;
+                try {
+                  depositCharges = planLeaseDeposits({ ...completeLease, depositTerms: depositTerms.data }, today);
+                } catch (error) {
+                  throw new TRPCError({
+                    code: "BAD_REQUEST",
+                    message:
+                      error instanceof Error ? `Lease terms: ${error.message}` : "Check the security deposit details.",
+                  });
+                }
+                if (depositCharges.some(({ payment }) => payment)) {
+                  await requirePermission(tx, ctx.user.role, "invoices", "edit");
+                }
+                const currencyCode = lease.currencyCode ?? organization.currencyCode ?? "USD";
                 const rentCharges = planCompleteLeaseRentCharges({
                   monthlyRentCents: completeLease.monthlyRentCents,
                   rentDueDay: completeLease.rentDueDay,
@@ -5222,11 +5296,24 @@ export const appRouter = router({
                   organizationId,
                   leaseId: lease.id,
                   propertyId: completeLease.propertyId,
-                  currencyCode: lease.currencyCode ?? organization.currencyCode ?? "USD",
+                  currencyCode,
                   rentChargeId,
                   today,
                   charges: rentCharges,
                 });
+                await writeLeaseDepositSchedule(
+                  tx,
+                  {
+                    organizationId,
+                    leaseId: lease.id,
+                    propertyId: completeLease.propertyId,
+                    currencyCode,
+                    today,
+                    billingRevision: 1,
+                    charges: depositCharges,
+                  },
+                  ctx.user,
+                );
                 const status =
                   completeLease.startsOn.toISOString().slice(0, 10) > today
                     ? LeaseStatus.scheduled
@@ -5239,7 +5326,12 @@ export const appRouter = router({
                     archivedAt: null,
                     revision: input.expectedRevision,
                   },
-                  data: { status, revision: { increment: 1 }, rentChargeId: rentChargeId ?? undefined },
+                  data: {
+                    status,
+                    revision: { increment: 1 },
+                    rentChargeId: rentChargeId ?? undefined,
+                    depositTerms: [],
+                  },
                 });
                 if (updated.count !== 1) {
                   throw new TRPCError({ code: "CONFLICT", message: "Lease draft has changed. Reload and try again." });

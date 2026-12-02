@@ -270,15 +270,21 @@ function createPrisma() {
         where,
         create,
       }: {
-        where: { leaseId_tenantId_periodStartsOn: { leaseId: number; tenantId: number; periodStartsOn: Date } };
+        where: {
+          leaseId_tenantId_periodStartsOn_isSecurityDeposit: {
+            leaseId: number;
+            tenantId: number;
+            periodStartsOn: Date;
+          };
+        };
         create: Prisma.InvoiceUncheckedCreateInput;
       }) => {
         const existing = invoices.find(
           (invoice) =>
-            invoice.leaseId === where.leaseId_tenantId_periodStartsOn.leaseId &&
-            invoice.tenantId === where.leaseId_tenantId_periodStartsOn.tenantId &&
+            invoice.leaseId === where.leaseId_tenantId_periodStartsOn_isSecurityDeposit.leaseId &&
+            invoice.tenantId === where.leaseId_tenantId_periodStartsOn_isSecurityDeposit.tenantId &&
             new Date(invoice.periodStartsOn).getTime() ===
-              where.leaseId_tenantId_periodStartsOn.periodStartsOn.getTime(),
+              where.leaseId_tenantId_periodStartsOn_isSecurityDeposit.periodStartsOn.getTime(),
         );
         if (existing) {
           return existing;

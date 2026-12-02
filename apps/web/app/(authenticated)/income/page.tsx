@@ -237,9 +237,16 @@ function IncomePageContent() {
     .flatMap((property) => property.leases)
     .filter((lease) => isSummaryLease(lease) && (selectedUnitId === null || lease.unitId === selectedUnitId))
     .reduce((total, lease) => total + (lease.monthlyRentCents ?? 0), 0);
-  const balances = summarizeInvoiceBalances(
-    incomeProperties.flatMap((property) => property.incomeLeases.flatMap((lease) => lease.invoices)),
-    today ?? "",
+  const visibleInvoices = incomeProperties.flatMap((property) =>
+    property.incomeLeases.flatMap((lease) => lease.invoices),
+  );
+  const balances = summarizeInvoiceBalances(visibleInvoices, today ?? "");
+  const recordedIncomeCents = visibleInvoices.reduce(
+    (total, invoice) =>
+      invoice.isSecurityDeposit || invoice.status === "void"
+        ? total
+        : total + invoice.amountCents - invoice.balanceCents,
+    0,
   );
   const normalizedSearch = search.trim().toLowerCase();
   const filteredIncomeProperties = incomeProperties
@@ -383,8 +390,8 @@ function IncomePageContent() {
                 Scheduled monthly rent
               </div>
               <div className="rounded-md bg-white/10 p-3">
-                <div className="text-2xl font-bold text-white">{formatCurrency(balances.recordedPaymentCents)}</div>
-                Net payments recorded (all dates)
+                <div className="text-2xl font-bold text-white">{formatCurrency(recordedIncomeCents)}</div>
+                Net income payments (all dates)
               </div>
               <div className="rounded-md bg-white/10 p-3">
                 <div className="text-2xl font-bold text-white">{formatCurrency(balances.overdueCents)}</div>
@@ -718,6 +725,7 @@ function IncomePageContent() {
                                         >
                                           {formatInvoiceNumber(invoice.invoiceNumber)}
                                         </Link>
+                                        {invoice.isSecurityDeposit ? <p>Security deposit</p> : null}
                                       </TableCell>
                                       <TableCell className="px-5 py-3 text-sm text-parcelis-gray">
                                         {getIncomeInvoiceStatus(invoice, today)}
@@ -822,6 +830,7 @@ function IncomePageContent() {
                             >
                               {formatInvoiceNumber(invoice.invoiceNumber)}
                             </Link>
+                            {invoice.isSecurityDeposit ? <p>Security deposit</p> : null}
                           </TableCell>
                           <TableCell className="px-5 py-4 text-sm text-parcelis-gray">
                             <span className="font-medium text-parcelis-charcoal">{lease.unitLabel}</span>

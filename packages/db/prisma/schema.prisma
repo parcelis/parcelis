@@ -665,6 +665,7 @@ model Lease {
   monthlyRentCents             Int?
   rentChargeId                 Int?
   securityDepositCents         Int                         @default(0)
+  depositTerms                 Json                        @default("[]")
   billingResponsibility        LeaseBillingResponsibility?
   allowPartialPayments         Boolean                     @default(true)
   rentDueDay                   Int                         @default(1)
@@ -749,6 +750,7 @@ model Invoice {
   propertyId     Int
   tenantId       Int
   sourceKey      String?
+  isSecurityDeposit Boolean         @default(false)
   billingRevision Int?
   issuedAt       DateTime?
   paidByTenantId Int?
@@ -773,7 +775,7 @@ model Invoice {
   updatedAt      DateTime           @updatedAt
   organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
-  @@unique([leaseId, tenantId, periodStartsOn])
+  @@unique([leaseId, tenantId, periodStartsOn, isSecurityDeposit], map: "Invoice_leaseId_tenantId_periodStartsOn_isSecurityDeposit_key")
   @@unique([organizationId, leaseId, sourceKey])
   @@unique([organizationId, id])
   @@unique([id, tenantId])
