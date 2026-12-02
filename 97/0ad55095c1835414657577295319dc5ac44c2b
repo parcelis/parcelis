@@ -1,0 +1,27 @@
+tests/e2e/lease-draft.spec.ts
+  s_c7d22cb83223b4::t_7ca2af5cafddc0 716-717
+  s_c7d22cb83223b4::t_2f746130deaf78 659,713
+apps/web/components/invoice-detail-view.tsx
+  s_c7d22cb83223b4::t_836f4642f0ea70 35
+packages/schemas/src/index.ts
+  s_c7d22cb83223b4::t_836f4642f0ea70 595,603-611
+  s_c7d22cb83223b4::t_56c846bf1b80b6 612
+apps/api/src/modules/invoice-pdf.tsx
+  s_c7d22cb83223b4::t_836f4642f0ea70 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "970ad55095c1835414657577295319dc5ac44c2b",
+  "prompts": {},
+  "sessions": {
+    "s_c7d22cb83223b4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2388e-c15c-7821-95e4-74bc4096eec9",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
