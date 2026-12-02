@@ -4290,15 +4290,20 @@ export const appRouter = router({
       }
       const permissions = await getRolePermissions(ctx.prisma, ctx.user.role);
       const canViewProperties = permissions.properties.view;
+      const canViewInvoices = permissions.invoices.view;
       if (input.subjectType === ActivitySubjectType.property && !canViewProperties) return [];
+      if (input.subjectType === ActivitySubjectType.invoice && !canViewInvoices) return [];
+      const excludedSubjectTypes: ActivitySubjectType[] = [ActivitySubjectType.lease];
+      if (!canViewProperties) excludedSubjectTypes.push(ActivitySubjectType.property);
+      if (!canViewInvoices) excludedSubjectTypes.push(ActivitySubjectType.invoice);
       const events = await ctx.prisma.activityEvent.findMany({
         where: {
           organizationId: ctx.organization.organizationId,
           subjectType:
             input.subjectType ??
-            (canViewProperties
-              ? { not: ActivitySubjectType.lease }
-              : { notIn: [ActivitySubjectType.lease, ActivitySubjectType.property] }),
+            (excludedSubjectTypes.length === 1
+              ? { not: excludedSubjectTypes[0] }
+              : { notIn: excludedSubjectTypes }),
           subjectId: input.subjectId,
           propertyId: input.propertyId,
         },

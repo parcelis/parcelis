@@ -9,8 +9,8 @@ import {
   type PermissionAction,
 } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
-import { leaseRosterWhere } from "../leases/lease-amendments";
-import { requirePermission } from "../modules/permissions";
+import { leaseOverlapWhere, leaseRosterWhere } from "../leases/lease-amendments";
+import { getRolePermissions, requirePermission } from "../modules/permissions";
 import { organizationProcedure, router } from "./trpc";
 
 const permitted = (action: PermissionAction) =>
@@ -66,7 +66,16 @@ async function event(
 export const leaseOperationsRouter = router({
   details: permitted("view")
     .input(leaseByIdInputSchema)
-    .query(({ ctx, input }) => getLease(ctx.prisma, ctx.organization.organizationId, input.id)),
+    .query(async ({ ctx, input }) => {
+      const [lease, permissions] = await Promise.all([
+        getLease(ctx.prisma, ctx.organization.organizationId, input.id),
+        getRolePermissions(ctx.prisma, ctx.user.role),
+      ]);
+      return {
+        ...lease,
+        tenants: permissions.tenants.view ? lease.tenants : [],
+      };
+    }),
 
   edit: permitted("edit")
     .input(leaseEditInputSchema)
@@ -90,15 +99,16 @@ export const leaseOperationsRouter = router({
               message: "Only a fixed lease without a termination notice or linked renewal can continue month to month.",
             });
           }
-          if (input.continueMonthToMonthAfterEnd && !lease.continueMonthToMonthAfterEnd) {
+          if (input.continueMonthToMonthAfterEnd && !lease.continueMonthToMonthAfterEnd && lease.unitId !== null) {
             const successor = await tx.lease.findFirst({
-              where: {
-                organizationId: lease.organizationId,
-                unitId: lease.unitId,
-                id: { not: lease.id },
-                status: { in: ["active", "notice", "scheduled"] },
-                OR: [{ endsOn: null }, { endsOn: { gt: lease.endsOn ?? new Date(0) } }],
-              },
+              where: leaseOverlapWhere(
+                lease.organizationId,
+                lease.unitId,
+                lease.startsOn ?? lease.endsOn ?? new Date(0),
+                lease.endsOn,
+                lease.id,
+                true,
+              ),
               select: { id: true },
             });
             if (successor)
@@ -106,6 +116,24 @@ export const leaseOperationsRouter = router({
                 code: "CONFLICT",
                 message: "Month-to-month continuation would overlap another lease for this unit.",
               });
+          }
+          if (!input.continueMonthToMonthAfterEnd && lease.continueMonthToMonthAfterEnd && lease.endsOn) {
+            const openFutureInvoice = await tx.invoice.findFirst({
+              where: {
+                organizationId: lease.organizationId,
+                leaseId: lease.id,
+                status: { not: "void" },
+                periodStartsOn: { gt: lease.endsOn },
+              },
+              select: { id: true },
+            });
+            if (openFutureInvoice) {
+              throw new TRPCError({
+                code: "CONFLICT",
+                message:
+                  "Void or reconcile rent invoices dated after the lease end before turning off month-to-month continuation.",
+              });
+            }
           }
           await tx.lease.update({
             where: { id: lease.id },
@@ -132,7 +160,7 @@ export const leaseOperationsRouter = router({
     .mutation(({ ctx, input }) =>
       ctx.prisma.$transaction(
         async (tx) => {
-          await requirePermission(ctx.prisma, ctx.user.role, "leases", "edit");
+          await requirePermission(tx, ctx.user.role, "leases", "edit");
           const organizationId = ctx.organization.organizationId;
           const lease = await getLease(tx, organizationId, input.id, input.expectedRevision);
           if (lease.renewal) {
@@ -257,7 +285,7 @@ export const leaseOperationsRouter = router({
             include: { _count: { select: { payments: true } } },
           });
           if (futureInvoices.length > 0) {
-            await requirePermission(ctx.prisma, ctx.user.role, "invoices", "edit");
+            await requirePermission(tx, ctx.user.role, "invoices", "edit");
           }
           if (
             futureInvoices.some(
