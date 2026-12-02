@@ -1,0 +1,34 @@
+apps/web/components/property-drawer.tsx
+  s_c654f2be6fea33::t_b7aa49793d2bd5 36,1111-1113,1115-1117,1119-1128
+  s_c654f2be6fea33::t_d117e42dfe519c 1114
+  s_c654f2be6fea33::t_0a71fede79a885 1118
+packages/ui/src/components/dropdown-menu.tsx
+  s_c654f2be6fea33::t_d117e42dfe519c 61
+  s_c654f2be6fea33::t_198e3349f1760f 12-14,25-28
+packages/ui/src/components/drawer.tsx
+  s_c654f2be6fea33::t_076ade1dbee74c 4,6,60,143,244-247,252-265,267-294
+  s_c654f2be6fea33::t_d117e42dfe519c 266
+  s_c654f2be6fea33::t_08341b1d03dfa8 295-296
+tests/e2e/drawer-footer.spec.ts
+  s_c654f2be6fea33::t_85d529265db8cc 3-4
+  s_c654f2be6fea33::t_98302ff6ba0d5a 20-21,36-37,40,49,62,64
+  s_c654f2be6fea33::t_610091497d8270 22,38-39,47-48
+  s_c654f2be6fea33::t_f0814ede9d1d16 8-9
+  s_c654f2be6fea33::t_a2b05946d57d95 1-2,5-7,10-19,23-35,41-46,50-61,63,65-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f45bbe8974d192c34b33b37dbcd7753291b801dc",
+  "prompts": {},
+  "sessions": {
+    "s_c654f2be6fea33": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a234f4-4e02-7433-9b0b-3a17909bc187",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
