@@ -151,6 +151,17 @@ function createPrisma() {
       create: async () => ({ id: nextOrganizationId++ }),
     },
     invoiceCharge: {
+      findFirst: async ({
+        where,
+      }: {
+        where: { organizationId: number; isDefault?: boolean; name?: { equals: string } };
+      }) =>
+        invoiceCharges.find(
+          (charge) =>
+            charge.organizationId === where.organizationId &&
+            (where.isDefault === undefined || charge.isDefault === where.isDefault) &&
+            (!where.name || charge.name.toLowerCase() === where.name.equals.toLowerCase()),
+        ) ?? null,
       create: async ({ data }: { data: Omit<(typeof invoiceCharges)[number], "id"> }) => {
         const charge = { ...data, id: invoiceCharges.length + 1 };
         invoiceCharges.push(charge);
@@ -546,6 +557,13 @@ test("registration creates a pending account and one verification token without 
       name: "Rent",
       description: "Monthly rent for {month} {year}",
       isDefault: true,
+    },
+    {
+      id: 2,
+      organizationId: 1,
+      name: "Security Deposit",
+      description: "Lease security deposit",
+      isDefault: false,
     },
   ]);
   assert.equal(state.tokens.length, 1);

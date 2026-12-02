@@ -61,9 +61,7 @@ type BootstrapClient = {
 
 export async function seedOrganizationBootstrapData(prisma: BootstrapClient, organizationId: number) {
   const defaultInvoiceCharge =
-    (typeof prisma.invoiceCharge.findFirst === "function"
-      ? await prisma.invoiceCharge.findFirst({ where: { organizationId, isDefault: true } })
-      : null) ??
+    (await prisma.invoiceCharge.findFirst({ where: { organizationId, isDefault: true } })) ??
     (await prisma.invoiceCharge.create({
       data: {
         organizationId,
@@ -72,6 +70,19 @@ export async function seedOrganizationBootstrapData(prisma: BootstrapClient, org
         isDefault: true,
       },
     }));
+
+  const depositCharge = {
+    organizationId,
+    name: "Security Deposit",
+    description: "Lease security deposit",
+    isDefault: false,
+  };
+  const existingDepositCharge = await prisma.invoiceCharge.findFirst({
+    where: { organizationId, name: { equals: depositCharge.name, mode: "insensitive" } },
+  });
+  if (!existingDepositCharge) {
+    await prisma.invoiceCharge.create({ data: depositCharge });
+  }
 
   for (const [index, label] of utilityTypes.entries()) {
     await prisma.utilityType?.upsert({
