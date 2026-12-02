@@ -56,7 +56,7 @@ export function Drawer({
     document.body.style.overflow = "hidden";
 
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && openDrawerIds[openDrawerIds.length - 1] === drawerId) {
+      if (!event.defaultPrevented && event.key === "Escape" && openDrawerIds[openDrawerIds.length - 1] === drawerId) {
         onOpenChangeRef.current(false);
       }
     }

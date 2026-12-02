@@ -39,7 +39,7 @@ function draft(startsOn: Date) {
   };
 }
 
-type ExistingLease = { startsOn: Date; endsOn: Date | null; status: string };
+type ExistingLease = { startsOn: Date; endsOn: Date | null; status: string; continueMonthToMonthAfterEnd?: boolean };
 
 function createDatabase(
   start: Date,
@@ -80,7 +80,10 @@ function createDatabase(
               : null;
           }
           assert.deepEqual(where.status, { in: ["active", "notice", "scheduled"] });
-          assert.deepEqual(where.startsOn, lease.endsOn ? { lte: lease.endsOn } : undefined);
+          assert.deepEqual(
+            where.startsOn,
+            lease.endsOn && !lease.continueMonthToMonthAfterEnd ? { lte: lease.endsOn } : undefined,
+          );
           assert.deepEqual(where.OR, [
             { endsOn: null },
             { continueMonthToMonthAfterEnd: true },
@@ -88,8 +91,12 @@ function createDatabase(
           ]);
           if (overlap) return { id: 30 };
           if (!existingLease) return null;
-          const startsBeforeEnd = !lease.endsOn || existingLease.startsOn <= lease.endsOn;
-          const endsAfterStart = !existingLease.endsOn || existingLease.endsOn >= lease.startsOn;
+          const startsBeforeEnd =
+            lease.continueMonthToMonthAfterEnd || !lease.endsOn || existingLease.startsOn <= lease.endsOn;
+          const endsAfterStart =
+            existingLease.continueMonthToMonthAfterEnd ||
+            !existingLease.endsOn ||
+            existingLease.endsOn >= lease.startsOn;
           const eligibleStatus = ["active", "notice", "scheduled"].includes(previousStatus ?? "");
           return startsBeforeEnd && endsAfterStart && eligibleStatus ? { id: 30 } : null;
         }

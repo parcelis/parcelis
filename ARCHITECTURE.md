@@ -64,7 +64,7 @@ The local launcher watches schemas and jobs in parallel so the worker receives s
 | ------------------ | ------------- | ------------------------------------------------------------ | ------------ |
 | `@parcelis/web`    | `apps/web`    | Next.js App Router operational UI                            | 30000        |
 | `@parcelis/api`    | `apps/api`    | Next.js API, tRPC, REST handlers, object-storage integration | 40010        |
-| `@parcelis/worker` | `apps/worker` | PostgreSQL outbox dispatch and BullMQ job processing        | —            |
+| `@parcelis/worker` | `apps/worker` | PostgreSQL outbox dispatch and BullMQ job processing         | —            |
 
 ### Shared packages
 
@@ -416,11 +416,11 @@ Screenshot file types, sizes, and signatures are checked before email delivery. 
 per-process email throttling limits submissions to five attempts per staff user in
 15 minutes; this is not a distributed quota across replicas.
 
-
 ## Lease operations
 
-The session-only `leaseOperations` tRPC router contains lease settings, resident
-assignment, renewal, and termination operations. Shared schemas
+The session-only `leaseOperations` tRPC router contains lease settings, renewal,
+and termination operations. Listing and detail-page resident edits use the shared
+amendment preview/apply flow, including effective roster dates and future invoice recipients. Shared schemas
 validate inputs, organization checks scope every record, and lease permissions
 are checked independently of property permissions. Mutations use serializable
 transactions and revision checks. Lease notes reuse `Note` with an exclusive
@@ -432,7 +432,10 @@ A renewal creates a linked draft and reuses the existing lease wizard and
 finalization path for validation, invoices, and activation. A unique predecessor
 reference prevents duplicate successor drafts. Renewal creation also checks for
 an existing unarchived unit draft inside the serializable transaction and rejects
-conflicts before inserting another draft. Termination records its date,
+conflicts before inserting another draft. Renewal copies the effective roster at the
+new start date; an archived linked renewal must be explicitly unarchived before resuming.
+Creation, finalization, and amendments share one continuation-aware overlap predicate.
+Termination rejects pending amendments before changing billing and records its date,
 reason, and explicit final-period policy in the activity log, disables continued
 month-to-month occupancy, and voids only wholly unpaid later-period invoices.
 It requires invoice edit permission when later-period invoices must be voided,
@@ -444,8 +447,9 @@ ends occupancy after the final day; immediate past-date termination updates
 occupancy in the same transaction. Stale worker jobs cannot revive an ended lease.
 
 Settings, household, renewal, and termination writes record lease activity events.
-The lease listing and Lease Details header reuse the same `LeaseOperationDrawer`
-and `NotesDrawer`, with page-local open state mounted outside each dropdown.
-Both entry points use the same existing API mutations, permissions, and query
-invalidation. The detail page keeps its desktop action buttons, mobile menu,
-and existing archive, delete, and lifecycle-retry handlers.
+Termination invoice IDs are redacted from lease activity reads without invoice-view
+permission; the stored audit record retains them. Voided invoices cannot be edited.
+The listing and detail page share the resident amendment, renewal, termination,
+and Notes drawers, mounted outside each dropdown. Listing settings remain in
+`LeaseOperationDrawer`; detail-page contract editing uses `LeaseAmendmentDrawer`.
+The detail page keeps its desktop buttons, mobile menu, and lifecycle controls.

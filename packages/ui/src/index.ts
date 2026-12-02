@@ -8,6 +8,7 @@ export * from "./components/chip-select";
 export * from "./components/button";
 export * from "./components/card";
 export * from "./components/calendar";
+export * from "./components/date-picker";
 export * from "./components/checkbox";
 export * from "./components/drawer";
 export * from "./components/dialog";

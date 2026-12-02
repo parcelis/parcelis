@@ -116,6 +116,7 @@ import {
   applyLeaseAmendment,
   isOnLeaseRoster,
   leaseAmendmentHash,
+  leaseOverlapWhere,
   leaseRosterPeriodSelect,
   leaseRosterWhere,
   type LeaseRosterAssignment,
@@ -635,23 +636,6 @@ async function writeLeaseRentSchedule(
   return getLeaseRentInvoiceSummary(tx, input.organizationId, input.leaseId, 1);
 }
 
-function leaseOverlapWhere(
-  organizationId: number,
-  unitId: number,
-  startsOn: Date,
-  endsOn: Date | null,
-  exceptId?: number,
-): Prisma.LeaseWhereInput {
-  return {
-    organizationId,
-    unitId,
-    ...(exceptId ? { id: { not: exceptId } } : {}),
-    status: { in: [LeaseStatus.active, LeaseStatus.notice, LeaseStatus.scheduled] },
-    ...(endsOn ? { startsOn: { lte: endsOn } } : {}),
-    OR: [{ endsOn: null }, { continueMonthToMonthAfterEnd: true }, { endsOn: { gte: startsOn } }],
-  };
-}
-
 async function synchronizeOverdueInvoices(
   prisma: PrismaClient | Prisma.TransactionClient,
   organizationId: number,
@@ -826,11 +810,14 @@ async function loadPendingLeaseTerms(
   return snapshots;
 }
 
-function redactAmendmentInvoices<T extends { action: string; metadata: Prisma.JsonValue }>(event: T): T {
+function redactLeaseEventInvoices<T extends { action: string; metadata: Prisma.JsonValue }>(event: T): T {
   const metadata = event.metadata;
-  if (event.action !== "lease.amended" || !metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
-    return event;
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return event;
+  if (event.action === "lease.termination_recorded") {
+    const { voidedInvoiceIds: _voidedInvoiceIds, ...visibleMetadata } = metadata;
+    return { ...event, metadata: visibleMetadata };
   }
+  if (event.action !== "lease.amended") return event;
   const { invoices: _invoices, ...visibleMetadata } = metadata;
   return { ...event, metadata: visibleMetadata };
 }
@@ -2729,7 +2716,14 @@ export const appRouter = router({
 
               if (input.status !== LeaseStatus.draft) {
                 const existingLease = await tx.lease.findFirst({
-                  where: leaseOverlapWhere(ctx.organization.organizationId, input.unitId, input.startsOn, input.endsOn),
+                  where: leaseOverlapWhere(
+                    ctx.organization.organizationId,
+                    input.unitId,
+                    input.startsOn,
+                    input.endsOn,
+                    undefined,
+                    input.continueMonthToMonthAfterEnd,
+                  ),
                   select: { id: true },
                 });
                 if (existingLease) {
@@ -3488,8 +3482,11 @@ export const appRouter = router({
           async (tx) => {
             const invoice = await tx.invoice.findFirstOrThrow({
               where: { id: input.id, organizationId: ctx.organization.organizationId },
-              select: { amountCents: true, balanceCents: true },
+              select: { amountCents: true, balanceCents: true, status: true },
             });
+            if (invoice.status === "void") {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "Void invoices cannot be edited." });
+            }
             const paidCents = invoice.amountCents - invoice.balanceCents;
             if (paidCents > amountCents) {
               throw new TRPCError({
@@ -4324,7 +4321,7 @@ export const appRouter = router({
         },
       });
       return input.subjectType === ActivitySubjectType.lease && !permissions.invoices.view
-        ? events.map(redactAmendmentInvoices)
+        ? events.map(redactLeaseEventInvoices)
         : events;
     }),
   }),
@@ -4814,9 +4811,9 @@ export const appRouter = router({
           select: { id: true, action: true, metadata: true, createdAt: true, actorLabel: true },
         });
         const events =
-          storedEvents.some(({ action }) => action === "lease.amended") &&
+          storedEvents.some(({ action }) => action === "lease.amended" || action === "lease.termination_recorded") &&
           !(await getRolePermissions(ctx.prisma, ctx.user.role)).invoices.view
-            ? storedEvents.map(redactAmendmentInvoices)
+            ? storedEvents.map(redactLeaseEventInvoices)
             : storedEvents;
         if (
           (lease.status === LeaseStatus.active || lease.status === LeaseStatus.notice) &&
@@ -5265,6 +5262,7 @@ export const appRouter = router({
                     completeLease.startsOn,
                     completeLease.endsOn,
                     lease.id,
+                    completeLease.continueMonthToMonthAfterEnd,
                   ),
                   select: { id: true },
                 });
@@ -5567,6 +5565,8 @@ export const appRouter = router({
                       unitId,
                       leaseData.startsOn,
                       leaseData.endsOn,
+                      undefined,
+                      leaseData.continueMonthToMonthAfterEnd,
                     ),
                     select: { id: true },
                   });

@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button, DropdownMenuItem, DropdownMenuSeparator } from "@parcelis/ui";
 import { apiClient, queryKeys } from "@/components/api-client";
 import { EntityLifecycleControls } from "@/components/entity-lifecycle-controls";
+import { LeaseTenantAmendmentDrawer } from "@/components/lease-amendment-drawer";
 import { NotesDrawer } from "@/components/notes-drawer";
 import { hasPermission } from "@/components/property-access";
 import { getLeaseDraftLink, getLeaseLink } from "@/lib/entity-links";
@@ -34,6 +35,9 @@ export function LeaseWorkflowMenu({
   const canNotes = canView && hasPermission(permissions, "lease_notes", "view");
   const [operation, setOperation] = useState<LeaseOperation | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [tenantsOpen, setTenantsOpen] = useState(false);
+  const canAmendTenants =
+    canEdit && hasPermission(permissions, "invoices", "view") && hasPermission(permissions, "invoices", "edit");
   const mutable = !lease.archivedAt && lease.status !== "draft" && lease.status !== "ended";
   async function refresh() {
     await Promise.all(
@@ -112,7 +116,7 @@ export function LeaseWorkflowMenu({
           </DropdownMenuItem>
         ) : null}
         {canEdit && lease.status !== "draft" && hasPermission(permissions, "tenants", "view") ? (
-          <DropdownMenuItem disabled={!mutable} onSelect={() => setOperation("tenants")}>
+          <DropdownMenuItem disabled={!mutable || !canAmendTenants} onSelect={() => setTenantsOpen(true)}>
             <UserRoundCog className="h-4 w-4 text-parcelis-green" />
             Edit Tenants
           </DropdownMenuItem>
@@ -136,6 +140,17 @@ export function LeaseWorkflowMenu({
       </EntityLifecycleControls>
       {operation ? (
         <LeaseOperationDrawer leaseId={lease.id} operation={operation} onClose={() => setOperation(null)} />
+      ) : null}
+      {tenantsOpen ? (
+        <LeaseTenantAmendmentDrawer
+          leaseId={lease.id}
+          onClose={() => setTenantsOpen(false)}
+          onSaved={async () => {
+            setTenantsOpen(false);
+            toast.success("Lease amendment applied.");
+            await refresh();
+          }}
+        />
       ) : null}
       {notesOpen ? (
         <NotesDrawer

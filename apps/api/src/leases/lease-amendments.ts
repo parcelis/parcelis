@@ -21,14 +21,15 @@ export function leaseOverlapWhere(
   startsOn: Date,
   endsOn: Date | null,
   exceptId?: number,
+  continueMonthToMonthAfterEnd = false,
 ): Prisma.LeaseWhereInput {
   return {
     organizationId,
     unitId,
     ...(exceptId ? { id: { not: exceptId } } : {}),
     status: { in: amendableLeaseStatuses },
-    ...(endsOn ? { startsOn: { lte: endsOn } } : {}),
-    OR: [{ endsOn: null }, { endsOn: { gte: startsOn } }],
+    ...(endsOn && !continueMonthToMonthAfterEnd ? { startsOn: { lte: endsOn } } : {}),
+    OR: [{ endsOn: null }, { continueMonthToMonthAfterEnd: true }, { endsOn: { gte: startsOn } }],
   };
 }
 
@@ -201,7 +202,14 @@ export async function planLeaseAmendment(
   const endsOn = input.endsOn ? calendarDate(input.endsOn) : null;
   if (
     await tx.lease.findFirst({
-      where: leaseOverlapWhere(organizationId, lease.unitId, lease.startsOn, endsOn, lease.id),
+      where: leaseOverlapWhere(
+        organizationId,
+        lease.unitId,
+        lease.startsOn,
+        endsOn,
+        lease.id,
+        lease.continueMonthToMonthAfterEnd,
+      ),
       select: { id: true },
     })
   ) {
@@ -242,9 +250,14 @@ export async function planLeaseAmendment(
   });
   if (!billing.success) badRequest(billing.error.issues[0]?.message ?? "Check the resident allocations.");
   const eligible = await tx.tenant.count({
-    where: { organizationId, archivedAt: null, id: { in: input.tenantIds } },
+    where: {
+      organizationId,
+      id: { in: input.tenantIds },
+      OR: [{ archivedAt: null }, { id: { in: before.tenantIds } }],
+    },
   });
-  if (eligible !== input.tenantIds.length) badRequest("Select eligible, unarchived residents in this organization.");
+  if (eligible !== input.tenantIds.length)
+    badRequest("Select eligible, unarchived residents in this organization when adding residents.");
 
   let schedule: MonthlyRentChargePlan[];
   try {

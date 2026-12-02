@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -17,20 +18,14 @@ import {
   Label,
   Textarea,
 } from "@parcelis/ui";
-import {
-  leaseEditInputSchema,
-  leaseEditTenantsInputSchema,
-  leaseRenewInputSchema,
-  leaseTerminateInputSchema,
-} from "@parcelis/schemas";
-import { apiClient, queryKeys } from "@/components/api-client";
+import { leaseEditInputSchema, leaseRenewInputSchema, leaseTerminateInputSchema } from "@parcelis/schemas";
+import { apiClient } from "@/components/api-client";
 import { LoadingState } from "@/components/loading-state";
 import { getLeaseDraftLink, getLeaseLink } from "@/lib/entity-links";
 
-export type LeaseOperation = "edit" | "tenants" | "renew" | "terminate";
+export type LeaseOperation = "edit" | "renew" | "terminate";
 const titles: Record<LeaseOperation, string> = {
   edit: "Edit Lease",
-  tenants: "Edit Tenants",
   renew: "Renew Lease",
   terminate: "Terminate Lease",
 };
@@ -100,7 +95,6 @@ function LeaseOperationForm({
   const router = useRouter();
   const [allowPartialPayments, setAllowPartialPayments] = useState(lease.allowPartialPayments);
   const [continueMonthToMonth, setContinueMonthToMonth] = useState(lease.continueMonthToMonthAfterEnd);
-  const [tenantIds, setTenantIds] = useState(lease.tenants.map(({ tenantId }) => tenantId));
   const [date, setDate] = useState(() => {
     if (!lease.endsOn) return "";
     const value = new Date(lease.endsOn);
@@ -109,12 +103,6 @@ function LeaseOperationForm({
   });
   const [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const tenantsQuery = useQuery({
-    queryKey: queryKeys.tenants.list,
-    queryFn: () => apiClient.tenants.list.query(),
-    enabled: operation === "tenants",
-  });
   const mutation = useMutation({
     mutationFn: async () => {
       const base = { id: lease.id, expectedRevision: lease.revision };
@@ -127,8 +115,6 @@ function LeaseOperationForm({
             continueMonthToMonthAfterEnd: continueMonthToMonth,
           }),
         );
-      } else if (operation === "tenants") {
-        await apiClient.leaseOperations.editTenants.mutate(leaseEditTenantsInputSchema.parse({ ...base, tenantIds }));
       } else if (operation === "renew") {
         return apiClient.leaseOperations.renew.mutate(
           leaseRenewInputSchema.parse({ ...base, startsOn: `${date}T00:00:00.000Z` }),
@@ -147,29 +133,24 @@ function LeaseOperationForm({
       return null;
     },
     onSuccess: async (renewal) => {
+      toast.success(operation === "renew" ? "Renewal draft ready for review." : "Lease updated.");
+      onClose();
+      if (renewal)
+        router.push(renewal.status === "draft" ? getLeaseDraftLink(renewal.leaseDraftKey) : getLeaseLink(renewal.id));
       await Promise.all(
         ["leases", "properties", "tenants", "invoices"].map((key) =>
           queryClient.invalidateQueries({ queryKey: [key] }),
         ),
       );
-      toast.success(operation === "renew" ? "Renewal draft ready for review." : "Lease updated.");
-      onClose();
-      if (renewal)
-        router.push(renewal.status === "draft" ? getLeaseDraftLink(renewal.leaseDraftKey) : getLeaseLink(renewal.id));
     },
   });
   const pending = mutation.isPending;
-  const error = validationError ?? mutation.error?.message;
+  const error = mutation.error?.message;
   return (
     <form
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        setValidationError(null);
-        if (operation === "tenants" && !tenantIds.length) {
-          setValidationError("Select at least one resident.");
-          return;
-        }
         mutation.mutate();
       }}
     >
@@ -200,41 +181,6 @@ function LeaseOperationForm({
             ) : null}
           </>
         ) : null}
-        {operation === "tenants" ? (
-          <>
-            <p className="text-sm text-parcelis-gray">
-              Manage the current joint household. Existing invoices and recipients retain their history. Residents
-              referenced by invoices cannot be removed. Changes to individual billing require a renewal.
-            </p>
-            {tenantsQuery.isPending ? (
-              <LoadingState label="Loading residents…" />
-            ) : tenantsQuery.error ? (
-              <p role="alert" className="text-red-700">
-                {tenantsQuery.error.message}
-              </p>
-            ) : (
-              (tenantsQuery.data ?? []).map((tenant) => (
-                <label key={tenant.id} className="flex items-center gap-3 rounded-md border border-parcelis-border p-3">
-                  <Checkbox
-                    disabled={
-                      pending ||
-                      (tenant.tenantStatus === "archived" &&
-                        !lease.tenants.some(({ tenantId }) => tenantId === tenant.id))
-                    }
-                    checked={tenantIds.includes(tenant.id)}
-                    onCheckedChange={(value) =>
-                      setTenantIds((previous) =>
-                        value === true ? [...previous, tenant.id] : previous.filter((id) => id !== tenant.id),
-                      )
-                    }
-                  />
-                  {tenant.firstName} {tenant.lastName}
-                  {tenant.tenantStatus === "archived" ? " (archived)" : ""}
-                </label>
-              ))
-            )}
-          </>
-        ) : null}
         {operation === "renew" ? (
           <>
             <p className="text-sm text-parcelis-gray">
@@ -243,7 +189,18 @@ function LeaseOperationForm({
               remains unchanged.
             </p>
             {lease.renewal ? (
-              <p>A renewal already exists. Continue to its {lease.renewal.status === "draft" ? "draft" : "details"}.</p>
+              lease.renewal.archivedAt ? (
+                <div className="flex flex-col items-start gap-3">
+                  <p>The linked renewal is archived. Unarchive it from its details before continuing.</p>
+                  <Button asChild className="min-w-40" variant="secondary">
+                    <Link href={getLeaseLink(lease.renewal.id)}>Open archived renewal</Link>
+                  </Button>
+                </div>
+              ) : (
+                <p>
+                  A renewal already exists. Continue to its {lease.renewal.status === "draft" ? "draft" : "details"}.
+                </p>
+              )
             ) : null}
             <div>
               <Label htmlFor={`${id}-date`}>Renewal start date</Label>
@@ -312,7 +269,9 @@ function LeaseOperationForm({
         <Button
           className="min-w-40"
           disabled={
-            pending || (operation === "terminate" && !confirmed) || (operation === "tenants" && !tenantsQuery.data)
+            pending ||
+            (operation === "terminate" && !confirmed) ||
+            (operation === "renew" && Boolean(lease.renewal?.archivedAt))
           }
           type="submit"
           variant="primary"

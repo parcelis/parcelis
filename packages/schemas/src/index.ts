@@ -651,10 +651,13 @@ export const leaseEditInputSchema = leaseOperationInputSchema.extend({
   continueMonthToMonthAfterEnd: z.boolean(),
   allowPartialPayments: z.boolean(),
 });
-export const leaseEditTenantsInputSchema = leaseOperationInputSchema.extend({
-  tenantIds: leaseDraftTenantIdsSchema.min(1),
-});
-const requiredLeaseOperationDateSchema = z.preprocess((value) => (value === null ? undefined : value), z.coerce.date());
+const requiredLeaseOperationDateSchema = z
+  .union([z.date(), z.iso.date(), z.iso.datetime({ offset: true })])
+  .transform((value) => {
+    const date = new Date(value);
+    date.setUTCHours(0, 0, 0, 0);
+    return date;
+  });
 
 export const leaseRenewInputSchema = leaseOperationInputSchema.extend({
   startsOn: requiredLeaseOperationDateSchema,

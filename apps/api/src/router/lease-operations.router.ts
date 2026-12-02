@@ -4,12 +4,12 @@ import {
   hasInvoicePaymentHistory,
   leaseByIdInputSchema,
   leaseEditInputSchema,
-  leaseEditTenantsInputSchema,
   leaseRenewInputSchema,
   leaseTerminateInputSchema,
   type PermissionAction,
 } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
+import { leaseRosterWhere } from "../leases/lease-amendments";
 import { requirePermission } from "../modules/permissions";
 import { organizationProcedure, router } from "./trpc";
 
@@ -23,7 +23,7 @@ const permitted = (action: PermissionAction) =>
 async function getLease(tx: Prisma.TransactionClient, organizationId: number, id: number, revision?: number) {
   const lease = await tx.lease.findFirst({
     where: { id, organizationId },
-    include: { tenants: true, renewal: { select: { id: true, leaseDraftKey: true, status: true } } },
+    include: { tenants: true, renewal: { select: { id: true, leaseDraftKey: true, status: true, archivedAt: true } } },
   });
   if (!lease) throw new TRPCError({ code: "NOT_FOUND", message: "Lease not found." });
   if (revision !== undefined && lease.revision !== revision) {
@@ -127,65 +127,6 @@ export const leaseOperationsRouter = router({
       ),
     ),
 
-  editTenants: permitted("edit")
-    .input(leaseEditTenantsInputSchema)
-    .mutation(async ({ ctx, input }) => {
-      await requirePermission(ctx.prisma, ctx.user.role, "tenants", "view");
-      return ctx.prisma.$transaction(
-        async (tx) => {
-          const organizationId = ctx.organization.organizationId;
-          const lease = await getLease(tx, organizationId, input.id, input.expectedRevision);
-          editable(lease);
-          const previous = lease.tenants.map(({ tenantId }) => tenantId);
-          const added = input.tenantIds.filter((id) => !previous.includes(id));
-          const removed = previous.filter((id) => !input.tenantIds.includes(id));
-          if (lease.billingResponsibility === "individual" && (added.length || removed.length)) {
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message:
-                "Individual billing allocations are part of the signed contract. Use a renewal to change residents and their shares.",
-            });
-          }
-          const count = await tx.tenant.count({
-            where: {
-              id: { in: input.tenantIds },
-              organizationId,
-              OR: [{ archivedAt: null }, { id: { in: previous } }],
-            },
-          });
-          if (count !== input.tenantIds.length)
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message: "New residents must belong to this organization and must not be archived.",
-            });
-          const referenced = await tx.invoice.count({
-            where: {
-              leaseId: lease.id,
-              OR: [{ tenantId: { in: removed } }, { recipients: { some: { tenantId: { in: removed } } } }],
-            },
-          });
-          if (referenced)
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message:
-                "A resident with invoice history cannot be removed. Keep their historical assignment and use a renewal for the new household.",
-            });
-          await tx.leaseTenant.deleteMany({ where: { organizationId, leaseId: lease.id, tenantId: { in: removed } } });
-          if (added.length)
-            await tx.leaseTenant.createMany({
-              data: added.map((tenantId) => ({ organizationId, leaseId: lease.id, tenantId })),
-            });
-          await tx.lease.update({ where: { id: lease.id }, data: { revision: { increment: 1 } } });
-          await event(tx, lease, ctx.user, "lease.tenants_updated", {
-            previousTenantIds: previous,
-            tenantIds: input.tenantIds,
-          });
-          return { id: lease.id };
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      );
-    }),
-
   renew: permitted("create")
     .input(leaseRenewInputSchema)
     .mutation(({ ctx, input }) =>
@@ -194,7 +135,15 @@ export const leaseOperationsRouter = router({
           await requirePermission(ctx.prisma, ctx.user.role, "leases", "edit");
           const organizationId = ctx.organization.organizationId;
           const lease = await getLease(tx, organizationId, input.id, input.expectedRevision);
-          if (lease.renewal) return lease.renewal;
+          if (lease.renewal) {
+            if (lease.renewal.archivedAt) {
+              throw new TRPCError({
+                code: "BAD_REQUEST",
+                message: "Unarchive the linked renewal from its lease details before continuing.",
+              });
+            }
+            return lease.renewal;
+          }
           if (
             lease.archivedAt ||
             lease.status === "draft" ||
@@ -223,6 +172,14 @@ export const leaseOperationsRouter = router({
                 "This unit already has an unfinished lease. Resume, archive, or delete that draft before creating a renewal.",
             });
           }
+          const residents = await tx.leaseTenant.findMany({
+            where: {
+              organizationId,
+              leaseId: lease.id,
+              ...leaseRosterWhere(input.startsOn.toISOString().slice(0, 10)),
+            },
+            select: { tenantId: true, rentShareCents: true, depositShareCents: true },
+          });
           const renewal = await tx.lease.create({
             data: {
               organizationId,
@@ -239,7 +196,7 @@ export const leaseOperationsRouter = router({
               startsOn: input.startsOn,
               draftStep: "terms",
               tenants: {
-                create: lease.tenants.map(({ tenantId, rentShareCents, depositShareCents }) => ({
+                create: residents.map(({ tenantId, rentShareCents, depositShareCents }) => ({
                   organizationId,
                   tenantId,
                   rentShareCents,
@@ -266,6 +223,17 @@ export const leaseOperationsRouter = router({
           const organizationId = ctx.organization.organizationId;
           const lease = await getLease(tx, organizationId, input.id, input.expectedRevision);
           editable(lease);
+          const organization = await tx.organization.findUniqueOrThrow({
+            where: { id: organizationId },
+            select: { timeZone: true },
+          });
+          const today = getCalendarDate(new Date(), organization.timeZone);
+          if (lease.amendmentEffectiveOn && lease.amendmentEffectiveOn.toISOString().slice(0, 10) > today) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "A lease amendment is pending. Resolve it before recording termination.",
+            });
+          }
           if (lease.renewal)
             throw new TRPCError({
               code: "BAD_REQUEST",
@@ -323,11 +291,6 @@ export const leaseOperationsRouter = router({
                 metadata: { reason: "Lease termination", leaseId: lease.id },
               },
             });
-          const organization = await tx.organization.findUniqueOrThrow({
-            where: { id: organizationId },
-            select: { timeZone: true },
-          });
-          const today = getCalendarDate(new Date(), organization.timeZone);
           const endsImmediately =
             input.endsOn.toISOString().slice(0, 10) < today ||
             (lease.status === "scheduled" && lease.startsOn && input.endsOn < lease.startsOn);
