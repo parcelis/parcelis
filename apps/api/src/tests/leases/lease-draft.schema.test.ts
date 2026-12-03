@@ -37,7 +37,9 @@ test("deposit finalization requires a due date and validates payer, paid date an
     depositTerms: [depositTerms],
   } as const;
   const input = { ...lease, tenantIds: [...lease.tenantIds], tenantAllocations: [], depositTerms: [depositTerms] };
-  assert.equal(planLeaseDeposits(input, "2026-12-02")[0]?.payment?.amountCents, 100);
+  const [obligation] = planLeaseDeposits(input, "2026-12-02");
+  assert.equal(obligation?.amountCents, 101);
+  assert.equal(obligation?.payment?.amountCents, 100);
   assert.throws(() => planLeaseDeposits(input, "2026-11-30"), /cannot be in the future/);
   assert.throws(() => planLeaseDeposits({ ...input, depositTerms: [] }), /Enter a due date/);
   assert.throws(() => planLeaseDeposits({ ...input, allowPartialPayments: false }), /paid in full/);

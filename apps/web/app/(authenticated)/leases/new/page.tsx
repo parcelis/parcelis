@@ -146,6 +146,27 @@ function formatCurrency(cents: number) {
   }).format(cents / 100);
 }
 
+function updateDepositBilling(
+  draft: LeaseDraft,
+  update: Partial<Pick<LeaseDraft, "securityDepositCents" | "tenantAllocations">>,
+): LeaseDraft {
+  const next = { ...draft, ...update };
+  const previousAmounts = new Map(
+    getLeaseDepositObligations(draft).map(({ tenantId, amountCents }) => [tenantId, amountCents]),
+  );
+  const nextAmounts = new Map(
+    getLeaseDepositObligations(next).map(({ tenantId, amountCents }) => [tenantId, amountCents]),
+  );
+  return {
+    ...next,
+    depositTerms: draft.depositTerms.flatMap((terms) => {
+      const amount = nextAmounts.get(terms.tenantId);
+      if (amount === undefined) return [];
+      return [amount === previousAmounts.get(terms.tenantId) ? terms : { ...terms, payment: null }];
+    }),
+  };
+}
+
 type LeaseDraftSaveError = {
   kind: "conflict" | "other";
   message: string;
@@ -2736,20 +2757,10 @@ function NewLeasePageContent() {
                         setDraft((current) => ({ ...current, monthlyRentCents }))
                       }
                       onSecurityDepositCentsChange={(securityDepositCents) =>
-                        setDraft((current) => ({
-                          ...current,
-                          securityDepositCents,
-                          depositTerms: securityDepositCents ? current.depositTerms : [],
-                        }))
+                        setDraft((current) => updateDepositBilling(current, { securityDepositCents }))
                       }
                       onTenantAllocationsChange={(tenantAllocations) =>
-                        setDraft((current) => ({
-                          ...current,
-                          tenantAllocations,
-                          depositTerms: current.depositTerms.filter(({ tenantId }) =>
-                            tenantAllocations.some((row) => row.tenantId === tenantId && row.depositShareCents > 0),
-                          ),
-                        }))
+                        setDraft((current) => updateDepositBilling(current, { tenantAllocations }))
                       }
                       onValueChange={(tenantIds) => {
                         setStepError(null);

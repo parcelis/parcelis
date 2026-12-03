@@ -687,7 +687,17 @@ test("resumes a draft and creates the same lease from Review", async ({ page }) 
     await expect(page.getByRole("button", { name: "Reload latest draft" })).toBeVisible();
     await page.getByRole("button", { name: "Reload latest draft" }).click();
     await expect(collectedAmount).toHaveValue("250.00");
-    await collectedAmount.fill("500");
+    await page.getByRole("tab", { name: /Residents/ }).click();
+    const depositAmount = page.getByLabel("Security deposit", { exact: true });
+    await depositAmount.fill("550");
+    await depositAmount.blur();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(page.getByLabel("Due date", { exact: true })).toHaveValue(futureDate);
+    await expect(page.getByRole("checkbox", { name: "Already collected" })).not.toBeChecked();
+    await page.getByRole("checkbox", { name: "Already collected" }).check();
+    await expect(collectedAmount).toHaveValue("550.00");
+    await paymentDateInput.fill(paymentDate);
+    await page.getByLabel("Payment method").selectOption({ label: "E-Check" });
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Review lease" })).toBeVisible();
 
@@ -706,7 +716,7 @@ test("resumes a draft and creates the same lease from Review", async ({ page }) 
     });
     await expect(page.getByText("12 invoices planned", { exact: false })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Security deposit invoices" })).toBeVisible();
-    await expect(page.getByText("$500.00 · $500.00 collected")).toBeVisible();
+    await expect(page.getByText("$550.00 · $550.00 collected")).toBeVisible();
     await page.getByRole("button", { name: "Finalize lease" }).click();
     await expect(page).toHaveURL(new RegExp(`/leases/${leaseId}$`));
     await expect(page.getByText("1st of each month").first()).toBeVisible();
@@ -741,7 +751,7 @@ test("resumes a draft and creates the same lease from Review", async ({ page }) 
       status: "paid",
       balanceCents: 0,
       payments: [
-        { tenantId: createdTenantId, amountCents: 50_000, paidOn: new Date(paymentDate), paymentMethod: "echeck" },
+        { tenantId: createdTenantId, amountCents: 55_000, paidOn: new Date(paymentDate), paymentMethod: "echeck" },
       ],
     });
     await page.goto(`/o/${organizationSlug}/income/invoices/${deposits[0]!.id}`);

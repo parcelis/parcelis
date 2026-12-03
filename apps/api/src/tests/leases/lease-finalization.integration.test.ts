@@ -212,7 +212,7 @@ test(
         });
       });
 
-      await t.test("keeps each individual deposit balance and due date", async () => {
+      await t.test("keeps individual deposit balances and allows a same-day rent amendment", async () => {
         const depositLease = await createDraft("Individual deposits");
         const firstDueOn = futureStart.toISOString().slice(0, 10);
         const secondDueOn = `${futureYear}-02-01`;
@@ -243,7 +243,10 @@ test(
             ],
           },
         });
-        await caller.leases.finalizeDraft({ leaseId: depositLease.id, expectedRevision: updated.revision });
+        const finalized = await caller.leases.finalizeDraft({
+          leaseId: depositLease.id,
+          expectedRevision: updated.revision,
+        });
         const deposits = await prisma!.invoice.findMany({
           where: { leaseId: depositLease.id, isSecurityDeposit: true },
           orderBy: { dueOn: "asc" },
@@ -280,6 +283,32 @@ test(
             },
           ],
         );
+        const amendment = {
+          leaseId: depositLease.id,
+          expectedRevision: finalized.revision,
+          effectiveOn: secondDueOn,
+          endsOn: futureEnd.toISOString().slice(0, 10),
+          monthlyRentCents: 140_000,
+          rentDueDay: 1,
+          billingResponsibility: "individual" as const,
+          tenantIds: [tenant.id, nextResident.id],
+          tenantAllocations: [
+            { tenantId: tenant.id, rentShareCents: 70_000, depositShareCents: 5001 },
+            { tenantId: nextResident.id, rentShareCents: 70_000, depositShareCents: 5000 },
+          ],
+          reason: "Increase rent from February",
+        };
+        const preview = await caller.leases.previewAmendment(amendment);
+        await caller.leases.applyAmendment({ ...amendment, previewToken: preview.previewToken });
+        const revisedMonth = await prisma!.invoice.findMany({
+          where: { leaseId: depositLease.id, tenantId: nextResident.id, periodStartsOn: new Date(secondDueOn) },
+          orderBy: { isSecurityDeposit: "asc" },
+          select: { isSecurityDeposit: true, amountCents: true, balanceCents: true },
+        });
+        assert.deepEqual(revisedMonth, [
+          { isSecurityDeposit: false, amountCents: 70_000, balanceCents: 70_000 },
+          { isSecurityDeposit: true, amountCents: 5000, balanceCents: 3500 },
+        ]);
       });
       const effectiveOn = `${futureYear}-02-01`;
       const amendment = {
