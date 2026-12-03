@@ -1,0 +1,21 @@
+apps/web/app/(authenticated)/properties/[id]/page.tsx
+  s_a8c5021b3c6cbf::t_5a4d7112550564 241
+apps/web/components/notes-drawer.tsx
+  s_a8c5021b3c6cbf::t_5a4d7112550564 67,370
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bb7360f7478b15212aebc48fb7573ed9cd98647b",
+  "prompts": {},
+  "sessions": {
+    "s_a8c5021b3c6cbf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2395a-54ac-7570-ba26-9307b61d14f6",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
