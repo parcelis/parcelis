@@ -82,6 +82,7 @@ test("property unit cards show the current roster and keep archived lease occupa
     unitId: 3,
     unitLabel: "101",
     status: "active",
+    archivedAt: null,
     monthlyRentCents: 100000,
     endsOn: null,
     amountOverdueCents: 0,
@@ -120,7 +121,14 @@ test("property unit cards show the current roster and keep archived lease occupa
           leases: [{ ...lease, tenant: { firstName: "Current", lastName: "Tenant" } }],
           leaseHistory: [
             { ...lease, tenant: { firstName: "Former", lastName: "Tenant" } },
-            { ...lease, id: 12, unitId: 4, unitLabel: "102", tenant: { firstName: "Archived", lastName: "Tenant" } },
+            {
+              ...lease,
+              id: 12,
+              unitId: 4,
+              unitLabel: "102",
+              archivedAt: "2026-01-01T00:00:00.000Z",
+              tenant: { firstName: "Archived", lastName: "Tenant" },
+            },
           ],
           maintenanceTickets: [],
         };
