@@ -52,8 +52,8 @@ export default function Page() {
   const [form, setForm] = React.useState<PropertyFormState>(initialPropertyFormState);
   const [propertyImageFile, setPropertyImageFile] = React.useState<File | null>(null);
 
-  const properties = propertiesQuery.data ?? [];
-  const totalUnits = properties.reduce((sum, property) => sum + property.unitCount, 0);
+  const properties = (propertiesQuery.data ?? []).filter((property) => property.status !== "archived");
+  const totalUnits = properties.reduce((sum, property) => sum + (property.actualUnitCount ?? 0), 0);
   const occupiedUnits = properties.some((property) => property.occupiedUnits === null)
     ? null
     : properties.reduce((sum, property) => sum + (property.occupiedUnits ?? 0), 0);
@@ -205,12 +205,12 @@ export default function Page() {
                               </div>
                             </Link>
                           </td>
-                          <td className="px-5 py-4">{property.unitCount}</td>
+                          <td className="px-5 py-4">{property.actualUnitCount ?? "Unavailable"}</td>
                           <td className="px-5 py-4">
                             {property.occupiedUnits === null
                               ? "Unavailable"
-                              : property.unitCount > 0
-                                ? `${Math.round((property.occupiedUnits / property.unitCount) * 100)}%`
+                              : property.actualUnitCount
+                                ? `${Math.round((property.occupiedUnits / property.actualUnitCount) * 100)}%`
                                 : "0%"}
                           </td>
                           <td className="px-5 py-4">
