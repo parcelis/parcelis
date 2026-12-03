@@ -63,6 +63,7 @@ import {
   ToggleGroupItem,
 } from "@parcelis/ui";
 import {
+  getBillingCalendarDate,
   getLeaseDepositObligations,
   invoicePaymentMethods,
   leasePropertyStepSchema,
@@ -1165,6 +1166,7 @@ function SecurityDepositTerms({
   canRecordPayment: boolean;
 }) {
   const deposits = getLeaseDepositObligations(draft);
+  const [collectedAmounts, setCollectedAmounts] = React.useState<Record<string, string | undefined>>({});
   const tenantsQuery = useQuery({ queryKey: queryKeys.tenants.list, queryFn: () => apiClient.tenants.list.query() });
   const tenantName = (id: number) => {
     const tenant = tenantsQuery.data?.find((tenant) => tenant.id === id);
@@ -1177,6 +1179,7 @@ function SecurityDepositTerms({
     <section className="flex flex-col gap-4 border-t border-parcelis-border pt-6">
       <h3 className="text-lg font-semibold text-parcelis-charcoal dark:text-white">Security deposits</h3>
       {deposits.map(({ tenantId, amountCents, recipientTenantIds }) => {
+        const depositKey = tenantId ?? "joint";
         const terms = draft.depositTerms.find((entry) => entry.tenantId === tenantId) ?? {
           tenantId,
           dueOn: null,
@@ -1189,7 +1192,7 @@ function SecurityDepositTerms({
         return (
           <fieldset
             className="flex flex-col gap-4 rounded-lg border border-parcelis-border p-4"
-            key={tenantId ?? "joint"}
+            key={depositKey}
           >
             <legend className="px-1 text-sm font-semibold">
               {tenantId === null ? "Shared deposit" : tenantName(tenantId)} · {formatCurrencyExact(amountCents)}
@@ -1209,7 +1212,8 @@ function SecurityDepositTerms({
                 <Checkbox
                   checked={payment !== null}
                   disabled={!canRecordPayment && payment === null}
-                  onCheckedChange={(checked) =>
+                  onCheckedChange={(checked) => {
+                    setCollectedAmounts((current) => ({ ...current, [depositKey]: undefined }));
                     onChange({
                       ...terms,
                       payment:
@@ -1221,8 +1225,8 @@ function SecurityDepositTerms({
                               paymentMethod: null,
                             }
                           : null,
-                    })
-                  }
+                    });
+                  }}
                 />
                 Already collected
               </label>
@@ -1250,9 +1254,11 @@ function SecurityDepositTerms({
                     min="0.01"
                     step="0.01"
                     max={(amountCents / 100).toFixed(2)}
-                    defaultValue={formatCurrencyInput(payment.amountCents)}
+                    value={collectedAmounts[depositKey] ?? formatCurrencyInput(payment.amountCents)}
                     onChange={(event) => {
-                      const cents = parseCurrencyInput(event.target.value);
+                      const value = event.target.value;
+                      setCollectedAmounts((current) => ({ ...current, [depositKey]: value }));
+                      const cents = parseCurrencyInput(value);
                       updatePayment({ amountCents: cents && cents <= 2_147_483_647 ? cents : null });
                     }}
                   />
@@ -1876,6 +1882,10 @@ function NewLeasePageContent() {
   const draftRevisionRef = React.useRef(0);
   const draftSaveQueueRef = React.useRef<Promise<unknown>>(Promise.resolve());
   const currentUserQuery = useQuery({ queryKey: queryKeys.auth.me, queryFn: () => apiClient.auth.me.query() });
+  const organizationQuery = useQuery({
+    queryKey: [...queryKeys.organizations.active, pathname],
+    queryFn: () => apiClient.organizations.active.query(),
+  });
   const chargesQuery = useQuery({ queryKey: queryKeys.invoices.charges, queryFn: () => apiClient.invoices.charges.query() });
   const defaultRentChargeId = chargesQuery.data?.find((charge) => charge.isDefault)?.id ?? null;
   const [isSelectingUnit, setIsSelectingUnit] = React.useState(false);
@@ -2231,9 +2241,14 @@ function NewLeasePageContent() {
 
   function validateCurrentStep() {
     if (currentIndex >= 2) {
+      const timeZone = organizationQuery.data?.timeZone;
+      if (!timeZone && draft.depositTerms.some(({ payment }) => payment)) {
+        setStepError("Unable to verify the payment date. Reload the page and try again.");
+        return false;
+      }
       try {
         leaseDepositTermsSchema.parse(draft.depositTerms);
-        planLeaseDeposits(draft);
+        planLeaseDeposits(draft, timeZone ? getBillingCalendarDate(timeZone) : undefined);
       } catch (error) {
         setStepError(
           error instanceof Error && error.name !== "ZodError" ? error.message : "Check the security deposit details.",
@@ -2792,6 +2807,7 @@ function NewLeasePageContent() {
                       unitId={draft.unitId}
                     >
                       <SecurityDepositTerms
+                        key={loadedDraftKey}
                         draft={draft}
                         canRecordPayment={hasPermission(currentUserQuery.data?.permissions, "invoices", "edit")}
                         onChange={(terms) => {
