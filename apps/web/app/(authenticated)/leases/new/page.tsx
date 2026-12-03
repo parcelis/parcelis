@@ -2277,7 +2277,7 @@ function NewLeasePageContent() {
         onOpenChange={(open) => {
           setIsTenantDrawerOpen(open);
           if (!open) {
-            createTenant.reset();
+            if (!createTenant.isPending) createTenant.reset();
             setTenantImageFile(null);
           }
         }}
