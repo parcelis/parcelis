@@ -30,7 +30,7 @@ function draft(startsOn: Date) {
     startsOn,
     endsOn: new Date(Date.UTC(startsOn.getUTCFullYear(), startsOn.getUTCMonth() + 2, 0)),
     monthlyRentCents: 10000,
-    securityDepositCents: 1000,
+    securityDepositCents: 0,
     rentDueDay: 1,
     continueMonthToMonthAfterEnd: false,
     billingResponsibility: "joint",
@@ -301,17 +301,29 @@ test("rejects an incomplete draft and preserves its data", async () => {
 });
 
 test("finalizes individual billing when saved tenant shares total the rent and deposit", async () => {
+  const dueOn = calendarDay(0).toISOString().slice(0, 10);
   const tenants = [
     { tenantId: 11, rentShareCents: 4000, depositShareCents: 400 },
     { tenantId: 12, rentShareCents: 6000, depositShareCents: 600 },
   ];
   const { caller, invoiceRows, recipientRows } = createDatabase(calendarDay(0), false, {
     billingResponsibility: "individual",
+    securityDepositCents: 1000,
+    depositTerms: tenants.map(({ tenantId }) => ({ tenantId, dueOn, payment: null })),
     tenants,
   });
 
   const lease = await caller.leases.finalizeDraft({ leaseId: 9, expectedRevision: 4 });
   assert.equal(lease.status, "active");
+  assert.deepEqual(
+    invoiceRows()
+      .filter(({ isSecurityDeposit }) => isSecurityDeposit)
+      .map(({ tenantId, amountCents, sourceKey }) => ({ tenantId, amountCents, sourceKey })),
+    [
+      { tenantId: 11, amountCents: 400, sourceKey: "deposit:11" },
+      { tenantId: 12, amountCents: 600, sourceKey: "deposit:12" },
+    ],
+  );
   assert.deepEqual(
     invoiceRows()
       .slice(0, 2)

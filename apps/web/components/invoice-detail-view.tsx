@@ -32,7 +32,7 @@ import {
   Textarea,
 } from "@parcelis/ui";
 import { apiClient, queryKeys } from "./api-client";
-import { formatInvoiceNumber } from "@parcelis/schemas";
+import { formatInvoiceNumber, formatPaymentMethod } from "@parcelis/schemas";
 import { InvoiceActions } from "./invoice-actions";
 import { LoadingState } from "./loading-state";
 import { NavigationRail } from "./navigation-rail";
@@ -60,13 +60,6 @@ function getInvoiceStamp(invoice: { amountCents: number; balanceCents: number; s
   }
   if (invoice.status === "overdue") return { label: "Overdue", className: "border-red-600 text-red-600" };
   return null;
-}
-
-function formatPaymentMethod(method: string) {
-  return method
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
 }
 
 function formatDateTime(value: Date | string) {
@@ -326,12 +319,19 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                         <div>
                           <div className="flex items-center gap-3 text-parcelis-green">
                             <FileText className="h-5 w-5" />
-                            <p className="text-sm font-semibold uppercase tracking-[0.18em]">Invoice</p>
+                            <p className="text-sm font-semibold uppercase tracking-[0.18em]">
+                              {invoice.isSecurityDeposit ? "Security deposit invoice" : "Invoice"}
+                            </p>
                           </div>
                           <h1 className="mt-4 text-3xl font-bold md:text-4xl">{invoiceLabel}</h1>
                           <p className="mt-2 text-sm text-white/70">
-                            Unit {invoice.lease.unitLabel} · {formatDate(invoice.periodStartsOn)} —{" "}
-                            {formatDate(invoice.periodEndsOn)}
+                            Unit {invoice.lease.unitLabel}
+                            {invoice.isSecurityDeposit ? null : (
+                              <>
+                                {" "}
+                                · {formatDate(invoice.periodStartsOn)} — {formatDate(invoice.periodEndsOn)}
+                              </>
+                            )}
                           </p>
                           {stamp ? (
                             <div className="mt-5 flex justify-center md:justify-start">

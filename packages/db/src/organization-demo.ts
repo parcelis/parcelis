@@ -162,10 +162,11 @@ export async function seedOrganizationDemoData(
   };
   await prisma.invoice.upsert({
     where: {
-      leaseId_tenantId_periodStartsOn: {
+      leaseId_tenantId_periodStartsOn_isSecurityDeposit: {
         leaseId: lease.id,
         tenantId: tenant.id,
         periodStartsOn,
+        isSecurityDeposit: false,
       },
     },
     update: {

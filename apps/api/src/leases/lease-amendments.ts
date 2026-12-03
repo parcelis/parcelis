@@ -258,6 +258,7 @@ export async function planLeaseAmendment(
     where: {
       organizationId,
       leaseId: lease.id,
+      isSecurityDeposit: false,
       periodStartsOn: {
         gte: calendarDate(input.effectiveOn),
         ...(endsOn ? {} : { lte: calendarDate(charges[charges.length - 1]!.periodEndsOn) }),
