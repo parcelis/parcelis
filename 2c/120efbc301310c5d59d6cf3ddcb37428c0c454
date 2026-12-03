@@ -1,0 +1,33 @@
+apps/web/app/(authenticated)/properties/[id]/page.tsx
+  s_a8c5021b3c6cbf::t_c5bac8280675e8 50
+  s_a8c5021b3c6cbf::t_e7e70128a2e56a 169,502,535-539
+  s_a8c5021b3c6cbf::t_242d42fea321e2 136,152,425,432
+  s_a8c5021b3c6cbf::t_98dfaf90d74726 163-168,171-177,654
+apps/web/components/property-drawer.tsx
+  s_a8c5021b3c6cbf::t_de5ff0449dd60a 134,232,430,638,754,756
+apps/web/components/property-drawer-state.ts
+  s_a8c5021b3c6cbf::t_de5ff0449dd60a 84
+  s_a8c5021b3c6cbf::t_98dfaf90d74726 83,85-94
+apps/web/app/(authenticated)/page.tsx
+  s_a8c5021b3c6cbf::t_242d42fea321e2 55-56,208,212-213
+apps/web/app/(authenticated)/properties/page.tsx
+  s_a8c5021b3c6cbf::t_de5ff0449dd60a 252,259,307,329-330,1154
+  s_a8c5021b3c6cbf::t_242d42fea321e2 120,122,124,421-422,427,431,504-507,509,625,726,937,941,973,979-980
+  s_a8c5021b3c6cbf::t_98dfaf90d74726 60,150-157,159-173,474-475
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2c120efbc301310c5d59d6cf3ddcb37428c0c454",
+  "prompts": {},
+  "sessions": {
+    "s_a8c5021b3c6cbf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2395a-54ac-7570-ba26-9307b61d14f6",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
