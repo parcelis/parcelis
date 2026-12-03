@@ -238,7 +238,7 @@ export default function PropertyDetailPage() {
                   ...(property.line2 ? [property.line2] : []),
                   `${property.city}, ${property.region} ${property.postalCode}`,
                 ],
-                unitCount: property.unitCount,
+                unitCount: property.actualUnitCount,
               }
             : undefined
         }
