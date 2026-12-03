@@ -1,0 +1,28 @@
+apps/api/src/leases/lease-amendments.ts
+  s_c7d22cb83223b4::t_b9df49bdcc0d7b 261
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_c7d22cb83223b4::t_b9df49bdcc0d7b 215,246-249,286-311
+tests/e2e/lease-draft.spec.ts
+  s_c7d22cb83223b4::t_af2c896774e33c 690-700,719,754
+apps/web/app/(authenticated)/leases/new/page.tsx
+  s_c7d22cb83223b4::t_a9e3a9b25ac6dd 154-159
+  s_c7d22cb83223b4::t_b9df49bdcc0d7b 149-153,160-169,2760,2763
+apps/api/src/tests/leases/lease-draft.schema.test.ts
+  s_c7d22cb83223b4::t_b9df49bdcc0d7b 40-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46f23f7747a8872dd9d584d65f079a45c0515607",
+  "prompts": {},
+  "sessions": {
+    "s_c7d22cb83223b4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2388e-c15c-7821-95e4-74bc4096eec9",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
