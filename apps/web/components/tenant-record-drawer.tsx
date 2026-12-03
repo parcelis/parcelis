@@ -93,7 +93,7 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
   function openEditDrawer() {
     if (!tenant) return;
 
-    updateTenantMutation.reset();
+    if (!updateTenantMutation.isPending) updateTenantMutation.reset();
     const emergencyContact = tenant.emergencyContacts[0];
     setTenantForm({
       firstName: tenant.firstName,
