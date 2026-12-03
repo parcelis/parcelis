@@ -52,7 +52,8 @@ export default function Page() {
   const [form, setForm] = React.useState<PropertyFormState>(initialPropertyFormState);
   const [propertyImageFile, setPropertyImageFile] = React.useState<File | null>(null);
 
-  const properties = (propertiesQuery.data ?? []).filter((property) => property.status !== "archived");
+  const allProperties = propertiesQuery.data ?? [];
+  const properties = allProperties.filter((property) => property.status !== "archived");
   const totalUnits = properties.reduce((sum, property) => sum + (property.actualUnitCount ?? 0), 0);
   const occupiedUnits = properties.some((property) => property.occupiedUnits === null)
     ? null
@@ -174,7 +175,9 @@ export default function Page() {
                   <div className="min-h-48 p-5 text-sm font-medium text-red-700">{propertiesQuery.error.message}</div>
                 ) : properties.length === 0 ? (
                   <div className="min-h-48 p-5 text-sm text-parcelis-gray">
-                    No properties yet. Add your first property to start the portfolio.
+                    {allProperties.length > 0
+                      ? "All properties are archived. You can find them in the Properties directory."
+                      : "No properties yet. Add your first property to start the portfolio."}
                   </div>
                 ) : (
                   <table className="w-full min-w-[620px] border-collapse text-left text-sm">

@@ -321,9 +321,10 @@ export default function PropertiesPage() {
     queryKey: queryKeys.auth.me,
     queryFn: () => apiClient.auth.me.query(),
   });
+  const canViewUnits = hasPermission(currentUserQuery.data?.permissions, "units", "view");
   const canEditProperty =
     hasPermission(currentUserQuery.data?.permissions, "properties", "edit") &&
-    hasPermission(currentUserQuery.data?.permissions, "units", "view") &&
+    canViewUnits &&
     hasPermission(currentUserQuery.data?.permissions, "units", "edit");
   const canArchiveProperty = hasPermission(currentUserQuery.data?.permissions, "properties", "archive");
   const canDeleteUnit = hasPermission(currentUserQuery.data?.permissions, "units", "delete");
@@ -472,7 +473,9 @@ export default function PropertiesPage() {
     const matchesPostalCode = !appliedFilters.postalCode || property.postalCode.includes(appliedFilters.postalCode);
     const matchesStatus = appliedFilters.status === "all" || property.status === appliedFilters.status;
     const matchesUnits =
-      !appliedFilters.minimumUnits || (property.actualUnitCount ?? 0) >= Number(appliedFilters.minimumUnits);
+      !appliedFilters.minimumUnits ||
+      property.actualUnitCount === null ||
+      property.actualUnitCount >= Number(appliedFilters.minimumUnits);
     const matchesMaintenance =
       !appliedFilters.hasOpenMaintenance ||
       property.openMaintenanceTickets === null ||
@@ -851,6 +854,7 @@ export default function PropertiesPage() {
                         <span className="text-sm font-semibold text-parcelis-charcoal">Number of Units</span>
                         <Input
                           className="h-11"
+                          disabled={!canViewUnits}
                           min={0}
                           onChange={(event) => updateFilter("minimumUnits", event.target.value)}
                           placeholder="0"

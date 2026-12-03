@@ -163,15 +163,20 @@ export default function PropertyDetailPage() {
       ? property.units
           .filter((unit) => !unit.archivedAt)
           .map((unit) => {
-            const occupyingLease = property.leaseHistory.find(
-              (lease) => lease.unitId === unit.id && (lease.status === "active" || lease.status === "notice"),
-            );
-            const lease = occupyingLease ?? leases.find((lease) => lease.unitId === unit.id);
+            const currentOccupyingLease = activeLeases.find((lease) => lease.unitId === unit.id);
+            const occupyingStatus =
+              currentOccupyingLease?.status ??
+              property.leaseHistory.find(
+                (lease) => lease.unitId === unit.id && (lease.status === "active" || lease.status === "notice"),
+              )?.status;
+            const lease =
+              currentOccupyingLease ?? (occupyingStatus ? undefined : leases.find((lease) => lease.unitId === unit.id));
 
             return {
               unit,
-              lease,
-              status: canViewLeases ? (lease?.status ?? "vacant") : "unavailable",
+              tenant: lease?.tenant,
+              hasLease: Boolean(occupyingStatus || lease),
+              status: canViewLeases ? (occupyingStatus ?? lease?.status ?? "vacant") : "unavailable",
               href: getUnitLink(property.id, unit.id),
             };
           })
@@ -495,7 +500,7 @@ export default function PropertyDetailPage() {
                     </Select>
                   </CardHeader>
                   <CardContent className="grid max-h-[34rem] gap-3 overflow-y-auto pr-3 sm:grid-cols-2">
-                    {filteredUnitCards.map(({ href, lease, status, unit }) => {
+                    {filteredUnitCards.map(({ href, hasLease, status, tenant, unit }) => {
                       return (
                         <Link
                           className="block rounded-md border border-parcelis-border p-3 transition hover:border-parcelis-green hover:bg-parcelis-porcelain/55"
@@ -509,9 +514,11 @@ export default function PropertyDetailPage() {
                             </span>
                           </div>
                           <p className="mt-2 text-sm text-parcelis-gray">
-                            {lease
-                              ? `${lease.tenant?.firstName ?? "Unavailable"} ${lease.tenant?.lastName ?? ""}`
-                              : formatCurrency(unit.marketRateCents)}
+                            {tenant
+                              ? `${tenant.firstName} ${tenant.lastName}`
+                              : hasLease
+                                ? "Tenant unavailable"
+                                : formatCurrency(unit.marketRateCents)}
                           </p>
                           <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-parcelis-gray">
                             <span className="inline-flex items-center gap-1">

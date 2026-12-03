@@ -38,6 +38,7 @@ test("unit rows include notice occupancy and overdue balances from historical le
             region: "TX",
             status: "active",
             unitCount: 2,
+            actualUnitCount: 2,
             occupiedUnits: 1,
             monthlyRentCents: 100000,
             amountOverdueCents: 19134,
@@ -45,8 +46,8 @@ test("unit rows include notice occupancy and overdue balances from historical le
             openMaintenanceTickets: 0,
             maintenanceTickets: [],
             units: [
-              { id: 3, name: "101" },
-              { id: 4, name: "102" },
+              { id: 3, name: "101", isOccupied: true },
+              { id: 4, name: "102", isOccupied: false },
             ],
             leases: [noticeLease],
             leaseHistory: [
@@ -71,6 +72,70 @@ test("unit rows include notice occupancy and overdue balances from historical le
   const vacantUnit = page.locator("tr").filter({ has: page.getByRole("link", { name: /Unit 102/ }) });
   await expect(vacantUnit.getByRole("cell", { name: "0%", exact: true })).toBeVisible();
   await expect(vacantUnit).toContainText("$67.89");
+});
+
+test("property unit cards show the current roster and keep archived lease occupancy", async ({ context, page }) => {
+  const response = await page.request.get("/trpc/organizations.active");
+  const organization = (await response.json()).result.data;
+  const lease = {
+    id: 11,
+    unitId: 3,
+    unitLabel: "101",
+    status: "active",
+    monthlyRentCents: 100000,
+    endsOn: null,
+    amountOverdueCents: 0,
+  };
+  await context.route("**/trpc/**", async (route) => {
+    const url = new URL(route.request().url());
+    const procedures = decodeURIComponent(url.pathname.split("/trpc/")[1]!).split(",");
+    const results = procedures.map((procedure) => {
+      let data: unknown = [];
+      if (procedure === "auth.me")
+        data = {
+          user: { id: 7, role: "property_manager" },
+          permissions: Object.fromEntries(
+            ["properties", "units", "leases", "tenants"].map((resource) => [resource, { view: true }]),
+          ),
+        };
+      if (procedure === "organizations.active") data = organization;
+      if (procedure === "properties.byId")
+        data = {
+          id: 2,
+          name: "Roster House",
+          status: "active",
+          propertyType: "Apartment",
+          line1: "123 Test Street",
+          city: "Chicago",
+          region: "IL",
+          postalCode: "60601",
+          actualUnitCount: 2,
+          occupiedUnits: 2,
+          unitStatuses: ["vacant", "active"],
+          tags: [],
+          units: [
+            { id: 3, name: "101", marketRateCents: 100000 },
+            { id: 4, name: "102", marketRateCents: 100000 },
+          ],
+          leases: [{ ...lease, tenant: { firstName: "Current", lastName: "Tenant" } }],
+          leaseHistory: [
+            { ...lease, tenant: { firstName: "Former", lastName: "Tenant" } },
+            { ...lease, id: 12, unitId: 4, unitLabel: "102", tenant: { firstName: "Archived", lastName: "Tenant" } },
+          ],
+          maintenanceTickets: [],
+        };
+      return { result: { data } };
+    });
+    await route.fulfill({ json: url.searchParams.has("batch") ? results : results[0] });
+  });
+
+  await page.goto("/properties/2");
+  const currentUnit = page.getByRole("link", { name: /Unit 101 Active/ });
+  await expect(currentUnit).toContainText("Current Tenant");
+  await expect(currentUnit).not.toContainText("Former Tenant");
+  const archivedLeaseUnit = page.getByRole("link", { name: /Unit 102 Active/ });
+  await expect(archivedLeaseUnit).toContainText("Tenant unavailable");
+  await expect(archivedLeaseUnit).not.toContainText("Archived Tenant");
 });
 
 test("unit upcoming invoices show earliest due first and exclude paid, void, and past invoices", async ({
