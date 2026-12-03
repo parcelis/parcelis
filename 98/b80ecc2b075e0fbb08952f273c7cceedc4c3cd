@@ -1,0 +1,32 @@
+packages/schemas/src/index.ts
+  s_a8c5021b3c6cbf::t_2896e595759597 544,550-562
+  s_a8c5021b3c6cbf::t_44df55fd827e47 563-564
+apps/api/openapi/parcelis.openapi.json
+  s_a8c5021b3c6cbf::t_909907adcb40c3 98-136,305-306,496-527,552-554,740-741
+apps/api/src/tests/leases/leases.router.test.ts
+  s_a8c5021b3c6cbf::t_cb982239a5defe 547,568-575
+apps/api/src/tests/permissions/nested-permissions.router.test.ts
+  s_a8c5021b3c6cbf::t_78bb360089e886 53,166,170-171
+apps/api/src/router/public.router.ts
+  s_a8c5021b3c6cbf::t_8fe7a9dac6252e 14,29,31-32,51
+apps/api/src/router/app.router.ts
+  s_a8c5021b3c6cbf::t_3d4f1293248164 399-416,1816-1817,1830,1832,1837-1838,1929-1930,1987-1988,1992-1995
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_a8c5021b3c6cbf::t_f3a16767e28e03 109-163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "98b80ecc2b075e0fbb08952f273c7cceedc4c3cd",
+  "prompts": {},
+  "sessions": {
+    "s_a8c5021b3c6cbf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2395a-54ac-7570-ba26-9307b61d14f6",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
