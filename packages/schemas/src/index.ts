@@ -541,10 +541,25 @@ export const propertySchema = z.object({
   contactPhone: z.string().optional(),
   contactAddress: z.string().optional(),
   notes: legacyNotesSchema,
-  unitCount: z.number().int().nonnegative(),
+  unitCount: z.number().int().nonnegative().describe("Planned unit capacity set on the property."),
   units: z.array(unitDetailsInputSchema).default([]),
   occupiedUnits: z.number().int().nonnegative(),
   status: propertyStatusSchema,
+});
+
+export const propertyUnitMetricsSchema = propertySchema.pick({ unitCount: true }).extend({
+  actualUnitCount: z
+    .number()
+    .int()
+    .nonnegative()
+    .nullable()
+    .describe("Number of saved, unarchived units. Null when unit data is unavailable."),
+  occupiedUnits: z
+    .number()
+    .int()
+    .nonnegative()
+    .nullable()
+    .describe("Number of unarchived units with an active or notice lease. Null when occupancy is unavailable."),
 });
 
 export const tenantSchema = z.object({

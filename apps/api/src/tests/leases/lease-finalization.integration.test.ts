@@ -106,6 +106,61 @@ test(
         session: { user: { id: 1, role: "administrator" } },
         organization: { organizationId: organization.id, organization },
       } as unknown as Context);
+
+      await t.test("property counts follow saved units and distinct occupied units", async () => {
+        const propertyInput = {
+          name: "Property occupancy",
+          address: { line1: "2 Test Street", city: "Test City", region: "IL", postalCode: "60000" },
+          propertyType: "Apartment" as const,
+          unitCount: 4,
+        };
+        const created = await caller.properties.create(propertyInput);
+        const checkCounts = async (planned: number, actual: number, occupied: number) => {
+          const listItem = (await caller.properties.list()).find(({ id }) => id === created.id);
+          const detail = await caller.properties.byId({ id: created.id });
+          for (const result of [listItem, detail]) {
+            assert.ok(result);
+            assert.equal(result.unitCount, planned);
+            assert.equal(result.actualUnitCount, actual);
+            assert.equal(result.occupiedUnits, occupied);
+            assert.equal(result.units.filter(({ isOccupied }) => isOccupied).length, occupied);
+          }
+        };
+        await checkCounts(4, 0, 0);
+
+        const unitInput = { marketRateCents: 125_000, unitType: "Residential" as const };
+        const firstUnit = await caller.units.create({ ...unitInput, propertyId: created.id, name: "A" });
+        const secondUnit = await caller.units.create({ ...unitInput, propertyId: created.id, name: "B" });
+        const leaseData = { organizationId: organization.id, propertyId: created.id, unitId: firstUnit.id };
+        const scheduled = await prisma!.lease.create({ data: { ...leaseData, status: "scheduled" } });
+        await checkCounts(4, 2, 0);
+
+        await prisma!.lease.update({ where: { id: scheduled.id }, data: { status: "active" } });
+        const notice = await prisma!.lease.create({ data: { ...leaseData, status: "notice" } });
+        await checkCounts(4, 2, 1);
+
+        await caller.leases.archive({ id: scheduled.id });
+        await prisma!.lease.update({ where: { id: notice.id }, data: { status: "ended" } });
+        await checkCounts(4, 2, 1);
+        await caller.leases.reactivate({ id: scheduled.id });
+
+        await prisma!.unit.update({ where: { id: firstUnit.id }, data: { archivedAt: new Date() } });
+        await checkCounts(4, 1, 0);
+        await prisma!.unit.update({ where: { id: firstUnit.id }, data: { archivedAt: null } });
+
+        await caller.units.delete({ id: secondUnit.id });
+        await checkCounts(4, 1, 1);
+        await caller.properties.update({
+          ...propertyInput,
+          id: created.id,
+          unitCount: 6,
+          units: [{ ...unitInput, id: firstUnit.id, name: firstUnit.name }],
+        });
+        await checkCounts(6, 1, 1);
+        await prisma!.lease.update({ where: { id: scheduled.id }, data: { status: "ended" } });
+        await checkCounts(6, 1, 0);
+      });
+
       const input = { leaseId: lease.id, expectedRevision: 4 };
       const [first, second] = await Promise.all([
         caller.leases.finalizeDraft(input),
