@@ -396,6 +396,24 @@ function withPropertyNotes<T extends { legacyNotes: string | null }>(property: T
   return { ...property, notes: property.legacyNotes };
 }
 
+function getPropertyUnitMetrics(
+  units: { id: number; archivedAt: Date | null }[],
+  leases: { unitId: number | null; status: LeaseStatus }[],
+) {
+  const activeUnitIds = new Set(units.filter((unit) => !unit.archivedAt).map((unit) => unit.id));
+  const occupiedUnitIds = new Set<number>();
+  for (const lease of leases) {
+    if (
+      lease.unitId !== null &&
+      activeUnitIds.has(lease.unitId) &&
+      (lease.status === LeaseStatus.active || lease.status === LeaseStatus.notice)
+    ) {
+      occupiedUnitIds.add(lease.unitId);
+    }
+  }
+  return { actualUnitCount: activeUnitIds.size, occupiedUnitIds };
+}
+
 async function synchronizePropertyLegacyNote(
   tx: Prisma.TransactionClient,
   property: { id: number; organizationId: number; name: string },
@@ -1731,15 +1749,6 @@ export const appRouter = router({
           units: {
             orderBy: { createdAt: "asc" },
             include: {
-              _count: {
-                select: {
-                  leases: {
-                    where: {
-                      status: { in: [LeaseStatus.active, LeaseStatus.notice] },
-                    },
-                  },
-                },
-              },
               amenities: {
                 select: { option: { select: { id: true, label: true } } },
               },
@@ -1804,6 +1813,8 @@ export const appRouter = router({
             };
           });
           const leases = leaseProjections.map(({ current }) => current);
+          const { actualUnitCount, occupiedUnitIds } = getPropertyUnitMetrics(property.units, property.leases);
+          const canViewOccupancy = permissions.units.view && permissions.leases.view;
           const result = withOperatingMetrics({
             ...withPropertyNotes({
               ...property,
@@ -1816,14 +1827,15 @@ export const appRouter = router({
                   units: permissions.units.view ? ticket.units : [],
                 }))
               : [],
-            units: (permissions.units.view ? property.units : []).map(({ _count, ...unit }) => ({
+            units: (permissions.units.view ? property.units : []).map((unit) => ({
               ...serializeUnit(unit),
-              isOccupied: permissions.leases.view ? _count.leases > 0 : null,
+              isOccupied: canViewOccupancy && !unit.archivedAt ? occupiedUnitIds.has(unit.id) : null,
             })),
           });
           return {
             ...result,
-            occupiedUnits: permissions.units.view && permissions.leases.view ? property.occupiedUnits : null,
+            actualUnitCount: permissions.units.view ? actualUnitCount : null,
+            occupiedUnits: canViewOccupancy ? occupiedUnitIds.size : null,
             monthlyRentCents: permissions.leases.view ? result.monthlyRentCents : null,
             amountOverdueCents: permissions.leases.view && permissions.invoices.view ? result.amountOverdueCents : null,
             expiringLeases90Days: permissions.leases.view ? result.expiringLeases90Days : null,
@@ -1914,6 +1926,8 @@ export const appRouter = router({
         }
 
         const { units: rawUnits, leases: rawLeases, ...propertyData } = property;
+        const { actualUnitCount, occupiedUnitIds } = getPropertyUnitMetrics(rawUnits, rawLeases);
+        const canViewOccupancy = permissions.units.view && permissions.leases.view;
         const pendingTerms = await loadPendingLeaseTerms(
           ctx.prisma,
           ctx.organizationScope.organizationId,
@@ -1970,11 +1984,15 @@ export const appRouter = router({
                 requestedByTenantId: permissions.tenants.view ? ticket.requestedByTenantId : null,
               }))
             : [],
-          occupiedUnits: permissions.units.view && permissions.leases.view ? property.occupiedUnits : null,
+          actualUnitCount: permissions.units.view ? actualUnitCount : null,
+          occupiedUnits: canViewOccupancy ? occupiedUnitIds.size : null,
           legacyNotes: permissions.property_notes.view ? property.legacyNotes : null,
           legacyNoteId: permissions.property_notes.view ? property.legacyNoteId : null,
           notes: permissions.property_notes.view ? property.legacyNotes : null,
-          units: permissions.units.view ? rawUnits.map(serializeUnit) : [],
+          units: (permissions.units.view ? rawUnits : []).map((unit) => ({
+            ...serializeUnit(unit),
+            isOccupied: canViewOccupancy && !unit.archivedAt ? occupiedUnitIds.has(unit.id) : null,
+          })),
           unitStatuses,
           imageUrl: await createPropertyImageDownloadUrl(property.imageObjectKey),
         };

@@ -95,7 +95,45 @@
                       "type": "array",
                       "items": {
                         "type": "object",
-                        "properties": {},
+                        "properties": {
+                          "unitCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "Planned unit capacity set on the property."
+                          },
+                          "actualUnitCount": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Number of saved, unarchived units. Null when unit data is unavailable."
+                          },
+                          "occupiedUnits": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Number of unarchived units with an active or notice lease. Null when occupancy is unavailable."
+                          }
+                        },
+                        "required": [
+                          "unitCount",
+                          "actualUnitCount",
+                          "occupiedUnits"
+                        ],
                         "additionalProperties": {}
                       }
                     }
@@ -264,7 +302,8 @@
                   "unitCount": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 9007199254740991
+                    "maximum": 9007199254740991,
+                    "description": "Planned unit capacity set on the property."
                   },
                   "units": {
                     "default": [],
@@ -454,6 +493,38 @@
                         {
                           "type": "object",
                           "properties": {
+                            "unitCount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "description": "Planned unit capacity set on the property."
+                            },
+                            "actualUnitCount": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Number of saved, unarchived units. Null when unit data is unavailable."
+                            },
+                            "occupiedUnits": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Number of unarchived units with an active or notice lease. Null when occupancy is unavailable."
+                            },
                             "unitStatuses": {
                               "type": "array",
                               "items": {
@@ -478,6 +549,9 @@
                             }
                           },
                           "required": [
+                            "unitCount",
+                            "actualUnitCount",
+                            "occupiedUnits",
                             "unitStatuses"
                           ],
                           "additionalProperties": {}
@@ -663,7 +737,8 @@
                   "unitCount": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 9007199254740991
+                    "maximum": 9007199254740991,
+                    "description": "Planned unit capacity set on the property."
                   },
                   "units": {
                     "default": [],

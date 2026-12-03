@@ -47,7 +47,7 @@ import { EntityLifecycleControls } from "../../../../components/entity-lifecycle
 import { StickyNotePlusIcon } from "../../../../components/sticky-note-plus-icon";
 import { entityUpdatedMessage } from "../../../../components/toast-messages";
 import { formatDate } from "../../../../lib/date";
-import { getMaintenanceLink, getPropertyLink, getUnitLink } from "../../../../lib/entity-links";
+import { getMaintenanceLink, getUnitLink } from "../../../../lib/entity-links";
 import { formatLeaseEndDate } from "../../../../lib/format";
 
 function formatStatus(status: string) {
@@ -133,7 +133,7 @@ export default function PropertyDetailPage() {
   const maintenanceTickets = property?.maintenanceTickets ?? [];
   const activeLeases = leases.filter((lease) => lease.status === "active" || lease.status === "notice");
   const occupiedUnits = property?.occupiedUnits ?? 0;
-  const unitCount = property?.unitCount ?? 0;
+  const unitCount = property?.actualUnitCount ?? 0;
   const occupancyRate = unitCount > 0 ? Math.round((occupiedUnits / unitCount) * 100) : 0;
   const monthlyRentCents = activeLeases.reduce((sum, lease) => sum + (lease.monthlyRentCents ?? 0), 0);
   const amountOverdueCents = (property?.leaseHistory ?? []).reduce(
@@ -149,7 +149,7 @@ export default function PropertyDetailPage() {
   const openMaintenanceTickets = maintenanceTickets.filter((ticket) =>
     isActiveMaintenanceTicketStatus(ticket.status),
   ).length;
-  const sampleVacantUnits = Math.max(unitCount - occupiedUnits, 0);
+  const vacantUnits = unitCount - occupiedUnits;
   const contactItems = property
     ? [
         ["Contact Name", property.contactName],
@@ -160,28 +160,26 @@ export default function PropertyDetailPage() {
     : [];
   const unitCards =
     property && canViewUnits
-      ? (property.units.length > 0
-          ? property.units
-          : Array.from({ length: unitCount }, (_, index) => ({
-              id: String(index + 1),
-              name: String(index + 1),
-              bedrooms: null,
-              bathrooms: null,
-              squareFeet: null,
-              marketRateCents: 0,
-            }))
-        ).map((unit, index) => {
-          const lease = leases.find((item) => item.unitLabel === unit.name) ?? leases[index];
+      ? property.units
+          .filter((unit) => !unit.archivedAt)
+          .map((unit) => {
+            const currentOccupyingLease = activeLeases.find((lease) => lease.unitId === unit.id);
+            const occupyingStatus =
+              currentOccupyingLease?.status ??
+              property.leaseHistory.find(
+                (lease) => lease.unitId === unit.id && (lease.status === "active" || lease.status === "notice"),
+              )?.status;
+            const lease =
+              currentOccupyingLease ?? (occupyingStatus ? undefined : leases.find((lease) => lease.unitId === unit.id));
 
-          return {
-            unit,
-            lease,
-            status: canViewLeases ? (lease?.status ?? "vacant") : "unavailable",
-            href: property.units.some((savedUnit) => savedUnit.id === unit.id)
-              ? getUnitLink(property.id, unit.id)
-              : null,
-          };
-        })
+            return {
+              unit,
+              tenant: lease?.tenant,
+              hasLease: Boolean(occupyingStatus || lease),
+              status: canViewLeases ? (occupyingStatus ?? lease?.status ?? "vacant") : "unavailable",
+              href: getUnitLink(property.id, unit.id),
+            };
+          })
       : [];
   const filteredUnitCards = unitCards.filter(
     ({ status }) => !canViewLeases || unitStatusFilter === "all" || status === unitStatusFilter,
@@ -240,7 +238,7 @@ export default function PropertyDetailPage() {
                   ...(property.line2 ? [property.line2] : []),
                   `${property.city}, ${property.region} ${property.postalCode}`,
                 ],
-                unitCount: property.unitCount,
+                unitCount: property.actualUnitCount,
               }
             : undefined
         }
@@ -429,14 +427,14 @@ export default function PropertyDetailPage() {
                 {[
                   [
                     "Units",
-                    String(unitCount),
+                    canViewUnits ? String(unitCount) : "Unavailable",
                     canViewOccupancy ? `${occupiedUnits} occupied` : "Unavailable",
                     DoorOpen,
                   ],
                   [
                     "Occupancy",
                     canViewOccupancy ? `${occupancyRate}%` : "Unavailable",
-                    canViewOccupancy ? `${sampleVacantUnits} vacant` : "Unavailable",
+                    canViewOccupancy ? `${vacantUnits} vacant` : "Unavailable",
                     Building2,
                   ],
                   [
@@ -502,11 +500,11 @@ export default function PropertyDetailPage() {
                     </Select>
                   </CardHeader>
                   <CardContent className="grid max-h-[34rem] gap-3 overflow-y-auto pr-3 sm:grid-cols-2">
-                    {filteredUnitCards.map(({ href, lease, status, unit }) => {
+                    {filteredUnitCards.map(({ href, hasLease, status, tenant, unit }) => {
                       return (
                         <Link
                           className="block rounded-md border border-parcelis-border p-3 transition hover:border-parcelis-green hover:bg-parcelis-porcelain/55"
-                          href={href ?? getPropertyLink(property.id)}
+                          href={href}
                           key={unit.id}
                         >
                           <div className="flex items-center justify-between">
@@ -516,9 +514,11 @@ export default function PropertyDetailPage() {
                             </span>
                           </div>
                           <p className="mt-2 text-sm text-parcelis-gray">
-                            {lease
-                              ? `${lease.tenant?.firstName ?? "Unavailable"} ${lease.tenant?.lastName ?? ""}`
-                              : formatCurrency(unit.marketRateCents)}
+                            {tenant
+                              ? `${tenant.firstName} ${tenant.lastName}`
+                              : hasLease
+                                ? "Tenant unavailable"
+                                : formatCurrency(unit.marketRateCents)}
                           </p>
                           <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-parcelis-gray">
                             <span className="inline-flex items-center gap-1">
@@ -539,7 +539,11 @@ export default function PropertyDetailPage() {
                     })}
                     {filteredUnitCards.length === 0 ? (
                       <p className="text-sm text-parcelis-gray sm:col-span-2">
-                        {canViewUnits ? "No units match this status." : "Unavailable"}
+                        {!canViewUnits
+                          ? "Unavailable"
+                          : unitCount === 0
+                            ? "No units have been added."
+                            : "No units match this status."}
                       </p>
                     ) : null}
                   </CardContent>
@@ -654,9 +658,7 @@ export default function PropertyDetailPage() {
                         ["Leases expiring in 90 days", canViewLeases ? String(expiringLeases90Days) : "Unavailable"],
                         [
                           "Estimated vacancy loss",
-                          canViewOccupancy
-                            ? formatCurrency(Math.max(unitCount - occupiedUnits, 0) * 175000)
-                            : "Unavailable",
+                          canViewOccupancy ? formatCurrency(vacantUnits * 175000) : "Unavailable",
                         ],
                         [
                           "Owner distribution",

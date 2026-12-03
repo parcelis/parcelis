@@ -19,10 +19,6 @@ type DrawerProperty = {
   contactPhone: string | null;
   contactAddress: string | null;
   unitCount: number;
-  leases?: Array<{
-    unitLabel: string;
-    monthlyRentCents: number | null;
-  }>;
   units: Array<{
     id: number;
     name: string;
@@ -84,52 +80,16 @@ export function getPropertyFormState(
   };
 }
 
-export function getUnitFormStates(
-  property: DrawerProperty,
-): UnitDetailsFormState[] {
-  if (property.units.length > 0) {
-    return property.units.map((unit) => ({
-      id: unit.id,
-      unitName: unit.name,
-      marketRate: String(unit.marketRateCents / 100),
-      unitType: getUnitType(unit.unitType),
-      bedrooms:
-        unit.bedrooms === null || unit.bedrooms === undefined
-          ? ""
-          : String(unit.bedrooms),
-      bathrooms:
-        unit.bathrooms === null || unit.bathrooms === undefined
-          ? ""
-          : String(unit.bathrooms),
-      squareFeet:
-        unit.squareFeet === null || unit.squareFeet === undefined
-          ? ""
-          : String(unit.squareFeet),
-      utilities: unit.utilityTypeIds,
-      amenities: unit.amenityTypeIds,
-    }));
-  }
-
-  const leases = property.leases ?? [];
-  const unitLabels = Array.from(
-    new Set(leases.map((lease) => lease.unitLabel).filter(Boolean)),
-  );
-  const unitTotal = Math.max(property.unitCount, unitLabels.length, 1);
-
-  return Array.from({ length: unitTotal }, (_, index) => {
-    const unitName = unitLabels[index] ?? String(index + 1);
-    const lease = leases.find((item) => item.unitLabel === unitName);
-
-    return {
-      id: `synthetic-${index + 1}`,
-      unitName,
-      marketRate: lease && lease.monthlyRentCents !== null ? String(lease.monthlyRentCents / 100) : "",
-      unitType: "Residential",
-      bedrooms: "",
-      bathrooms: "",
-      squareFeet: "",
-      utilities: [],
-      amenities: [],
-    };
-  });
+export function getUnitFormStates(property: DrawerProperty): UnitDetailsFormState[] {
+  return property.units.map((unit) => ({
+    id: unit.id,
+    unitName: unit.name,
+    marketRate: String(unit.marketRateCents / 100),
+    unitType: getUnitType(unit.unitType),
+    bedrooms: unit.bedrooms === null || unit.bedrooms === undefined ? "" : String(unit.bedrooms),
+    bathrooms: unit.bathrooms === null || unit.bathrooms === undefined ? "" : String(unit.bathrooms),
+    squareFeet: unit.squareFeet === null || unit.squareFeet === undefined ? "" : String(unit.squareFeet),
+    utilities: unit.utilityTypeIds,
+    amenities: unit.amenityTypeIds,
+  }));
 }
