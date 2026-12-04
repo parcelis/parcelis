@@ -1,0 +1,117 @@
+apps/web/app/(authenticated)/settings/profile/[id]/page.tsx
+  s_a708176118f5ed::t_2017b87601d682 128,176,178-179,208
+apps/web/app/(authenticated)/settings/profile/page.tsx
+  s_a708176118f5ed::t_2017b87601d682 184
+apps/api/src/modules/auth.ts
+  s_a708176118f5ed::t_9e78237fd2e628 1,62-65
+  s_a708176118f5ed::t_ba064e8c0f555e 44,46,51-57,66
+  s_a708176118f5ed::t_4d1f362c88d5dd 58
+apps/api/src/tests/auth/email-verification.router.test.ts
+  s_a708176118f5ed::t_ba064e8c0f555e 451,1085
+apps/api/src/router/auth.router.ts
+  s_a708176118f5ed::t_374d535a354c56 402
+  s_a708176118f5ed::t_ae71f8ae84bd79 313,346,397-401,449-454
+  s_a708176118f5ed::t_79e89c98d4f248 5,35,60-90,274-276,279,319-327,345,347-354,360-366,368-371,374,378-396,403-417,419-437,439-448,455-469,473
+  s_a708176118f5ed::t_9e78237fd2e628 28,32,273,277,281,284-285
+  s_a708176118f5ed::t_ba064e8c0f555e 22,418
+  s_a708176118f5ed::t_ac2b9382ac40ad 267
+  s_a708176118f5ed::t_832179b4243991 12-17
+apps/web/components/api-client.ts
+  s_a708176118f5ed::t_2017b87601d682 48
+apps/worker/src/tests/notification-email.processor.test.ts
+  s_39874fea75f30d::t_3e414f6bfd695a 122
+  s_39874fea75f30d::t_47839a5ee72133 94-121,123-124
+  s_a708176118f5ed::t_374d535a354c56 54-60,71,73,87,89
+packages/email/src/index.ts
+  s_39874fea75f30d::t_47839a5ee72133 3
+packages/email/src/email-change.tsx
+  s_39874fea75f30d::t_47839a5ee72133 1-13
+apps/api/src/tests/auth/password-session.router.test.ts
+  s_a708176118f5ed::t_ae71f8ae84bd79 15,53
+  s_a708176118f5ed::t_ba064e8c0f555e 14,16-24,27-28,54
+apps/web/app/confirm-email-change/page.tsx
+  s_a708176118f5ed::t_6b96507fc6b3fa 16,18-24,26-32
+  s_a708176118f5ed::t_ba064e8c0f555e 7,77,79
+  s_a708176118f5ed::t_2017b87601d682 1-6,8-15,17,33-76,78,80-81
+  s_39874fea75f30d::t_47839a5ee72133 25
+packages/db/prisma/migrations/20261203010000_add_pending_email_change/migration.sql
+  s_a708176118f5ed::t_85fea54cee7075 1-13
+packages/jobs/src/notification-jobs.ts
+  s_a708176118f5ed::t_79e89c98d4f248 12-13
+  s_a708176118f5ed::t_5a4485e9e414c6 41
+packages/schemas/src/index.ts
+  s_a708176118f5ed::t_85fea54cee7075 62,276-277
+apps/api/src/modules/login-rate-limit.ts
+  s_a708176118f5ed::t_85fea54cee7075 97-102
+  s_a708176118f5ed::t_9e78237fd2e628 60-64
+apps/worker/src/processors/notification-email.processor.ts
+  s_a708176118f5ed::t_79e89c98d4f248 114-115,118-119
+  s_39874fea75f30d::t_47839a5ee72133 12-13,116-117,120-124
+apps/web/components/account-info-card.tsx
+  s_39874fea75f30d::t_47839a5ee72133 37-46
+  s_a708176118f5ed::t_2017b87601d682 4,17,21-22,33-36,47-50,53-55,66,105-109,117-145,182-183,222
+packages/email/src/templates/account-verification.tsx
+  s_a708176118f5ed::t_b71f1ad867c55a 5,12-30
+  s_a708176118f5ed::t_585694f3f02ed9 32-38
+.github/workflows/postgres-integration.yml
+  s_a708176118f5ed::t_3fc5709f9130bc 91
+scripts/postgres-integration-changes.mjs
+  s_a708176118f5ed::t_1630837dab1b7a 89
+  s_a708176118f5ed::t_3fc5709f9130bc 75-76
+apps/api/src/tests/auth/email-change.integration.ts
+  s_a708176118f5ed::t_3fc5709f9130bc 1-19,27-28,35-39,49-53,56-82,84-93,95-96,98-102,104-110,112-145,151-154,156-165,192-197,201-203,261
+  s_a708176118f5ed::t_374d535a354c56 20-23,25,29-34,166-179,181-190
+  s_a708176118f5ed::t_ae71f8ae84bd79 26,146-148,155
+  s_a708176118f5ed::t_ff77df2e6d8d24 40-48,97,198-200
+  s_a708176118f5ed::t_058511f542ac96 54-55
+  s_a708176118f5ed::t_6b96507fc6b3fa 149-150
+  s_a708176118f5ed::t_ac2b9382ac40ad 204-260
+  s_a708176118f5ed::t_aba413a1b5beb1 24,83,94,103,111,180,191
+apps/api/src/router/app.router.ts
+  s_a708176118f5ed::t_ae71f8ae84bd79 1416-1417
+  s_a708176118f5ed::t_eeb40f81b8d695 191,1427,1522-1529,1531-1539,1541-1542
+  s_a708176118f5ed::t_9e78237fd2e628 166,168,1530,1540
+  s_a708176118f5ed::t_435ed572e35006 1415,1418-1419,1422-1426,1499-1509,1511-1520
+apps/web/app/(authenticated)/settings/security/users/page.tsx
+  s_a708176118f5ed::t_e0244c9fabfc5f 162-163,274,276-277
+  s_a708176118f5ed::t_eeb40f81b8d695 10,67,70,78,81,107-112,161,202-208,258,268-273,275,278-307,531,534-537
+packages/email/src/templates/email-change-notice.tsx
+  s_39874fea75f30d::t_47839a5ee72133 1-36
+scripts/postgres-integration-changes.test.mjs
+  s_a708176118f5ed::t_1630837dab1b7a 42
+  s_a708176118f5ed::t_374d535a354c56 27-28
+packages/db/prisma/schema.prisma
+  s_a708176118f5ed::t_85fea54cee7075 293,350-355
+  s_a708176118f5ed::t_eb707d459074af 356-357
+apps/api/src/modules/password-reset.ts
+  s_a708176118f5ed::t_9e78237fd2e628 1-39
+packages/email/src/verification.tsx
+  s_a708176118f5ed::t_b71f1ad867c55a 12-13,15
+  s_a708176118f5ed::t_136ff366dabc28 14
+apps/web/components/edit-user-drawer.tsx
+  s_a708176118f5ed::t_60078deb89cb6a 27,37,88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "be736545c4ec155d9a45a2a5a0cfdc4b2c3b5508",
+  "prompts": {},
+  "sessions": {
+    "s_39874fea75f30d": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "7cdfd0ad-a162-449a-b2a6-32368a2cf9ef",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    },
+    "s_a708176118f5ed": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a5b-cf9d-78a0-9f3c-242ab724c8a8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
