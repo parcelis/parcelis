@@ -1,0 +1,25 @@
+packages/schemas/src/index.ts
+  s_959b8bc7b9a930::t_41adf771632f4d 307
+packages/db/prisma/migrations/20261204172000_add_pending_email_change_revision/migration.sql
+  s_959b8bc7b9a930::t_c85fb6409377e6 1-11
+apps/api/src/router/auth.router.ts
+  s_959b8bc7b9a930::t_9001432c6094ab 1,365,367,408,411-412,434,437,443
+packages/db/prisma/schema.prisma
+  s_959b8bc7b9a930::t_ea8a96cdd5d446 352
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f538552f95159083f3056906d1f59312358af65b",
+  "prompts": {},
+  "sessions": {
+    "s_959b8bc7b9a930": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "dbb513cf-ccf1-4a26-9977-61dde1184854",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
