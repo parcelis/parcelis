@@ -127,7 +127,9 @@ test("sign-in email changes are verified and serialized", { skip: !databaseUrl, 
     const [, replaced, latest] = await verificationTokens(user.id);
     assert.ok(replaced && latest);
     await assert.rejects(auth.confirmEmailChange({ token: replaced }), { code: "BAD_REQUEST" });
-    await auth.cancelEmailChange();
+    const pending = await auth.pendingEmailChange();
+    assert.ok(pending);
+    await auth.cancelEmailChange({ revision: pending.revision });
     await assert.rejects(auth.confirmEmailChange({ token: latest }), { code: "BAD_REQUEST" });
 
     await auth.changeEmail(replacement("password-change@example.test"));
@@ -145,7 +147,9 @@ test("sign-in email changes are verified and serialized", { skip: !databaseUrl, 
     const existing = await createAccount("Mixed@Example.test");
     await createAccount("anyAuser@example.test");
     await first.auth.changeEmail(replacement("any_user@example.test"));
-    await first.auth.cancelEmailChange();
+    const pending = await first.auth.pendingEmailChange();
+    assert.ok(pending);
+    await first.auth.cancelEmailChange({ revision: pending.revision });
     await createAccount("Any_User@Example.test");
     await assert.rejects(first.auth.changeEmail(replacement("any_user@example.test")), { code: "CONFLICT" });
     await assert.rejects(first.auth.changeEmail(replacement(existing.user.email.toLowerCase())), { code: "CONFLICT" });

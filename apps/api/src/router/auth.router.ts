@@ -1,5 +1,6 @@
 import {
   authRegisterInputSchema,
+  cancelEmailChangeInputSchema,
   changeEmailInputSchema,
   changePasswordInputSchema,
   confirmEmailChangeInputSchema,
@@ -361,7 +362,11 @@ export const authRouter = router({
     ctx.prisma.pendingEmailChange.findUnique({
       where: { userId: ctx.user.id },
       select: { email: true, expiresAt: true },
-    }),
+    }).then((pending) =>
+      pending
+        ? { email: pending.email, expiresAt: pending.expiresAt, revision: pending.expiresAt.toISOString() }
+        : null,
+    ),
   ),
 
   changeEmail: protectedProcedure.input(changeEmailInputSchema).mutation(async ({ ctx, input }) => {
@@ -374,10 +379,8 @@ export const authRouter = router({
     if (!account || !(await verifyPassword(account.passwordHash, input.currentPassword))) {
       throw new TRPCError({ code: "UNAUTHORIZED", message: "Current password is incorrect." });
     }
-
     clearLoginRateLimit(passwordRateLimitKey);
     consumeEmailChangeRateLimit("send", userId);
-    consumeEmailSendRateLimit(getEmailSendRateLimitKey(ctx.req.ip));
 
     const token = createEmailVerificationToken();
     const tokenHash = hashEmailVerificationToken(token);
@@ -401,7 +404,9 @@ export const authRouter = router({
       });
       if (existing) throw emailAlreadyUsed;
 
+      consumeEmailSendRateLimit(getEmailSendRateLimitKey(ctx.req.ip));
       const expiresAt = getEmailVerificationTokenExpiration();
+      const revision = expiresAt.toISOString();
       await tx.pendingEmailChange.upsert({
         where: { userId },
         create: { userId, email: input.email, expiresAt, tokenHash },
@@ -418,14 +423,25 @@ export const authRouter = router({
         template: { kind: "email-change-verification", url: getEmailChangeUrl(token) },
         idempotencyKey: `auth.email-change:verify:${userId}:${tokenHash}`,
       });
-      return { email: input.email, expiresAt };
+      return { email: input.email, expiresAt, revision };
     });
   }),
 
-  cancelEmailChange: protectedProcedure.mutation(async ({ ctx }) => {
+  cancelEmailChange: protectedProcedure.input(cancelEmailChangeInputSchema).mutation(async ({ ctx, input }) => {
     await ctx.prisma.$transaction(async (tx) => {
       await lockUserIdentity(tx, ctx.user.id);
-      await tx.pendingEmailChange.deleteMany({ where: { userId: ctx.user.id } });
+      const pending = await tx.pendingEmailChange.findUnique({
+        where: { userId: ctx.user.id },
+        select: { expiresAt: true },
+      });
+      if (!pending) return;
+      if (pending.expiresAt.toISOString() !== input.revision) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "The pending email change was updated. Refresh Profile and try again.",
+        });
+      }
+      await tx.pendingEmailChange.deleteMany({ where: { userId: ctx.user.id, expiresAt: pending.expiresAt } });
     });
     return { success: true };
   }),

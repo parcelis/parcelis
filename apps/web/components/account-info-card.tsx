@@ -35,23 +35,44 @@ export function AccountInfoCard({ email }: { email: string }) {
     queryFn: () => apiClient.auth.pendingEmailChange.query(),
   });
   const [, setPendingEmailExpiryTick] = React.useState(0);
+  const pendingEmailExpiredAtMs = React.useRef<number | null>(null);
   const pendingEmailExpiresAt = pendingEmailChange.data?.expiresAt;
   React.useEffect(() => {
     if (!pendingEmailExpiresAt) return;
-    const remainingMs = new Date(pendingEmailExpiresAt).getTime() - Date.now();
-    if (remainingMs <= 0) return;
+    const expiresAtMs = new Date(pendingEmailExpiresAt).getTime();
+    const remainingMs = expiresAtMs - Date.now();
+    if (remainingMs <= 0) {
+      if (pendingEmailExpiredAtMs.current === expiresAtMs) return;
+      pendingEmailExpiredAtMs.current = expiresAtMs;
+      setPendingEmailExpiryTick((tick) => tick + 1);
+      return;
+    }
 
-    const timeout = window.setTimeout(() => setPendingEmailExpiryTick((tick) => tick + 1), remainingMs);
+    const timeout = window.setTimeout(() => {
+      pendingEmailExpiredAtMs.current = expiresAtMs;
+      setPendingEmailExpiryTick((tick) => tick + 1);
+    }, remainingMs);
     return () => window.clearTimeout(timeout);
   }, [pendingEmailExpiresAt]);
   const cancelEmailChange = useMutation({
-    mutationFn: () => apiClient.auth.cancelEmailChange.mutate(),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.auth.pendingEmailChange }),
+    mutationFn: () => {
+      const revision = pendingEmailChange.data?.revision;
+      if (!revision) throw new Error("No pending email change request found.");
+      return apiClient.auth.cancelEmailChange.mutate({ revision });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auth.pendingEmailChange });
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auth.pendingEmailChange });
+    },
   });
   const changeEmailMutation = useMutation({
     mutationFn: () => apiClient.auth.changeEmail.mutate({ currentPassword: emailCurrentPassword, email: newEmail }),
-    onSuccess: (pending) => {
+    onSuccess: async (pending) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.auth.pendingEmailChange });
       queryClient.setQueryData(queryKeys.auth.pendingEmailChange, pending);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auth.pendingEmailChange });
       cancelEmailChange.reset();
       setIsEmailDialogOpen(false);
       setNewEmail("");

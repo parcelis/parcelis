@@ -7,6 +7,8 @@ import { useEffect, useState } from "react";
 import { TrpcProvider } from "../../components/trpc-provider";
 import { apiClient } from "../../components/api-client";
 
+const emailChangeTokenPattern = /^[A-Za-z0-9_-]{43}$/;
+
 function ConfirmEmailChange() {
   const [token, setToken] = useState<string | null>();
   const confirm = useMutation({
@@ -21,8 +23,7 @@ function ConfirmEmailChange() {
         return;
       }
       const value = new URLSearchParams(window.location.hash.slice(1)).get("token");
-      window.history.replaceState(null, "", window.location.pathname);
-      setToken(value || null);
+      setToken(value && emailChangeTokenPattern.test(value) ? value : null);
       resetConfirmation();
     }
 
@@ -30,6 +31,10 @@ function ConfirmEmailChange() {
     window.addEventListener("hashchange", readToken);
     return () => window.removeEventListener("hashchange", readToken);
   }, [resetConfirmation]);
+  useEffect(() => {
+    if (!confirm.data || !window.location.hash) return;
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [confirm.data]);
 
   const needsSignIn = confirm.error instanceof TRPCClientError && confirm.error.data?.code === "UNAUTHORIZED";
 

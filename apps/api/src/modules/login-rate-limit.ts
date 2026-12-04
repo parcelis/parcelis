@@ -58,8 +58,23 @@ export function consumePasswordResetRateLimit(key: string) {
 }
 
 export function consumeAdministratorPasswordResetRateLimit(administratorId: number, userId: number) {
-  consumeRateLimit(getRateLimitKey(undefined, `admin-password-reset:actor:${administratorId}`), maxAttempts);
-  consumeRateLimit(getRateLimitKey(undefined, `admin-password-reset:target:${userId}`), maxAttempts);
+  const now = Date.now();
+  sweepExpiredAttempts(now);
+  const actorKey = getRateLimitKey(undefined, `admin-password-reset:actor:${administratorId}`);
+  const targetKey = getRateLimitKey(undefined, `admin-password-reset:target:${userId}`);
+  const actorAttempt = getAttempt(actorKey, now);
+  const targetAttempt = getAttempt(targetKey, now);
+  if ((actorAttempt?.count ?? 0) >= maxAttempts || (targetAttempt?.count ?? 0) >= maxAttempts) {
+    throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many attempts. Please try again later." });
+  }
+  attempts.set(actorKey, {
+    count: (actorAttempt?.count ?? 0) + 1,
+    resetAt: actorAttempt?.resetAt ?? now + windowMs,
+  });
+  attempts.set(targetKey, {
+    count: (targetAttempt?.count ?? 0) + 1,
+    resetAt: targetAttempt?.resetAt ?? now + windowMs,
+  });
 }
 
 export function consumeEmailVerificationRateLimit(key: string) {

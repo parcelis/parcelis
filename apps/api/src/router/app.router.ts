@@ -1534,8 +1534,14 @@ export const appRouter = router({
             message: "Password reset links are available for active accounts.",
           });
         }
+        if (!user.defaultOrganizationId) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "This account cannot receive an administrator-initiated password reset yet.",
+          });
+        }
         consumeAdministratorPasswordResetRateLimit(ctx.user.id, user.id);
-        await issuePasswordReset(tx, user, user.defaultOrganizationId ?? ctx.organization.organizationId);
+        await issuePasswordReset(tx, user, user.defaultOrganizationId);
       });
 
       return { success: true as const };

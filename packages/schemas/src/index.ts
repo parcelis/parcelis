@@ -303,6 +303,9 @@ export const changeEmailInputSchema = z.object({
     .transform((email) => email.toLowerCase()),
   currentPassword: z.string().min(1).max(1024),
 });
+export const cancelEmailChangeInputSchema = z.object({
+  revision: z.string().datetime({ offset: true }),
+});
 export const updateUserProfileByIdInputSchema = updateUserProfileInputSchema.extend({
   id: idSchema,
   email: z
