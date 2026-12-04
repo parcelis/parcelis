@@ -63,11 +63,17 @@ import {
   ToggleGroupItem,
 } from "@parcelis/ui";
 import {
+  getBillingCalendarDate,
+  getLeaseDepositObligations,
+  invoicePaymentMethods,
   leasePropertyStepSchema,
+  leaseDepositTermsSchema,
   leaseTenantBillingStepSchema,
   leaseTermsStepSchema,
+  planLeaseDeposits,
   planLeaseRentCharges,
   type CreatePropertyInput,
+  type LeaseDepositTerms,
 } from "@parcelis/schemas";
 import { apiClient, queryKeys } from "../../../../components/api-client";
 import { LeaseCreationStepper, leaseCreationSteps } from "../../../../components/lease-creation-stepper";
@@ -96,6 +102,7 @@ type LeaseDraft = {
   monthlyRentCents: number | null;
   rentChargeId: number | null;
   securityDepositCents: number | null;
+  depositTerms: LeaseDepositTerms[];
   rentDueDay: number;
   billingResponsibility: "joint" | "individual";
   allowPartialPayments: boolean;
@@ -124,6 +131,7 @@ const initialLeaseDraft: LeaseDraft = {
   monthlyRentCents: null,
   rentChargeId: null,
   securityDepositCents: null,
+  depositTerms: [],
   rentDueDay: 1,
   billingResponsibility: "joint",
   allowPartialPayments: true,
@@ -136,6 +144,27 @@ function formatCurrency(cents: number) {
     currency: "USD",
     maximumFractionDigits: 0,
   }).format(cents / 100);
+}
+
+function updateDepositBilling(
+  draft: LeaseDraft,
+  update: Partial<Pick<LeaseDraft, "securityDepositCents" | "tenantAllocations">>,
+): LeaseDraft {
+  const next = { ...draft, ...update };
+  const previousAmounts = new Map(
+    getLeaseDepositObligations(draft).map(({ tenantId, amountCents }) => [tenantId, amountCents]),
+  );
+  const nextAmounts = new Map(
+    getLeaseDepositObligations(next).map(({ tenantId, amountCents }) => [tenantId, amountCents]),
+  );
+  return {
+    ...next,
+    depositTerms: draft.depositTerms.flatMap((terms) => {
+      const amount = nextAmounts.get(terms.tenantId);
+      if (amount === undefined) return [];
+      return [amount === previousAmounts.get(terms.tenantId) ? terms : { ...terms, payment: null }];
+    }),
+  };
 }
 
 type LeaseDraftSaveError = {
@@ -165,6 +194,7 @@ function getLeaseDraftSaveData(draft: LeaseDraft, defaultRentChargeId: number | 
     monthlyRentCents: draft.monthlyRentCents,
     rentChargeId: draft.rentChargeId ?? defaultRentChargeId,
     securityDepositCents: draft.securityDepositCents,
+    depositTerms: draft.depositTerms,
     rentDueDay: draft.rentDueDay,
     billingResponsibility: draft.billingResponsibility,
     allowPartialPayments: draft.allowPartialPayments,
@@ -1147,7 +1177,154 @@ function ResidentsSelector({
   );
 }
 
+function SecurityDepositTerms({
+  draft,
+  onChange,
+  canRecordPayment,
+}: {
+  draft: LeaseDraft;
+  onChange: (terms: LeaseDepositTerms) => void;
+  canRecordPayment: boolean;
+}) {
+  const deposits = getLeaseDepositObligations(draft);
+  const [collectedAmounts, setCollectedAmounts] = React.useState<Record<string, string | undefined>>({});
+  const tenantsQuery = useQuery({ queryKey: queryKeys.tenants.list, queryFn: () => apiClient.tenants.list.query() });
+  const tenantName = (id: number) => {
+    const tenant = tenantsQuery.data?.find((tenant) => tenant.id === id);
+    return tenant ? `${tenant.firstName} ${tenant.lastName}` : `Resident #${id}`;
+  };
+
+  if (!deposits.length) return null;
+
+  return (
+    <section className="flex flex-col gap-4 border-t border-parcelis-border pt-6">
+      <h3 className="text-lg font-semibold text-parcelis-charcoal dark:text-white">Security deposits</h3>
+      {deposits.map(({ tenantId, amountCents, recipientTenantIds }) => {
+        const depositKey = tenantId ?? "joint";
+        const terms = draft.depositTerms.find((entry) => entry.tenantId === tenantId) ?? {
+          tenantId,
+          dueOn: null,
+          payment: null,
+        };
+        const { payment } = terms;
+        const updatePayment = (update: Partial<NonNullable<LeaseDepositTerms["payment"]>>) => {
+          if (payment) onChange({ ...terms, payment: { ...payment, ...update } });
+        };
+        return (
+          <fieldset
+            className="flex flex-col gap-4 rounded-lg border border-parcelis-border p-4"
+            key={depositKey}
+          >
+            <legend className="px-1 text-sm font-semibold">
+              {tenantId === null ? "Shared deposit" : tenantName(tenantId)} · {formatCurrencyExact(amountCents)}
+            </legend>
+            <div className="flex flex-wrap items-end gap-4">
+              <label className="flex flex-col gap-2 text-sm font-medium">
+                Due date
+                <Input
+                  type="date"
+                  min="0001-01-01"
+                  max="9999-12-31"
+                  value={terms.dueOn ?? ""}
+                  onChange={(event) => onChange({ ...terms, dueOn: event.target.value || null })}
+                />
+              </label>
+              <label className="flex min-h-10 items-center gap-2 text-sm font-medium">
+                <Checkbox
+                  checked={payment !== null}
+                  disabled={!canRecordPayment && payment === null}
+                  onCheckedChange={(checked) => {
+                    setCollectedAmounts((current) => ({ ...current, [depositKey]: undefined }));
+                    onChange({
+                      ...terms,
+                      payment:
+                        checked === true
+                          ? {
+                              paidByTenantId: recipientTenantIds.length === 1 ? recipientTenantIds[0]! : null,
+                              amountCents,
+                              paidOn: null,
+                              paymentMethod: null,
+                            }
+                          : null,
+                    });
+                  }}
+                />
+                Already collected
+              </label>
+            </div>
+            {payment ? (
+              <div className="flex flex-wrap gap-4">
+                <label className="flex flex-col gap-2 text-sm font-medium">
+                  Paid by
+                  <Select
+                    value={payment.paidByTenantId ?? ""}
+                    onChange={(event) => updatePayment({ paidByTenantId: Number(event.target.value) || null })}
+                  >
+                    <option value="">Select a resident</option>
+                    {recipientTenantIds.map((id) => (
+                      <option key={id} value={id}>
+                        {tenantName(id)}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+                <label className="flex flex-col gap-2 text-sm font-medium">
+                  Amount collected
+                  <Input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    max={(amountCents / 100).toFixed(2)}
+                    value={collectedAmounts[depositKey] ?? formatCurrencyInput(payment.amountCents)}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setCollectedAmounts((current) => ({ ...current, [depositKey]: value }));
+                      const cents = parseCurrencyInput(value);
+                      updatePayment({ amountCents: cents && cents <= 2_147_483_647 ? cents : null });
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-2 text-sm font-medium">
+                  Payment date
+                  <Input
+                    type="date"
+                    min="0001-01-01"
+                    max="9999-12-31"
+                    value={payment.paidOn ?? ""}
+                    onChange={(event) => updatePayment({ paidOn: event.target.value || null })}
+                  />
+                </label>
+                <label className="flex flex-col gap-2 text-sm font-medium">
+                  Payment method
+                  <Select
+                    value={payment.paymentMethod ?? ""}
+                    onChange={(event) =>
+                      updatePayment({
+                        paymentMethod: (event.target.value || null) as NonNullable<
+                          LeaseDepositTerms["payment"]
+                        >["paymentMethod"],
+                      })
+                    }
+                  >
+                    <option value="">Select a method</option>
+                    {Object.entries(invoicePaymentMethods).map(([method, label]) => (
+                      <option key={method} value={method}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              </div>
+            ) : null}
+          </fieldset>
+        );
+      })}
+    </section>
+  );
+}
+
 function LeaseTermsSelector({
+  children,
   charges,
   rentChargeId,
   onRentChargeChange,
@@ -1163,6 +1340,7 @@ function LeaseTermsSelector({
   termType,
   unitId,
 }: {
+  children: React.ReactNode;
   charges: Array<{ id: number; name: string; description: string | null; isDefault: boolean }>;
   rentChargeId: number | null;
   onRentChargeChange: (id: number) => void;
@@ -1386,6 +1564,7 @@ function LeaseTermsSelector({
         </Select>
         <p className="text-sm text-parcelis-gray">Rent is due on this day each month.</p>
       </div>
+      {children}
     </div>
   );
 }
@@ -1393,6 +1572,7 @@ function LeaseTermsSelector({
 function LeaseReviewPropertyAndUnit({
   allowPartialPayments,
   billingResponsibility,
+  depositTerms,
   endsOn,
   monthlyRentCents,
   onEdit,
@@ -1407,6 +1587,7 @@ function LeaseReviewPropertyAndUnit({
 }: {
   allowPartialPayments: boolean;
   billingResponsibility: LeaseDraft["billingResponsibility"];
+  depositTerms: LeaseDepositTerms[];
   endsOn: string;
   monthlyRentCents: number | null;
   onEdit: (stepId: "property" | "residents" | "terms") => void;
@@ -1433,6 +1614,12 @@ function LeaseReviewPropertyAndUnit({
     .map((tenantId) => tenantsQuery.data?.find((tenant) => tenant.id === tenantId))
     .filter((tenant): tenant is NonNullable<typeof tenant> => Boolean(tenant));
   const allocationsByTenantId = new Map(tenantAllocations.map((allocation) => [allocation.tenantId, allocation]));
+  const deposits = getLeaseDepositObligations({
+    billingResponsibility,
+    securityDepositCents,
+    tenantIds,
+    tenantAllocations,
+  });
   const rentPreview = (() => {
     if (monthlyRentCents === null || !startsOn || (termType === "fixed" && !endsOn) || tenantIds.length === 0) {
       return { error: "Complete the lease terms and residents to preview rent invoices." } as const;
@@ -1648,13 +1835,35 @@ function LeaseReviewPropertyAndUnit({
                 </p>
               </>
             )}
-            <p className="mt-2 text-sm text-parcelis-gray dark:text-white/65">
-              Security deposit {formatCurrencyExact(securityDepositCents ?? 0)} is separate and not included in the rent
-              total.
-            </p>
           </div>
         </div>
       </section>
+      {deposits.length > 0 ? (
+        <section className="rounded-lg border border-parcelis-border dark:bg-parcelis-slate">
+          <ReviewSectionHeader onEdit={() => onEdit("terms")} title="Security deposit invoices" />
+          <div className="flex flex-col gap-3 p-4">
+            {deposits.map(({ tenantId, amountCents }) => {
+              const terms = depositTerms.find((entry) => entry.tenantId === tenantId);
+              const resident = residents.find((tenant) => tenant.id === tenantId);
+              const collectedCents = terms?.payment?.amountCents ?? 0;
+              return (
+                <div
+                  className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 text-sm"
+                  key={tenantId ?? "joint"}
+                >
+                  <p className="font-medium">
+                    {resident ? `${resident.firstName} ${resident.lastName}` : "Shared deposit"}
+                  </p>
+                  <p>{terms?.dueOn ? `Due ${formatDateLabel(parseDateInput(terms.dueOn)!)}` : "Due date required"}</p>
+                  <p>
+                    {formatCurrencyExact(amountCents)} · {formatCurrencyExact(collectedCents)} collected
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -1694,6 +1903,10 @@ function NewLeasePageContent() {
   const draftRevisionRef = React.useRef(0);
   const draftSaveQueueRef = React.useRef<Promise<unknown>>(Promise.resolve());
   const currentUserQuery = useQuery({ queryKey: queryKeys.auth.me, queryFn: () => apiClient.auth.me.query() });
+  const organizationQuery = useQuery({
+    queryKey: [...queryKeys.organizations.active, pathname],
+    queryFn: () => apiClient.organizations.active.query(),
+  });
   const chargesQuery = useQuery({ queryKey: queryKeys.invoices.charges, queryFn: () => apiClient.invoices.charges.query() });
   const defaultRentChargeId = chargesQuery.data?.find((charge) => charge.isDefault)?.id ?? null;
   const [isSelectingUnit, setIsSelectingUnit] = React.useState(false);
@@ -1917,6 +2130,7 @@ function NewLeasePageContent() {
   React.useEffect(() => {
     const lease = leaseDraftQuery.data;
     if (!lease || loadedDraftKey === lease.leaseDraftKey) return;
+    const depositTerms = leaseDepositTermsSchema.safeParse(lease.depositTerms ?? []);
     const nextDraft = {
       ...initialLeaseDraft,
       currentStep: lease.draftStep,
@@ -1929,6 +2143,7 @@ function NewLeasePageContent() {
       monthlyRentCents: lease.monthlyRentCents,
       rentChargeId: lease.rentChargeId,
       securityDepositCents: lease.securityDepositCents,
+      depositTerms: depositTerms.success ? depositTerms.data : [],
       rentDueDay: lease.rentDueDay,
       billingResponsibility: lease.billingResponsibility ?? "joint",
       allowPartialPayments: lease.allowPartialPayments,
@@ -2046,6 +2261,22 @@ function NewLeasePageContent() {
   }
 
   function validateCurrentStep() {
+    if (currentIndex >= 2) {
+      const timeZone = organizationQuery.data?.timeZone;
+      if (!timeZone && draft.depositTerms.some(({ payment }) => payment)) {
+        setStepError("Unable to verify the payment date. Reload the page and try again.");
+        return false;
+      }
+      try {
+        leaseDepositTermsSchema.parse(draft.depositTerms);
+        planLeaseDeposits(draft, timeZone ? getBillingCalendarDate(timeZone) : undefined);
+      } catch (error) {
+        setStepError(
+          error instanceof Error && error.name !== "ZodError" ? error.message : "Check the security deposit details.",
+        );
+        return false;
+      }
+    }
     const result =
       currentIndex === 0
         ? leasePropertyStepSchema.safeParse({
@@ -2139,6 +2370,7 @@ function NewLeasePageContent() {
                     allowPartialPayments: draft.allowPartialPayments,
                     monthlyRentCents: draft.monthlyRentCents,
                     securityDepositCents: draft.securityDepositCents,
+                    depositTerms: draft.depositTerms,
                     ...(draft.billingResponsibility === "individual"
                       ? { tenantAllocations: synchronizeTenantAllocations(draft.tenantIds, draft.tenantAllocations) }
                       : {}),
@@ -2151,6 +2383,7 @@ function NewLeasePageContent() {
                     monthlyRentCents: draft.monthlyRentCents,
                     rentChargeId: draft.rentChargeId ?? defaultRentChargeId,
                     rentDueDay: draft.rentDueDay,
+                    depositTerms: draft.depositTerms,
                     draftStep: nextStep.id,
                   },
         });
@@ -2199,6 +2432,7 @@ function NewLeasePageContent() {
       return;
     }
     if (finalizeLeaseDraft.isPending) return;
+    if (!validateCurrentStep()) return;
     if (!draftIdentity.leaseId) {
       setStepError("The lease draft is not ready. Reload it and try again.");
       return;
@@ -2217,6 +2451,7 @@ function NewLeasePageContent() {
         queryClient.invalidateQueries({ queryKey: ["leases"] }),
         queryClient.invalidateQueries({ queryKey: ["properties"] }),
         queryClient.invalidateQueries({ queryKey: ["tenants"] }),
+        queryClient.invalidateQueries({ queryKey: ["invoices"] }),
         queryClient.invalidateQueries({ queryKey: queryKeys.unitOptions.list }),
       ]);
       router.push(getLeaseLink(lease.id));
@@ -2507,6 +2742,7 @@ function NewLeasePageContent() {
                         setDraft((current) => ({
                           ...current,
                           billingResponsibility,
+                          depositTerms: [],
                           tenantAllocations:
                             billingResponsibility === "individual"
                               ? createEqualTenantAllocations(
@@ -2521,16 +2757,23 @@ function NewLeasePageContent() {
                         setDraft((current) => ({ ...current, monthlyRentCents }))
                       }
                       onSecurityDepositCentsChange={(securityDepositCents) =>
-                        setDraft((current) => ({ ...current, securityDepositCents }))
+                        setDraft((current) => updateDepositBilling(current, { securityDepositCents }))
                       }
                       onTenantAllocationsChange={(tenantAllocations) =>
-                        setDraft((current) => ({ ...current, tenantAllocations }))
+                        setDraft((current) => updateDepositBilling(current, { tenantAllocations }))
                       }
                       onValueChange={(tenantIds) => {
                         setStepError(null);
                         setDraft((current) => ({
                           ...current,
                           tenantIds,
+                          depositTerms: current.depositTerms.flatMap((terms) => {
+                            if (terms.tenantId !== null && !tenantIds.includes(terms.tenantId)) return [];
+                            if (terms.payment?.paidByTenantId && !tenantIds.includes(terms.payment.paidByTenantId)) {
+                              return [{ ...terms, payment: { ...terms.payment, paidByTenantId: null } }];
+                            }
+                            return [terms];
+                          }),
                           tenantAllocations:
                             current.billingResponsibility === "individual"
                               ? synchronizeTenantAllocations(tenantIds, current.tenantAllocations)
@@ -2573,12 +2816,29 @@ function NewLeasePageContent() {
                       startsOn={draft.startsOn}
                       termType={draft.termType}
                       unitId={draft.unitId}
-                    />
+                    >
+                      <SecurityDepositTerms
+                        key={loadedDraftKey}
+                        draft={draft}
+                        canRecordPayment={hasPermission(currentUserQuery.data?.permissions, "invoices", "edit")}
+                        onChange={(terms) => {
+                          setStepError(null);
+                          setDraft((current) => ({
+                            ...current,
+                            depositTerms: [
+                              ...current.depositTerms.filter((row) => row.tenantId !== terms.tenantId),
+                              terms,
+                            ],
+                          }));
+                        }}
+                      />
+                    </LeaseTermsSelector>
                   ) : currentIndex === 3 ? (
                     <>
                       <LeaseReviewPropertyAndUnit
                         allowPartialPayments={draft.allowPartialPayments}
                         billingResponsibility={draft.billingResponsibility}
+                        depositTerms={draft.depositTerms}
                         endsOn={draft.endsOn}
                         monthlyRentCents={draft.monthlyRentCents}
                         onEdit={(stepId) => {

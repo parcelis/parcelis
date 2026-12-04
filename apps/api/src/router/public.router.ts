@@ -11,6 +11,7 @@ import {
   tenantImageUploadInputSchema,
   propertyNotesInputSchema,
   propertyStatusInputSchema,
+  propertyUnitMetricsSchema,
   listUnitsInputSchema,
   updateAmenityInputSchema,
   updatePropertyInputSchema,
@@ -25,9 +26,10 @@ import { publicProcedure, router } from "./trpc";
 const objectSchema = z.object({}).passthrough();
 const dataObjectSchema = z.object({ data: objectSchema });
 const dataListSchema = z.object({ data: z.array(objectSchema) });
+const propertyListResponseSchema = z.object({ data: z.array(propertyUnitMetricsSchema.passthrough()) });
 const propertyByIdResponseSchema = z.object({
-  data: z
-    .object({
+  data: propertyUnitMetricsSchema
+    .extend({
       unitStatuses: z
         .array(z.union([z.literal("vacant"), leaseStatusSchema]))
         .describe("Unit status values available for filtering."),
@@ -46,7 +48,7 @@ export const publicRouter = router({
       .meta({
         openapi: { protect: true, method: "GET", path: "/properties", tags: ["Properties"] },
       })
-      .output(dataListSchema)
+      .output(propertyListResponseSchema)
       .query(async ({ ctx }) => ({
         data: await appRouter.createCaller(ctx).properties.list(),
       })),

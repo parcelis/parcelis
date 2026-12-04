@@ -57,12 +57,7 @@ import {
   type PropertyFormState,
   type UnitDetailsFormState,
 } from "../../../components/property-drawer";
-import {
-  getPropertyFormState,
-  getPropertyType,
-  getUnitType,
-  getUnitFormStates,
-} from "../../../components/property-drawer-state";
+import { getPropertyFormState, getUnitFormStates } from "../../../components/property-drawer-state";
 import { apiClient, queryKeys } from "../../../components/api-client";
 import { hasPermission } from "../../../components/property-access";
 import { LoadingState } from "../../../components/loading-state";
@@ -122,15 +117,14 @@ function formatCurrency(cents: number | null) {
 function getUnitRows(property: PropertyListItem) {
   if (property.units.length === 0) return [];
   const activeOrNoticeLeaseByUnit = new Map(
-    property.leases
+    property.leaseHistory
       .filter((lease) => lease.status === "active" || lease.status === "notice")
-      .map((lease) => [lease.unitLabel, lease]),
+      .map((lease) => [lease.unitId, lease]),
   );
-  const leaseByUnit = new Map(property.leases.map((lease) => [lease.unitLabel, lease]));
+  const leaseByUnit = new Map(property.leases.map((lease) => [lease.unitId, lease]));
   const ticketCountsByUnit = new Map<number, number>();
   const legacyTicketCountsByLabel = new Map<string, number>();
   const overdueCentsByUnit = new Map<number, number>();
-  const overdueCentsByLabel = new Map<string, number>();
   const now = new Date();
   const expiresBefore = new Date(now);
   expiresBefore.setDate(expiresBefore.getDate() + 90);
@@ -140,7 +134,6 @@ function getUnitRows(property: PropertyListItem) {
     if (lease.unitId !== null) {
       overdueCentsByUnit.set(lease.unitId, (overdueCentsByUnit.get(lease.unitId) ?? 0) + overdueCents);
     }
-    overdueCentsByLabel.set(lease.unitLabel, (overdueCentsByLabel.get(lease.unitLabel) ?? 0) + overdueCents);
   }
 
   for (const ticket of property.maintenanceTickets) {
@@ -154,45 +147,30 @@ function getUnitRows(property: PropertyListItem) {
     }
   }
 
-  const unitLabels = new Set([
-    ...property.units.map((unit) => unit.name),
-    ...property.leases.map((lease) => lease.unitLabel),
-    ...property.maintenanceTickets.flatMap((ticket) =>
-      ticket.units.length === 0 && ticket.unitLabel ? [ticket.unitLabel] : [],
-    ),
-  ]);
-  for (let index = 1; unitLabels.size < property.unitCount; index += 1) {
-    unitLabels.add(String(index));
-  }
+  return property.units
+    .filter((unit) => !unit.archivedAt)
+    .map((unit) => {
+      const activeLease = activeOrNoticeLeaseByUnit.get(unit.id);
+      const preferredStatusLease = activeLease ?? leaseByUnit.get(unit.id);
+      const endsOn =
+        activeLease?.endsOn !== null && activeLease?.endsOn !== undefined ? new Date(activeLease.endsOn) : null;
+      const isExpiring = Boolean(endsOn && endsOn >= now && endsOn <= expiresBefore);
 
-  return Array.from(unitLabels, (unitLabel) => {
-    const unit = property.units.find((item) => item.name === unitLabel);
-    const unitLink = unit ? getUnitLink(property.id, unit.id) : null;
-    const activeLease = activeOrNoticeLeaseByUnit.get(unitLabel);
-    const statusLease = leaseByUnit.get(unitLabel);
-    const preferredStatusLease = activeLease ?? statusLease;
-    const endsOn =
-      activeLease?.endsOn !== null && activeLease?.endsOn !== undefined ? new Date(activeLease.endsOn) : null;
-    const isExpiring = Boolean(endsOn && endsOn >= now && endsOn <= expiresBefore);
-
-    return {
-      id: unit?.id,
-      link: unitLink,
-      unitLabel,
-      isOccupied: property.occupiedUnits === null ? null : Boolean(activeLease),
-      monthlyRentCents: property.monthlyRentCents === null ? null : (activeLease?.monthlyRentCents ?? 0),
-      amountOverdueCents:
-        property.amountOverdueCents === null
-          ? null
-          : ((unit ? overdueCentsByUnit.get(unit.id) : overdueCentsByLabel.get(unitLabel)) ?? 0),
-      expiringLeases90Days: property.expiringLeases90Days === null ? null : isExpiring ? 1 : 0,
-      openMaintenanceTickets:
-        property.openMaintenanceTickets === null
-          ? null
-          : (unit ? (ticketCountsByUnit.get(unit.id) ?? 0) : 0) + (legacyTicketCountsByLabel.get(unitLabel) ?? 0),
-      status: property.occupiedUnits === null ? "unavailable" : (preferredStatusLease?.status ?? "vacant"),
-    };
-  });
+      return {
+        id: unit.id,
+        link: getUnitLink(property.id, unit.id),
+        unitLabel: unit.name,
+        isOccupied: unit.isOccupied,
+        monthlyRentCents: property.monthlyRentCents === null ? null : (activeLease?.monthlyRentCents ?? 0),
+        amountOverdueCents: property.amountOverdueCents === null ? null : (overdueCentsByUnit.get(unit.id) ?? 0),
+        expiringLeases90Days: property.expiringLeases90Days === null ? null : isExpiring ? 1 : 0,
+        openMaintenanceTickets:
+          property.openMaintenanceTickets === null
+            ? null
+            : (ticketCountsByUnit.get(unit.id) ?? 0) + (legacyTicketCountsByLabel.get(unit.name) ?? 0),
+        status: property.occupiedUnits === null ? "unavailable" : (preferredStatusLease?.status ?? "vacant"),
+      };
+    });
 }
 
 type UnitRow = ReturnType<typeof getUnitRows>[number];
@@ -271,12 +249,14 @@ function PropertyActionsMenu({
 }
 
 function UnitActionsMenu({
+  canDelete,
   canEdit,
   onDelete,
   onEdit,
   onNotes,
   unit,
 }: {
+  canDelete: boolean;
   canEdit: boolean;
   onDelete: () => void;
   onEdit: () => void;
@@ -324,7 +304,7 @@ function UnitActionsMenu({
         </DropdownMenuItem>
         <DropdownMenuItem
           className="font-semibold text-red-700 hover:bg-red-50 focus:bg-red-50"
-          disabled={!unit.id}
+          disabled={!canDelete}
           onSelect={onDelete}
         >
           <Trash2 className="h-4 w-4" />
@@ -341,14 +321,14 @@ export default function PropertiesPage() {
     queryKey: queryKeys.auth.me,
     queryFn: () => apiClient.auth.me.query(),
   });
+  const canViewUnits = hasPermission(currentUserQuery.data?.permissions, "units", "view");
   const canEditProperty =
     hasPermission(currentUserQuery.data?.permissions, "properties", "edit") &&
-    hasPermission(currentUserQuery.data?.permissions, "units", "view") &&
+    canViewUnits &&
     hasPermission(currentUserQuery.data?.permissions, "units", "edit");
   const canArchiveProperty = hasPermission(currentUserQuery.data?.permissions, "properties", "archive");
-  const canDeleteProperty =
-    hasPermission(currentUserQuery.data?.permissions, "properties", "delete") &&
-    hasPermission(currentUserQuery.data?.permissions, "units", "delete");
+  const canDeleteUnit = hasPermission(currentUserQuery.data?.permissions, "units", "delete");
+  const canDeleteProperty = canDeleteUnit && hasPermission(currentUserQuery.data?.permissions, "properties", "delete");
   const propertiesQuery = useQuery({
     queryKey: queryKeys.properties.list,
     queryFn: () => apiClient.properties.list.query(),
@@ -439,16 +419,17 @@ export default function PropertiesPage() {
     },
   });
   const deleteUnit = useMutation({
-    mutationFn: (input: UpdatePropertyInput) => apiClient.properties.update.mutate(input),
-    onSuccess: async (_property, input) => {
+    mutationFn: ({ unitId }: { unitId: number; propertyId: number }) => apiClient.units.delete.mutate({ id: unitId }),
+    onSuccess: async (_unit, input) => {
       setDeleteUnitTarget(null);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.properties.list }),
         queryClient.invalidateQueries({
-          queryKey: queryKeys.properties.byId(input.id),
+          queryKey: queryKeys.properties.byId(input.propertyId),
         }),
       ]);
     },
+    onError: (error) => toast.error(error.message),
   });
   const [isFormOpen, setIsFormOpen] = React.useState(false);
   const [isFilterOpen, setIsFilterOpen] = React.useState(false);
@@ -491,7 +472,10 @@ export default function PropertiesPage() {
     const matchesRegion = !appliedFilters.region || property.region === appliedFilters.region;
     const matchesPostalCode = !appliedFilters.postalCode || property.postalCode.includes(appliedFilters.postalCode);
     const matchesStatus = appliedFilters.status === "all" || property.status === appliedFilters.status;
-    const matchesUnits = !appliedFilters.minimumUnits || property.unitCount >= Number(appliedFilters.minimumUnits);
+    const matchesUnits =
+      !appliedFilters.minimumUnits ||
+      property.actualUnitCount === null ||
+      property.actualUnitCount >= Number(appliedFilters.minimumUnits);
     const matchesMaintenance =
       !appliedFilters.hasOpenMaintenance ||
       property.openMaintenanceTickets === null ||
@@ -520,10 +504,12 @@ export default function PropertiesPage() {
     }
     return Boolean(value);
   }).length;
-  const totalUnits = properties.reduce((sum, property) => sum + property.unitCount, 0);
-  const occupiedUnits = properties.some((property) => property.occupiedUnits === null)
+  const trackedProperties = properties.filter((property) => property.status !== "archived");
+  const hasUnitCounts = trackedProperties.every((property) => property.actualUnitCount !== null);
+  const totalUnits = trackedProperties.reduce((sum, property) => sum + (property.actualUnitCount ?? 0), 0);
+  const occupiedUnits = trackedProperties.some((property) => property.occupiedUnits === null)
     ? null
-    : properties.reduce((sum, property) => sum + (property.occupiedUnits ?? 0), 0);
+    : trackedProperties.reduce((sum, property) => sum + (property.occupiedUnits ?? 0), 0);
   const occupancyRate =
     occupiedUnits === null ? null : totalUnits > 0 ? Math.round((occupiedUnits / totalUnits) * 1000) / 10 : 0;
   const monthlyRentCents = properties.some((property) => property.monthlyRentCents === null)
@@ -617,7 +603,7 @@ export default function PropertiesPage() {
           }
         }}
         open={isFormOpen && (!editingProperty || canEditProperty)}
-        submitLabel={editingProperty ? "Save" : "Next"}
+        submitLabel={editingProperty ? "Save" : "Create Property"}
       />
       <AlertDialog open={Boolean(deleteUnitTarget)} onOpenChange={(open) => !open && setDeleteUnitTarget(null)}>
         <AlertDialogContent>
@@ -639,38 +625,7 @@ export default function PropertiesPage() {
                   return;
                 }
 
-                deleteUnit.mutate({
-                  id: deleteUnitProperty.id,
-                  name: deleteUnitProperty.name,
-                  propertyType: getPropertyType(deleteUnitProperty.propertyType),
-                  tagIds: deleteUnitProperty.tags.map((tag) => tag.id),
-                  address: {
-                    line1: deleteUnitProperty.line1,
-                    line2: deleteUnitProperty.line2 ?? undefined,
-                    city: deleteUnitProperty.city,
-                    region: deleteUnitProperty.region,
-                    postalCode: deleteUnitProperty.postalCode,
-                  },
-                  contactName: deleteUnitProperty.contactName ?? undefined,
-                  contactEmail: deleteUnitProperty.contactEmail ?? undefined,
-                  contactPhone: deleteUnitProperty.contactPhone ?? undefined,
-                  contactAddress: deleteUnitProperty.contactAddress ?? undefined,
-                  notes: deleteUnitProperty.legacyNotes ?? undefined,
-                  unitCount: deleteUnitProperty.unitCount - 1,
-                  units: deleteUnitProperty.units
-                    .filter((unit) => unit.id !== deleteUnitTarget.unitId)
-                    .map((unit) => ({
-                      id: unit.id,
-                      name: unit.name,
-                      marketRateCents: unit.marketRateCents,
-                      unitType: getUnitType(unit.unitType),
-                      bedrooms: unit.bedrooms ?? undefined,
-                      bathrooms: unit.bathrooms === null ? undefined : Number(unit.bathrooms),
-                      squareFeet: unit.squareFeet ?? undefined,
-                      utilityTypeIds: unit.utilityTypeIds,
-                      amenityTypeIds: unit.amenityTypeIds,
-                    })),
-                });
+                deleteUnit.mutate(deleteUnitTarget);
               }}
               type="button"
             >
@@ -771,7 +726,7 @@ export default function PropertiesPage() {
                 Properties
               </div>
               <div className="min-w-0 flex-1 break-words rounded-md bg-white/10 p-3">
-                <div className="text-2xl font-bold text-white">{totalUnits}</div>
+                <div className="text-2xl font-bold text-white">{hasUnitCounts ? totalUnits : "Unavailable"}</div>
                 Units
               </div>
               <div className="min-w-0 flex-1 break-words rounded-md bg-white/10 p-3">
@@ -899,6 +854,7 @@ export default function PropertiesPage() {
                         <span className="text-sm font-semibold text-parcelis-charcoal">Number of Units</span>
                         <Input
                           className="h-11"
+                          disabled={!canViewUnits}
                           min={0}
                           onChange={(event) => updateFilter("minimumUnits", event.target.value)}
                           placeholder="0"
@@ -982,11 +938,11 @@ export default function PropertiesPage() {
                                     isExpanded ? `Collapse ${property.name} units` : `Expand ${property.name} units`
                                   }
                                   className={`grid h-8 w-8 place-items-center rounded-md border border-parcelis-border text-parcelis-gray ${
-                                    property.unitCount > 1 && property.units.length > 0
+                                    (property.actualUnitCount ?? 0) > 0
                                       ? "hover:bg-white"
                                       : "cursor-not-allowed opacity-40"
                                   }`}
-                                  disabled={property.unitCount <= 1 || property.units.length === 0}
+                                  disabled={!property.actualUnitCount}
                                   onClick={() => togglePropertyUnits(property.id)}
                                   type="button"
                                 >
@@ -1018,14 +974,14 @@ export default function PropertiesPage() {
                             <TableCell className="px-5 py-4">
                               <span className="inline-flex items-center gap-1">
                                 <DoorOpen className="h-4 w-4 text-parcelis-green" />
-                                {property.unitCount}
+                                {property.actualUnitCount ?? "Unavailable"}
                               </span>
                             </TableCell>
                             <TableCell className="px-5 py-4">
                               {property.occupiedUnits === null
                                 ? "Unavailable"
-                                : property.unitCount > 0
-                                  ? `${Math.round((property.occupiedUnits / property.unitCount) * 100)}%`
+                                : property.actualUnitCount
+                                  ? `${Math.round((property.occupiedUnits / property.actualUnitCount) * 100)}%`
                                   : "0%"}
                             </TableCell>
                             <TableCell className="px-5 py-4">
@@ -1199,6 +1155,7 @@ export default function PropertiesPage() {
                                   </TableCell>
                                   <TableCell className="px-5 py-3 text-right">
                                     <UnitActionsMenu
+                                      canDelete={canDeleteUnit}
                                       canEdit={canEditProperty}
                                       onDelete={() => {
                                         if (unit.id) {

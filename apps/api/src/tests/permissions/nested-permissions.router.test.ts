@@ -50,7 +50,7 @@ const property = {
   unitCount: 1,
   occupiedUnits: 1,
   leases: [lease],
-  units: [{ id: 3, name: "Private unit", bathrooms: null, amenities: [], utilities: [], _count: { leases: 1 } }],
+  units: [{ id: 3, name: "Private unit", archivedAt: null, bathrooms: null, amenities: [], utilities: [] }],
   maintenanceTickets: [
     { id: 9, title: "Private repair", priority: "urgent", status: "open", unitLabel: "Private unit" },
   ],
@@ -163,9 +163,12 @@ for (const denied of resources.filter((resource) => resource !== "properties")) 
         assert.deepEqual(result.leases, []);
         assert.deepEqual(result.leaseHistory, []);
         assert.equal(result.occupiedUnits, null);
+        assert.equal(result.actualUnitCount, 1);
       }
       if (denied === "units") {
         assert.deepEqual(result.units, []);
+        assert.equal(result.actualUnitCount, null);
+        assert.equal(result.occupiedUnits, null);
         assert.equal(result.leases[0]?.unitId, null);
         assert.equal(result.leases[0]?.unitLabel, "Unavailable");
       }

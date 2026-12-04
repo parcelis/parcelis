@@ -7,7 +7,7 @@ import test from "node:test";
 import { selectPostgresIntegrationSuites } from "./postgres-integration-changes.mjs";
 
 const selected = (files, force) => selectPostgresIntegrationSuites(files, force).map(({ suite }) => suite);
-const all = ["database", "worker", "api-tokens", "installation", "lease-billing"];
+const all = ["database", "worker", "api-tokens", "installation", "lease-billing", "tenant-deletion"];
 
 for (const [file, expected] of [
   ["apps/web/app/page.tsx", []],
@@ -17,14 +17,14 @@ for (const [file, expected] of [
   ["apps/api/src/tests/invoices/invoice.test.ts", []],
   ["apps/worker/src/outbox-dispatcher.ts", ["worker"]],
   ["apps/worker/src/tests/outbox-dispatcher.integration.ts", ["worker"]],
-  ["packages/jobs/src/contracts.ts", ["worker", "api-tokens", "installation"]],
-  ["apps/api/src/modules/activity-actor.ts", ["api-tokens", "installation"]],
-  ["apps/api/src/modules/permissions.ts", ["api-tokens", "installation", "lease-billing"]],
-  ["apps/api/src/modules/api-tokens.ts", ["api-tokens", "installation"]],
+  ["packages/jobs/src/contracts.ts", ["worker", "api-tokens", "installation", "tenant-deletion"]],
+  ["apps/api/src/modules/activity-actor.ts", ["api-tokens", "installation", "tenant-deletion"]],
+  ["apps/api/src/modules/permissions.ts", ["api-tokens", "installation", "lease-billing", "tenant-deletion"]],
+  ["apps/api/src/modules/api-tokens.ts", ["api-tokens", "installation", "tenant-deletion"]],
   ["apps/api/src/modules/authorization.ts", ["api-tokens", "installation"]],
   ["apps/api/src/modules/object-storage.config.ts", ["api-tokens", "installation"]],
   ["apps/api/src/router/public.router.ts", ["api-tokens"]],
-  ["apps/api/src/router/app.router.ts", ["api-tokens", "lease-billing"]],
+  ["apps/api/src/router/app.router.ts", ["api-tokens", "lease-billing", "tenant-deletion"]],
   ["apps/api/src/leases/lease-amendments.ts", ["api-tokens", "lease-billing"]],
   ["apps/api/src/tests/leases/lease-finalization.integration.test.ts", ["lease-billing"]],
   ["apps/api/src/app/api/v1/[...path]/route.ts", ["api-tokens"]],
@@ -34,16 +34,18 @@ for (const [file, expected] of [
   ["apps/api/src/router/installation-license.router.ts", ["api-tokens", "installation"]],
   ["apps/api/src/modules/parcelis-accounts-license.ts", ["api-tokens", "installation"]],
   ["apps/api/src/modules/installation-metadata.ts", ["api-tokens", "installation"]],
-  ["apps/api/src/router/trpc.ts", ["api-tokens", "installation"]],
+  ["apps/api/src/router/trpc.ts", ["api-tokens", "installation", "tenant-deletion"]],
+  ["apps/api/src/tests/tenants/tenant-delete.integration.test.ts", ["tenant-deletion"]],
   ["apps/api/src/modules/auth.ts", ["api-tokens", "installation"]],
   ["apps/api/src/modules/notification-outbox.ts", ["api-tokens", "installation"]],
   ["apps/api/src/modules/login-rate-limit.ts", ["api-tokens", "installation"]],
   ["apps/api/src/tests/installation/installation.integration.ts", ["installation"]],
   ["packages/db/src/installation.ts", all],
-  ["apps/api/package.json", ["api-tokens", "installation"]],
+  ["apps/api/package.json", ["api-tokens", "installation", "tenant-deletion"]],
+  ["apps/api/tsconfig.json", ["api-tokens", "installation", "tenant-deletion"]],
   ["apps/web/package.json", ["installation"]],
-  ["packages/schemas/src/index.ts", ["api-tokens", "installation", "lease-billing"]],
-  ["packages/email/src/service.ts", ["api-tokens", "installation"]],
+  ["packages/schemas/src/index.ts", ["api-tokens", "installation", "lease-billing", "tenant-deletion"]],
+  ["packages/email/src/service.ts", ["api-tokens", "installation", "tenant-deletion"]],
   ["packages/db/src/outbox.ts", all],
   ["packages/db/prisma/schema.prisma", all],
   ["packages/db/prisma/migrations/example/migration.sql", all],
@@ -69,7 +71,7 @@ test("combines changes without duplicate suites and supports manual runs", () =>
       "apps/api/src/modules/api-tokens.ts",
       "apps/api/src/router/context.ts",
     ]),
-    ["worker", "api-tokens", "installation"],
+    ["worker", "api-tokens", "installation", "tenant-deletion"],
   );
 });
 

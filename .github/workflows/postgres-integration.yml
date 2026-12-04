@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 24.22.3
+          node-version: 24.23.0
       - name: Select suites from changed files
         id: select
         run: node scripts/postgres-integration-changes.mjs
@@ -60,7 +60,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24.22.3
+          node-version: 24.23.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:deploy
@@ -94,3 +94,7 @@ jobs:
           DATABASE_URL: postgresql://parcelis:parcelis@localhost:5432/parcelis_integration_test?schema=public
           LEASE_BILLING_INTEGRATION_TEST: "1"
         run: pnpm --filter @parcelis/api exec tsx --test src/tests/leases/lease-finalization.integration.test.ts
+      - if: matrix.suite == 'tenant-deletion'
+        env:
+          TENANT_DELETE_INTEGRATION_TEST: "1"
+        run: pnpm --filter @parcelis/api exec tsx --test src/tests/tenants/tenant-delete.integration.test.ts

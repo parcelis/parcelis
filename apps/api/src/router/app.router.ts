@@ -16,6 +16,8 @@ import {
   leaseDraftUpdateInputSchema,
   leaseDraftFinalizeInputSchema,
   leaseDraftDataSchema,
+  leaseDepositTermsSchema,
+  planLeaseDeposits,
   leaseDraftCreateInputSchema,
   leaseDraftByKeyInputSchema,
   deleteInvoiceInputSchema,
@@ -124,7 +126,11 @@ import {
   planLeaseAmendment,
   summarizeLeaseAmendment,
 } from "../leases/lease-amendments";
-import { createLeaseRentInvoices, getLeaseRentInvoiceSummary } from "../leases/lease-rent-invoices";
+import {
+  createLeaseDepositInvoices,
+  createLeaseRentInvoices,
+  getLeaseRentInvoiceSummary,
+} from "../leases/lease-rent-invoices";
 import { TRPCError } from "@trpc/server";
 import {
   createPropertyImageDownloadUrl,
@@ -391,6 +397,24 @@ function withPropertyNotes<T extends { legacyNotes: string | null }>(property: T
   return { ...property, notes: property.legacyNotes };
 }
 
+function getPropertyUnitMetrics(
+  units: { id: number; archivedAt: Date | null }[],
+  leases: { unitId: number | null; status: LeaseStatus }[],
+) {
+  const activeUnitIds = new Set(units.filter((unit) => !unit.archivedAt).map((unit) => unit.id));
+  const occupiedUnitIds = new Set<number>();
+  for (const lease of leases) {
+    if (
+      lease.unitId !== null &&
+      activeUnitIds.has(lease.unitId) &&
+      (lease.status === LeaseStatus.active || lease.status === LeaseStatus.notice)
+    ) {
+      occupiedUnitIds.add(lease.unitId);
+    }
+  }
+  return { actualUnitCount: activeUnitIds.size, occupiedUnitIds };
+}
+
 async function synchronizePropertyLegacyNote(
   tx: Prisma.TransactionClient,
   property: { id: number; organizationId: number; name: string },
@@ -634,6 +658,49 @@ async function writeLeaseRentSchedule(
   });
   for (const invoice of invoices) await recordInvoiceActivity(tx, invoice, "invoice.created");
   return getLeaseRentInvoiceSummary(tx, input.organizationId, input.leaseId, 1);
+}
+
+async function writeLeaseDepositSchedule(
+  tx: Prisma.TransactionClient,
+  input: Parameters<typeof createLeaseDepositInvoices>[1] & { charges: ReturnType<typeof planLeaseDeposits> },
+  actor: { id: string | number; name: string },
+) {
+  if (!input.charges.length) return;
+  const invoices = await createLeaseDepositInvoices(tx, input);
+  for (const [index, invoice] of invoices.entries()) {
+    await recordInvoiceActivity(tx, invoice, "invoice.created", undefined, actor);
+    const payment = input.charges[index]?.payment;
+    if (!payment) continue;
+
+    const { paidByTenantId: tenantId, amountCents, paidOn: paymentDate, paymentMethod } = payment;
+    const paidOn = new Date(paymentDate);
+    const balanceCents = invoice.amountCents - amountCents;
+    await tx.invoicePayment.create({
+      data: {
+        organizationId: input.organizationId,
+        invoiceId: invoice.id,
+        tenantId,
+        amountCents,
+        paidOn,
+        paymentMethod,
+      },
+    });
+    await tx.invoice.update({
+      where: { id: invoice.id },
+      data: {
+        balanceCents,
+        status: getReceivableStatus({ dueOn: invoice.dueOn, balanceCents, status: "open" }, input.today),
+        ...(balanceCents === 0 ? { paidOn, paidByTenantId: tenantId, paymentMethod } : {}),
+      },
+    });
+    await recordInvoiceActivity(
+      tx,
+      invoice,
+      "invoice.payment_recorded",
+      { tenantId, amountCents, paidOn: paidOn.toISOString(), paymentMethod },
+      actor,
+    );
+  }
 }
 
 async function synchronizeOverdueInvoices(
@@ -1688,15 +1755,6 @@ export const appRouter = router({
           units: {
             orderBy: { createdAt: "asc" },
             include: {
-              _count: {
-                select: {
-                  leases: {
-                    where: {
-                      status: { in: [LeaseStatus.active, LeaseStatus.notice] },
-                    },
-                  },
-                },
-              },
               amenities: {
                 select: { option: { select: { id: true, label: true } } },
               },
@@ -1761,6 +1819,8 @@ export const appRouter = router({
             };
           });
           const leases = leaseProjections.map(({ current }) => current);
+          const { actualUnitCount, occupiedUnitIds } = getPropertyUnitMetrics(property.units, property.leases);
+          const canViewOccupancy = permissions.units.view && permissions.leases.view;
           const result = withOperatingMetrics({
             ...withPropertyNotes({
               ...property,
@@ -1773,14 +1833,15 @@ export const appRouter = router({
                   units: permissions.units.view ? ticket.units : [],
                 }))
               : [],
-            units: (permissions.units.view ? property.units : []).map(({ _count, ...unit }) => ({
+            units: (permissions.units.view ? property.units : []).map((unit) => ({
               ...serializeUnit(unit),
-              isOccupied: permissions.leases.view ? _count.leases > 0 : null,
+              isOccupied: canViewOccupancy && !unit.archivedAt ? occupiedUnitIds.has(unit.id) : null,
             })),
           });
           return {
             ...result,
-            occupiedUnits: permissions.units.view && permissions.leases.view ? property.occupiedUnits : null,
+            actualUnitCount: permissions.units.view ? actualUnitCount : null,
+            occupiedUnits: canViewOccupancy ? occupiedUnitIds.size : null,
             monthlyRentCents: permissions.leases.view ? result.monthlyRentCents : null,
             amountOverdueCents: permissions.leases.view && permissions.invoices.view ? result.amountOverdueCents : null,
             expiringLeases90Days: permissions.leases.view ? result.expiringLeases90Days : null,
@@ -1871,6 +1932,8 @@ export const appRouter = router({
         }
 
         const { units: rawUnits, leases: rawLeases, ...propertyData } = property;
+        const { actualUnitCount, occupiedUnitIds } = getPropertyUnitMetrics(rawUnits, rawLeases);
+        const canViewOccupancy = permissions.units.view && permissions.leases.view;
         const pendingTerms = await loadPendingLeaseTerms(
           ctx.prisma,
           ctx.organizationScope.organizationId,
@@ -1927,11 +1990,15 @@ export const appRouter = router({
                 requestedByTenantId: permissions.tenants.view ? ticket.requestedByTenantId : null,
               }))
             : [],
-          occupiedUnits: permissions.units.view && permissions.leases.view ? property.occupiedUnits : null,
+          actualUnitCount: permissions.units.view ? actualUnitCount : null,
+          occupiedUnits: canViewOccupancy ? occupiedUnitIds.size : null,
           legacyNotes: permissions.property_notes.view ? property.legacyNotes : null,
           legacyNoteId: permissions.property_notes.view ? property.legacyNoteId : null,
           notes: permissions.property_notes.view ? property.legacyNotes : null,
-          units: permissions.units.view ? rawUnits.map(serializeUnit) : [],
+          units: (permissions.units.view ? rawUnits : []).map((unit) => ({
+            ...serializeUnit(unit),
+            isOccupied: canViewOccupancy && !unit.archivedAt ? occupiedUnitIds.has(unit.id) : null,
+          })),
           unitStatuses,
           imageUrl: await createPropertyImageDownloadUrl(property.imageObjectKey),
         };
@@ -2831,123 +2898,83 @@ export const appRouter = router({
           throw error;
         }
       }),
-    /** Permanently deletes a tenant and their lease history. */
+    /** Permanently deletes a tenant without finalized leases or financial history. */
     delete: permissionProcedure("tenants", "delete")
       .input(tenantByIdInputSchema)
       .mutation(async ({ ctx, input }) => {
-        await ctx.prisma.tenant.findFirstOrThrow({
-          where: { id: input.id, organizationId: ctx.organization.organizationId },
-        });
-        const [lease, invoice] = await Promise.all([
-          ctx.prisma.leaseTenant.findFirst({ where: { tenantId: input.id }, select: { leaseId: true } }),
-          ctx.prisma.invoice.findFirst({ where: { tenantId: input.id }, select: { id: true } }),
-        ]);
-        if (lease) await requirePermission(ctx.prisma, ctx.user.role, "leases", "delete");
-        if (invoice) await requirePermission(ctx.prisma, ctx.user.role, "invoices", "delete");
-        await ctx.prisma.$transaction(
-          async (tx) => {
-            const payment = await tx.invoicePayment.findFirst({
-              where: { OR: [{ tenantId: input.id }, { invoice: { tenantId: input.id } }] },
-              select: { id: true },
-            });
-            if (payment) {
-              throw new TRPCError({
-                code: "CONFLICT",
-                message: "A tenant with payment history cannot be deleted.",
-              });
-            }
-
-            const organizationId = ctx.organization.organizationId;
-            const today = getCalendarDate(new Date(), ctx.organization.organization.timeZone);
-            const tenantLeases = await tx.leaseTenant.findMany({
-              where: { organizationId, tenantId: input.id },
-              include: {
-                priorPeriods: leaseRosterPeriodSelect.priorPeriods,
-                lease: { select: { status: true, amendmentEffectiveOn: true } },
-              },
-            });
-            const leasesByRosterDate = new Map<string, number[]>();
-            for (const assignment of tenantLeases) {
-              if (assignment.lease.status === LeaseStatus.draft) continue;
-              const effectiveOn = assignment.lease.amendmentEffectiveOn?.toISOString().slice(0, 10);
-              const dates = effectiveOn && effectiveOn > today ? [today, effectiveOn] : [today];
-              for (const date of dates) {
-                if (!isOnLeaseRoster(assignment, new Date(date))) continue;
-                const ids = leasesByRosterDate.get(date) ?? [];
-                ids.push(assignment.leaseId);
-                leasesByRosterDate.set(date, ids);
-              }
-            }
-            for (const [date, leaseIds] of leasesByRosterDate) {
-              const remaining = await tx.leaseTenant.findMany({
-                where: {
-                  organizationId,
-                  leaseId: { in: leaseIds },
-                  tenantId: { not: input.id },
-                  ...leaseRosterWhere(date),
+        const where = { id: input.id, organizationId: ctx.organization.organizationId };
+        try {
+          await ctx.prisma.$transaction(
+            async (tx) => {
+              const tenant = await tx.tenant.findFirstOrThrow({
+                where,
+                select: {
+                  leases: {
+                    where: {
+                      lease: {
+                        OR: [{ status: { not: LeaseStatus.draft } }, { invoices: { some: {} } }],
+                      },
+                    },
+                    select: { leaseId: true },
+                    take: 1,
+                  },
+                  _count: {
+                    select: {
+                      leases: true,
+                      invoices: true,
+                      invoiceRecipients: true,
+                      paymentsMade: true,
+                      invoicePayments: true,
+                    },
+                  },
                 },
-                select: { leaseId: true },
-                distinct: ["leaseId"],
               });
-              if (remaining.length !== leaseIds.length) {
+              const { leases, invoices, invoiceRecipients, paymentsMade, invoicePayments } = tenant._count;
+              if (tenant.leases.length || invoices || invoiceRecipients || paymentsMade || invoicePayments) {
                 throw new TRPCError({
                   code: "CONFLICT",
-                  message: "The last current or scheduled resident of a finalized lease cannot be deleted.",
+                  message: "This tenant cannot be deleted because they have a finalized lease or billing history.",
+                  cause: { reason: "protected_history" },
                 });
               }
-            }
+              if (leases) await requirePermission(tx, ctx.user.role, "leases", "delete");
 
-            const jointInvoices = await tx.invoice.findMany({
-              where: { organizationId, tenantId: input.id, recipients: { some: { tenantId: { not: input.id } } } },
-              select: {
-                id: true,
-                recipients: {
-                  where: { tenantId: { not: input.id } },
-                  orderBy: { tenantId: "asc" },
-                  take: 1,
-                  select: { tenantId: true },
-                },
-              },
+              const draftLeaseIds = leases
+                ? (
+                    await tx.leaseTenant.findMany({
+                      where: {
+                        organizationId: where.organizationId,
+                        tenantId: where.id,
+                        lease: { status: LeaseStatus.draft },
+                      },
+                      select: { leaseId: true },
+                    })
+                  ).map(({ leaseId }) => leaseId)
+                : [];
+              if (draftLeaseIds.length) {
+                await tx.lease.updateMany({
+                  where: { organizationId: where.organizationId, id: { in: draftLeaseIds }, status: LeaseStatus.draft },
+                  data: { revision: { increment: 1 } },
+                });
+              }
+              await tx.maintenanceTicket.updateMany({
+                where: { organizationId: where.organizationId, requestedByTenantId: where.id },
+                data: { requestedByType: null, requestedByTenantId: null },
+              });
+              await tx.tenant.delete({ where });
+            },
+            { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+          );
+        } catch (error) {
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "This tenant changed while deleting. Please try again.",
+              cause: { reason: "retry" },
             });
-            await Promise.all(
-              jointInvoices.map((invoice) => {
-                const replacementTenantId = invoice.recipients[0]?.tenantId;
-                if (!replacementTenantId) return Promise.resolve();
-                return tx.invoice.update({ where: { id: invoice.id }, data: { tenantId: replacementTenantId } });
-              }),
-            );
-
-            await tx.invoice.deleteMany({ where: { tenantId: input.id } });
-            await tx.leaseTenant.deleteMany({ where: { tenantId: input.id } });
-
-            const remainingLeaseTenants = await tx.leaseTenant.findMany({
-              where: {
-                organizationId,
-                leaseId: {
-                  in: tenantLeases
-                    .filter(({ lease }) => lease.status === LeaseStatus.draft)
-                    .map(({ leaseId }) => leaseId),
-                },
-              },
-              select: { leaseId: true },
-              distinct: ["leaseId"],
-            });
-            const remainingLeaseIds = new Set(remainingLeaseTenants.map(({ leaseId }) => leaseId));
-            const orphanedDraftIds = tenantLeases
-              .filter(({ leaseId, lease }) => lease.status === LeaseStatus.draft && !remainingLeaseIds.has(leaseId))
-              .map(({ leaseId }) => leaseId);
-            await tx.lease.deleteMany({
-              where: { organizationId, status: LeaseStatus.draft, id: { in: orphanedDraftIds } },
-            });
-
-            await tx.maintenanceTicket.updateMany({
-              where: { requestedByTenantId: input.id },
-              data: { requestedByType: null, requestedByTenantId: null },
-            });
-            await tx.tenant.delete({ where: { id: input.id } });
-          },
-          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-        );
+          }
+          throw error;
+        }
       }),
   }),
   invoices: router({
@@ -3212,6 +3239,7 @@ export const appRouter = router({
                   leaseId: lease.id,
                   ...(billingResponsibility === "joint" ? {} : { tenantId }),
                   periodStartsOn: dueOn,
+                  isSecurityDeposit: false,
                 },
                 select: { invoiceNumber: true },
               });
@@ -4977,6 +5005,7 @@ export const appRouter = router({
                   monthlyRentCents: true,
                   rentChargeId: true,
                   securityDepositCents: true,
+                  depositTerms: true,
                   rentDueDay: true,
                   continueMonthToMonthAfterEnd: true,
                   billingResponsibility: true,
@@ -5013,6 +5042,7 @@ export const appRouter = router({
                 rentChargeId: data.rentChargeId === undefined ? current.rentChargeId : data.rentChargeId,
                 securityDepositCents:
                   data.securityDepositCents === undefined ? current.securityDepositCents : data.securityDepositCents,
+                depositTerms: data.depositTerms ?? current.depositTerms,
                 rentDueDay: data.rentDueDay === undefined ? current.rentDueDay : data.rentDueDay,
                 continueMonthToMonthAfterEnd:
                   data.continueMonthToMonthAfterEnd === undefined
@@ -5107,6 +5137,7 @@ export const appRouter = router({
                 monthlyRentCents: parsed.data.monthlyRentCents ?? null,
                 rentChargeId: parsed.data.rentChargeId ?? null,
                 securityDepositCents: parsed.data.securityDepositCents ?? 0,
+                depositTerms: parsed.data.depositTerms ?? [],
                 rentDueDay: parsed.data.rentDueDay ?? 1,
                 continueMonthToMonthAfterEnd: parsed.data.continueMonthToMonthAfterEnd ?? false,
                 billingResponsibility: parsed.data.billingResponsibility ?? null,
@@ -5280,6 +5311,27 @@ export const appRouter = router({
                   select: { timeZone: true, currencyCode: true },
                 });
                 const today = getCalendarDate(new Date(), organization.timeZone);
+                const depositTerms = leaseDepositTermsSchema.safeParse(lease.depositTerms ?? []);
+                if (!depositTerms.success) {
+                  throw new TRPCError({
+                    code: "BAD_REQUEST",
+                    message: "Lease terms: Check the security deposit details.",
+                  });
+                }
+                let depositCharges;
+                try {
+                  depositCharges = planLeaseDeposits({ ...completeLease, depositTerms: depositTerms.data }, today);
+                } catch (error) {
+                  throw new TRPCError({
+                    code: "BAD_REQUEST",
+                    message:
+                      error instanceof Error ? `Lease terms: ${error.message}` : "Check the security deposit details.",
+                  });
+                }
+                if (depositCharges.some(({ payment }) => payment)) {
+                  await requirePermission(tx, ctx.user.role, "invoices", "edit");
+                }
+                const currencyCode = lease.currencyCode ?? organization.currencyCode ?? "USD";
                 const rentCharges = planCompleteLeaseRentCharges({
                   monthlyRentCents: completeLease.monthlyRentCents,
                   rentDueDay: completeLease.rentDueDay,
@@ -5296,11 +5348,24 @@ export const appRouter = router({
                   organizationId,
                   leaseId: lease.id,
                   propertyId: completeLease.propertyId,
-                  currencyCode: lease.currencyCode ?? organization.currencyCode ?? "USD",
+                  currencyCode,
                   rentChargeId,
                   today,
                   charges: rentCharges,
                 });
+                await writeLeaseDepositSchedule(
+                  tx,
+                  {
+                    organizationId,
+                    leaseId: lease.id,
+                    propertyId: completeLease.propertyId,
+                    currencyCode,
+                    today,
+                    billingRevision: 1,
+                    charges: depositCharges,
+                  },
+                  ctx.user,
+                );
                 const status =
                   completeLease.startsOn.toISOString().slice(0, 10) > today
                     ? LeaseStatus.scheduled
@@ -5313,7 +5378,12 @@ export const appRouter = router({
                     archivedAt: null,
                     revision: input.expectedRevision,
                   },
-                  data: { status, revision: { increment: 1 }, rentChargeId: rentChargeId ?? undefined },
+                  data: {
+                    status,
+                    revision: { increment: 1 },
+                    rentChargeId: rentChargeId ?? undefined,
+                    depositTerms: [],
+                  },
                 });
                 if (updated.count !== 1) {
                   throw new TRPCError({ code: "CONFLICT", message: "Lease draft has changed. Reload and try again." });

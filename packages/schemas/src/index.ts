@@ -545,10 +545,25 @@ export const propertySchema = z.object({
   contactPhone: z.string().optional(),
   contactAddress: z.string().optional(),
   notes: legacyNotesSchema,
-  unitCount: z.number().int().nonnegative(),
+  unitCount: z.number().int().nonnegative().describe("Planned unit capacity set on the property."),
   units: z.array(unitDetailsInputSchema).default([]),
   occupiedUnits: z.number().int().nonnegative(),
   status: propertyStatusSchema,
+});
+
+export const propertyUnitMetricsSchema = propertySchema.pick({ unitCount: true }).extend({
+  actualUnitCount: z
+    .number()
+    .int()
+    .nonnegative()
+    .nullable()
+    .describe("Number of saved, unarchived units. Null when unit data is unavailable."),
+  occupiedUnits: z
+    .number()
+    .int()
+    .nonnegative()
+    .nullable()
+    .describe("Number of unarchived units with an active or notice lease. Null when occupancy is unavailable."),
 });
 
 export const tenantSchema = z.object({
@@ -592,6 +607,122 @@ const leaseDraftTenantAllocationsSchema = z
     message: "Each resident can only have one allocation.",
   });
 
+export const invoicePaymentMethods = {
+  cash: "Cash",
+  money_order: "Money order",
+  check: "Check",
+  echeck: "E-Check",
+  cashiers_check: "Cashier’s check",
+  paypal: "PayPal",
+  venmo: "Venmo",
+  zelle: "Zelle",
+  other: "Other",
+} as const;
+
+export function formatPaymentMethod(method: string) {
+  if (Object.hasOwn(invoicePaymentMethods, method)) {
+    return invoicePaymentMethods[method as keyof typeof invoicePaymentMethods];
+  }
+  return method
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+const invoicePaymentMethodSchema = z.enum(
+  Object.keys(invoicePaymentMethods) as Array<keyof typeof invoicePaymentMethods>,
+);
+const depositDateSchema = z.iso.date().refine((date) => date >= "0001-01-01", "Enter a valid date.");
+const depositCentsSchema = z.number().int().positive().max(maxDatabaseInteger);
+
+export const leaseDepositTermsSchema = z
+  .array(
+    z
+      .object({
+        tenantId: idSchema.nullable(),
+        dueOn: depositDateSchema.nullable(),
+        payment: z
+          .object({
+            paidByTenantId: idSchema.nullable(),
+            amountCents: depositCentsSchema.nullable(),
+            paidOn: depositDateSchema.nullable(),
+            paymentMethod: invoicePaymentMethodSchema.nullable(),
+          })
+          .strict()
+          .nullable(),
+      })
+      .strict(),
+  )
+  .max(50)
+  .refine(
+    (terms) => new Set(terms.map(({ tenantId }) => tenantId)).size === terms.length,
+    "Each deposit can only have one set of terms.",
+  );
+
+export type LeaseDepositTerms = z.infer<typeof leaseDepositTermsSchema>[number];
+
+type LeaseDepositBilling = {
+  billingResponsibility: "joint" | "individual";
+  securityDepositCents: number | null;
+  tenantIds: number[];
+  tenantAllocations: Array<{ tenantId: number; depositShareCents: number }>;
+};
+
+export function getLeaseDepositObligations(lease: LeaseDepositBilling) {
+  if (!lease.securityDepositCents || !lease.tenantIds.length) return [];
+  if (lease.billingResponsibility === "joint") {
+    return [
+      {
+        tenantId: null,
+        amountCents: lease.securityDepositCents,
+        recipientTenantIds: [...lease.tenantIds].sort((a, b) => a - b),
+      },
+    ];
+  }
+  return lease.tenantAllocations.flatMap(({ tenantId, depositShareCents }) =>
+    depositShareCents > 0 && lease.tenantIds.includes(tenantId)
+      ? [{ tenantId, amountCents: depositShareCents, recipientTenantIds: [tenantId] }]
+      : [],
+  );
+}
+
+export function planLeaseDeposits(
+  lease: LeaseDepositBilling & { allowPartialPayments: boolean; depositTerms: LeaseDepositTerms[] },
+  today?: string,
+) {
+  return getLeaseDepositObligations(lease).map(({ tenantId, amountCents, recipientTenantIds }) => {
+    const terms = lease.depositTerms.find((row) => row.tenantId === tenantId);
+    if (!terms?.dueOn) throw new Error("Enter a due date for each security deposit.");
+
+    let payment;
+    if (terms.payment) {
+      const { paidByTenantId, amountCents: paidCents, paidOn, paymentMethod } = terms.payment;
+      if (!paidByTenantId || !recipientTenantIds.includes(paidByTenantId)) {
+        throw new Error("Select a resident responsible for each collected deposit.");
+      }
+      if (!paidOn || !paymentMethod) throw new Error("Enter a payment date and method for each collected deposit.");
+      if (today && paidOn > today) throw new Error("A deposit payment date cannot be in the future.");
+      if (!paidCents || paidCents > amountCents) {
+        throw new Error("Enter a payment amount greater than zero and no more than the deposit due.");
+      }
+      if (!lease.allowPartialPayments && paidCents !== amountCents) {
+        throw new Error("This lease requires each deposit to be paid in full.");
+      }
+      payment = { paidByTenantId, amountCents: paidCents, paidOn, paymentMethod };
+    }
+    return {
+      sourceKey: `deposit:${tenantId ?? "joint"}`,
+      primaryTenantId: recipientTenantIds[0]!,
+      recipientTenantIds,
+      amountCents,
+      dueOn: terms.dueOn,
+      periodStartsOn: terms.dueOn,
+      periodEndsOn: terms.dueOn,
+      payment,
+    };
+  });
+}
+
 const leaseDraftDataFieldsSchema = z.object({
   propertyId: idSchema.nullable().optional(),
   unitId: idSchema.nullable().optional(),
@@ -602,6 +733,7 @@ const leaseDraftDataFieldsSchema = z.object({
   monthlyRentCents: z.number().int().positive().max(maxDatabaseInteger).nullable().optional(),
   rentChargeId: idSchema.nullable().optional(),
   securityDepositCents: z.number().int().nonnegative().max(maxDatabaseInteger).nullable().optional(),
+  depositTerms: leaseDepositTermsSchema.optional(),
   rentDueDay: z.number().int().min(1).max(31).optional(),
   continueMonthToMonthAfterEnd: z.boolean().optional(),
   billingResponsibility: leaseBillingResponsibilitySchema.nullable().optional(),
@@ -728,13 +860,6 @@ function validateLeaseTenantAllocations(lease: LeaseTenantBillingValues, ctx: z.
   }
 
   if (lease.billingResponsibility === "joint") {
-    if (lease.monthlyRentCents + lease.securityDepositCents > maxDatabaseInteger) {
-      ctx.addIssue({
-        code: "custom",
-        message: "The first invoice total exceeds the maximum supported amount.",
-        path: ["securityDepositCents"],
-      });
-    }
     if (lease.tenantAllocations.length > 0) {
       ctx.addIssue({
         code: "custom",
@@ -777,17 +902,6 @@ function validateLeaseTenantAllocations(lease: LeaseTenantBillingValues, ctx: z.
     ctx.addIssue({
       code: "custom",
       message: "Tenant deposit allocations must equal the security deposit.",
-      path: ["tenantAllocations"],
-    });
-  }
-  if (
-    lease.tenantAllocations.some(
-      (allocation) => allocation.rentShareCents + allocation.depositShareCents > maxDatabaseInteger,
-    )
-  ) {
-    ctx.addIssue({
-      code: "custom",
-      message: "The first invoice total exceeds the maximum supported amount.",
       path: ["tenantAllocations"],
     });
   }
@@ -920,7 +1034,7 @@ export const recordInvoicePaymentInputSchema = z.object({
   amountCents: z.number().int().positive(),
   paidOn: z.coerce.date(),
   paidByTenantId: idSchema,
-  paymentMethod: z.enum(["cash", "money_order", "check", "cashiers_check", "paypal", "venmo", "zelle", "other"]),
+  paymentMethod: invoicePaymentMethodSchema,
 });
 export const recordInvoicePaymentsInputSchema = z.object({
   id: idSchema,

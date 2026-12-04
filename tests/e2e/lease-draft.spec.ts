@@ -649,6 +649,56 @@ test("resumes a draft and creates the same lease from Review", async ({ page }) 
     await page.locator("#lease-start-date").click();
     await page.locator(`[data-day="${startDate}"]`).click();
     await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(page.getByText("Enter a due date for each security deposit.")).toBeVisible();
+    const futureDate = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    await page.getByLabel("Due date", { exact: true }).fill(futureDate);
+    await page.getByRole("checkbox", { name: "Already collected" }).check();
+    await expect(page.getByLabel("Paid by")).toHaveValue(String(createdTenantId));
+    const collectedAmount = page.getByLabel("Amount collected");
+    await expect(collectedAmount).toHaveValue("500.00");
+    await collectedAmount.fill("");
+    await collectedAmount.pressSequentially("125.50");
+    await expect(collectedAmount).toHaveValue("125.50");
+    const paymentDate = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const paymentDateInput = page.getByLabel("Payment date");
+    await paymentDateInput.fill(futureDate);
+    await page.getByLabel("Payment method").selectOption({ label: "E-Check" });
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(page.getByText("A deposit payment date cannot be in the future.")).toBeVisible();
+    await paymentDateInput.fill(paymentDate);
+    const recoveredTerms = [
+      {
+        tenantId: null,
+        dueOn: futureDate,
+        payment: { paidByTenantId: createdTenantId, amountCents: 25_000, paidOn: paymentDate, paymentMethod: "echeck" },
+      },
+    ];
+    await expect
+      .poll(async () => {
+        const savedDraft = await prisma.lease.findUniqueOrThrow({ where: { id: leaseId } });
+        return savedDraft.depositTerms;
+      })
+      .toMatchObject([{ payment: { amountCents: 12_550, paidOn: paymentDate, paymentMethod: "echeck" } }]);
+    await prisma.lease.update({
+      where: { id: leaseId },
+      data: { depositTerms: recoveredTerms, revision: { increment: 1 } },
+    });
+    await collectedAmount.fill("300");
+    await expect(page.getByRole("button", { name: "Reload latest draft" })).toBeVisible();
+    await page.getByRole("button", { name: "Reload latest draft" }).click();
+    await expect(collectedAmount).toHaveValue("250.00");
+    await page.getByRole("tab", { name: /Residents/ }).click();
+    const depositAmount = page.getByLabel("Security deposit", { exact: true });
+    await depositAmount.fill("550");
+    await depositAmount.blur();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(page.getByLabel("Due date", { exact: true })).toHaveValue(futureDate);
+    await expect(page.getByRole("checkbox", { name: "Already collected" })).not.toBeChecked();
+    await page.getByRole("checkbox", { name: "Already collected" }).check();
+    await expect(collectedAmount).toHaveValue("550.00");
+    await paymentDateInput.fill(paymentDate);
+    await page.getByLabel("Payment method").selectOption({ label: "E-Check" });
+    await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Review lease" })).toBeVisible();
 
     const draftSearch = new URL(page.url()).search;
@@ -665,10 +715,15 @@ test("resumes a draft and creates the same lease from Review", async ({ page }) 
       tenantAllocations: [],
     });
     await expect(page.getByText("12 invoices planned", { exact: false })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Security deposit invoices" })).toBeVisible();
+    await expect(page.getByText("$550.00 · $550.00 collected")).toBeVisible();
     await page.getByRole("button", { name: "Finalize lease" }).click();
     await expect(page).toHaveURL(new RegExp(`/leases/${leaseId}$`));
     await expect(page.getByText("1st of each month").first()).toBeVisible();
-    const invoices = await prisma.invoice.findMany({ where: { leaseId }, orderBy: { periodStartsOn: "asc" } });
+    const invoices = await prisma.invoice.findMany({
+      where: { leaseId, isSecurityDeposit: false },
+      orderBy: { periodStartsOn: "asc" },
+    });
     expect(
       invoices.map(({ sourceKey, amountCents, dueOn, periodStartsOn, periodEndsOn }) => ({
         sourceKey,
@@ -686,6 +741,21 @@ test("resumes a draft and creates the same lease from Review", async ({ page }) 
         periodEndsOn,
       })),
     );
+    const deposits = await prisma.invoice.findMany({
+      where: { leaseId, isSecurityDeposit: true },
+      include: { payments: true },
+    });
+    expect(deposits).toHaveLength(1);
+    expect(deposits[0]).toMatchObject({
+      dueOn: new Date(futureDate),
+      status: "paid",
+      balanceCents: 0,
+      payments: [
+        { tenantId: createdTenantId, amountCents: 55_000, paidOn: new Date(paymentDate), paymentMethod: "echeck" },
+      ],
+    });
+    await page.goto(`/o/${organizationSlug}/income/invoices/${deposits[0]!.id}`);
+    await expect(page.getByText("E-Check", { exact: true })).toBeVisible();
   } finally {
     try {
       await prisma.$transaction(async (tx) => {
@@ -705,6 +775,7 @@ test("resumes a draft and creates the same lease from Review", async ({ page }) 
               });
             }
             await tx.outboxEvent.deleteMany({ where: { idempotencyKey: `lease:${lease.id}:activate` } });
+            await tx.invoicePayment.deleteMany({ where: { invoice: { leaseId: lease.id } } });
             await tx.lease.delete({ where: { id: lease.id } });
           }
         }

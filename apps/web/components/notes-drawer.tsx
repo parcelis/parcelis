@@ -58,7 +58,7 @@ type NotesDrawerProps = {
   propertySummary?: {
     name: string;
     addressLines: string[];
-    unitCount: number;
+    unitCount: number | null;
   };
   maintenanceSummary?: {
     propertyName: string;
@@ -365,7 +365,7 @@ export function NotesDrawer({
               </div>
               <div className="border-white/15 md:border-l md:pl-8">
                 <p className="text-xs font-semibold uppercase text-white/55">Units</p>
-                <p className="mt-1 text-base font-semibold text-white">{propertySummary.unitCount}</p>
+                <p className="mt-1 text-base font-semibold text-white">{propertySummary.unitCount ?? "Unavailable"}</p>
               </div>
             </div>
           ) : unitSummary ? (

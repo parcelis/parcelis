@@ -32,6 +32,10 @@ test(
       throw error;
     });
     let prisma: PrismaClient | undefined;
+    const protectedTenant = {
+      code: "CONFLICT",
+      message: /cannot be deleted because they have a finalized lease or billing history/,
+    };
 
     try {
       prisma = new PrismaClient({
@@ -71,6 +75,7 @@ test(
       const futureYear = new Date().getUTCFullYear() + 1;
       const futureStart = new Date(Date.UTC(futureYear, 0, 1));
       const futureEnd = new Date(Date.UTC(futureYear, 11, 31));
+      const paymentDate = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
       const createDraft = async (unitName: string, startsOn = futureStart, endsOn = futureEnd) => {
         const unit = await prisma!.unit.create({
           data: { propertyId: property.id, name: unitName, marketRateCents: 120_000 },
@@ -101,6 +106,61 @@ test(
         session: { user: { id: 1, role: "administrator" } },
         organization: { organizationId: organization.id, organization },
       } as unknown as Context);
+
+      await t.test("property counts follow saved units and distinct occupied units", async () => {
+        const propertyInput = {
+          name: "Property occupancy",
+          address: { line1: "2 Test Street", city: "Test City", region: "IL", postalCode: "60000" },
+          propertyType: "Apartment" as const,
+          unitCount: 4,
+        };
+        const created = await caller.properties.create(propertyInput);
+        const checkCounts = async (planned: number, actual: number, occupied: number) => {
+          const listItem = (await caller.properties.list()).find(({ id }) => id === created.id);
+          const detail = await caller.properties.byId({ id: created.id });
+          for (const result of [listItem, detail]) {
+            assert.ok(result);
+            assert.equal(result.unitCount, planned);
+            assert.equal(result.actualUnitCount, actual);
+            assert.equal(result.occupiedUnits, occupied);
+            assert.equal(result.units.filter(({ isOccupied }) => isOccupied).length, occupied);
+          }
+        };
+        await checkCounts(4, 0, 0);
+
+        const unitInput = { marketRateCents: 125_000, unitType: "Residential" as const };
+        const firstUnit = await caller.units.create({ ...unitInput, propertyId: created.id, name: "A" });
+        const secondUnit = await caller.units.create({ ...unitInput, propertyId: created.id, name: "B" });
+        const leaseData = { organizationId: organization.id, propertyId: created.id, unitId: firstUnit.id };
+        const scheduled = await prisma!.lease.create({ data: { ...leaseData, status: "scheduled" } });
+        await checkCounts(4, 2, 0);
+
+        await prisma!.lease.update({ where: { id: scheduled.id }, data: { status: "active" } });
+        const notice = await prisma!.lease.create({ data: { ...leaseData, status: "notice" } });
+        await checkCounts(4, 2, 1);
+
+        await caller.leases.archive({ id: scheduled.id });
+        await prisma!.lease.update({ where: { id: notice.id }, data: { status: "ended" } });
+        await checkCounts(4, 2, 1);
+        await caller.leases.reactivate({ id: scheduled.id });
+
+        await prisma!.unit.update({ where: { id: firstUnit.id }, data: { archivedAt: new Date() } });
+        await checkCounts(4, 1, 0);
+        await prisma!.unit.update({ where: { id: firstUnit.id }, data: { archivedAt: null } });
+
+        await caller.units.delete({ id: secondUnit.id });
+        await checkCounts(4, 1, 1);
+        await caller.properties.update({
+          ...propertyInput,
+          id: created.id,
+          unitCount: 6,
+          units: [{ ...unitInput, id: firstUnit.id, name: firstUnit.name }],
+        });
+        await checkCounts(6, 1, 1);
+        await prisma!.lease.update({ where: { id: scheduled.id }, data: { status: "ended" } });
+        await checkCounts(6, 1, 0);
+      });
+
       const input = { leaseId: lease.id, expectedRevision: 4 };
       const [first, second] = await Promise.all([
         caller.leases.finalizeDraft(input),
@@ -118,6 +178,192 @@ test(
           lastName: "Resident",
           email: `new-${testId}@example.test`,
         },
+      });
+      await t.test("settles a shared deposit once alongside the same-day rent invoice", async () => {
+        const depositLease = await createDraft("Shared deposit");
+        const dueOn = futureStart.toISOString().slice(0, 10);
+        const revision = await caller.leases.updateDraft({
+          leaseId: depositLease.id,
+          expectedRevision: 4,
+          data: {
+            tenantIds: [tenant.id, nextResident.id],
+            securityDepositCents: 50_001,
+            depositTerms: [
+              {
+                tenantId: null,
+                dueOn,
+                payment: {
+                  paidByTenantId: nextResident.id,
+                  amountCents: 50_001,
+                  paidOn: paymentDate,
+                  paymentMethod: "check",
+                },
+              },
+            ],
+          },
+        });
+        assert.equal(await prisma!.invoice.count({ where: { leaseId: depositLease.id } }), 0);
+        const input = { leaseId: depositLease.id, expectedRevision: revision.revision };
+        await prisma!.rolePermission.createMany({
+          data: [
+            { role: "property_owner", resource: "leases", canCreate: true, canEdit: true },
+            { role: "property_owner", resource: "properties", canView: true },
+            { role: "property_owner", resource: "units", canView: true },
+            { role: "property_owner", resource: "tenants", canView: true },
+            { role: "property_owner", resource: "invoices", canCreate: true },
+          ],
+        });
+        const invoiceCreator = appRouter.createCaller({
+          prisma,
+          session: { user: { id: 2, role: "property_owner" } },
+          organization: { organizationId: organization.id, organization },
+        } as unknown as Context);
+        await assert.rejects(invoiceCreator.leases.finalizeDraft(input), {
+          code: "FORBIDDEN",
+          message: /cannot edit invoices/,
+        });
+        assert.equal(await prisma!.invoice.count({ where: { leaseId: depositLease.id } }), 0);
+        const results = await Promise.all([caller.leases.finalizeDraft(input), caller.leases.finalizeDraft(input)]);
+        for (const result of results) {
+          assert.deepEqual(result.invoiceSummary, { invoiceCount: 12, rentTotalCents: 1_440_000 });
+        }
+        const invoices = await prisma!.invoice.findMany({
+          where: { leaseId: depositLease.id, periodStartsOn: futureStart },
+          include: { payments: true, items: true, recipients: { orderBy: { tenantId: "asc" } } },
+        });
+        assert.equal(invoices.length, 2);
+        const deposit = invoices.find(({ isSecurityDeposit }) => isSecurityDeposit)!;
+        assert.equal(deposit.sourceKey, "deposit:joint");
+        assert.equal(deposit.dueOn.toISOString().slice(0, 10), dueOn);
+        assert.equal(deposit.currencyCode, "EUR");
+        assert.equal(deposit.items[0]?.item, "Security deposit");
+        assert.deepEqual(
+          deposit.recipients.map(({ tenantId }) => tenantId),
+          [tenant.id, nextResident.id],
+        );
+        assert.equal(deposit.status, "paid");
+        assert.equal(deposit.balanceCents, 0);
+        assert.equal(deposit.paidByTenantId, nextResident.id);
+        assert.equal(deposit.paidOn?.toISOString().slice(0, 10), paymentDate);
+        assert.equal(deposit.paymentMethod, "check");
+        assert.deepEqual(
+          deposit.payments.map(({ tenantId, amountCents, paymentMethod, paidOn }) => ({
+            tenantId,
+            amountCents,
+            paymentMethod,
+            paidOn: paidOn.toISOString().slice(0, 10),
+          })),
+          [{ tenantId: nextResident.id, amountCents: 50_001, paymentMethod: "check", paidOn: paymentDate }],
+        );
+        assert.equal(
+          await prisma!.activityEvent.count({
+            where: { subjectType: "invoice", subjectId: deposit.id, action: "invoice.payment_recorded" },
+          }),
+          1,
+        );
+        await assert.rejects(caller.invoices.delete({ id: deposit.id }), {
+          code: "BAD_REQUEST",
+          message: /payment history/,
+        });
+      });
+
+      await t.test("keeps individual deposit balances and allows a same-day rent amendment", async () => {
+        const depositLease = await createDraft("Individual deposits");
+        const firstDueOn = futureStart.toISOString().slice(0, 10);
+        const secondDueOn = `${futureYear}-02-01`;
+        const updated = await caller.leases.updateDraft({
+          leaseId: depositLease.id,
+          expectedRevision: 4,
+          data: {
+            tenantIds: [tenant.id, nextResident.id],
+            billingResponsibility: "individual",
+            securityDepositCents: 10_001,
+            allowPartialPayments: true,
+            tenantAllocations: [
+              { tenantId: tenant.id, rentShareCents: 60_000, depositShareCents: 5001 },
+              { tenantId: nextResident.id, rentShareCents: 60_000, depositShareCents: 5000 },
+            ],
+            depositTerms: [
+              { tenantId: tenant.id, dueOn: firstDueOn, payment: null },
+              {
+                tenantId: nextResident.id,
+                dueOn: secondDueOn,
+                payment: {
+                  paidByTenantId: nextResident.id,
+                  amountCents: 1500,
+                  paidOn: paymentDate,
+                  paymentMethod: "cash",
+                },
+              },
+            ],
+          },
+        });
+        const finalized = await caller.leases.finalizeDraft({
+          leaseId: depositLease.id,
+          expectedRevision: updated.revision,
+        });
+        const deposits = await prisma!.invoice.findMany({
+          where: { leaseId: depositLease.id, isSecurityDeposit: true },
+          orderBy: { dueOn: "asc" },
+          include: { payments: true, recipients: true },
+        });
+        assert.deepEqual(
+          deposits.map((invoice) => ({
+            dueOn: invoice.dueOn.toISOString().slice(0, 10),
+            amountCents: invoice.amountCents,
+            balanceCents: invoice.balanceCents,
+            status: invoice.status,
+            paidOn: invoice.paidOn,
+            recipientIds: invoice.recipients.map(({ tenantId }) => tenantId),
+            payments: invoice.payments.map(({ amountCents }) => amountCents),
+          })),
+          [
+            {
+              dueOn: firstDueOn,
+              amountCents: 5001,
+              balanceCents: 5001,
+              status: "open",
+              paidOn: null,
+              recipientIds: [tenant.id],
+              payments: [],
+            },
+            {
+              dueOn: secondDueOn,
+              amountCents: 5000,
+              balanceCents: 3500,
+              status: "open",
+              paidOn: null,
+              recipientIds: [nextResident.id],
+              payments: [1500],
+            },
+          ],
+        );
+        const amendment = {
+          leaseId: depositLease.id,
+          expectedRevision: finalized.revision,
+          effectiveOn: secondDueOn,
+          endsOn: futureEnd.toISOString().slice(0, 10),
+          monthlyRentCents: 140_000,
+          rentDueDay: 1,
+          billingResponsibility: "individual" as const,
+          tenantIds: [tenant.id, nextResident.id],
+          tenantAllocations: [
+            { tenantId: tenant.id, rentShareCents: 70_000, depositShareCents: 5001 },
+            { tenantId: nextResident.id, rentShareCents: 70_000, depositShareCents: 5000 },
+          ],
+          reason: "Increase rent from February",
+        };
+        const preview = await caller.leases.previewAmendment(amendment);
+        await caller.leases.applyAmendment({ ...amendment, previewToken: preview.previewToken });
+        const revisedMonth = await prisma!.invoice.findMany({
+          where: { leaseId: depositLease.id, tenantId: nextResident.id, periodStartsOn: new Date(secondDueOn) },
+          orderBy: { isSecurityDeposit: "asc" },
+          select: { isSecurityDeposit: true, amountCents: true, balanceCents: true },
+        });
+        assert.deepEqual(revisedMonth, [
+          { isSecurityDeposit: false, amountCents: 70_000, balanceCents: 70_000 },
+          { isSecurityDeposit: true, amountCents: 5000, balanceCents: 3500 },
+        ]);
       });
       const effectiveOn = `${futureYear}-02-01`;
       const amendment = {
@@ -208,7 +454,7 @@ test(
         (await caller.leases.byId({ id: lease.id }))?.tenants.map(({ id }) => id),
         [tenant.id],
       );
-      await assert.rejects(caller.tenants.delete({ id: nextResident.id }), /last current or scheduled resident/);
+      await assert.rejects(caller.tenants.delete({ id: nextResident.id }), protectedTenant);
       const memberships = await prisma.leaseTenant.findMany({ where: { leaseId: lease.id } });
       const effectiveRoster = await prisma.leaseTenant.findMany({
         where: { leaseId: lease.id, ...leaseRosterWhere(effectiveOn) },
@@ -318,7 +564,7 @@ test(
 
       t.mock.timers.enable({ apis: ["Date"], now: new Date(`${effectiveOn}T12:00:00Z`).getTime() });
       try {
-        await assert.rejects(caller.tenants.delete({ id: nextResident.id }), /last current or scheduled resident/);
+        await assert.rejects(caller.tenants.delete({ id: nextResident.id }), protectedTenant);
         const returning = {
           ...amendment,
           expectedRevision: 6,
@@ -395,6 +641,7 @@ test(
       await caller.leases.finalizeDraft({ leaseId: sharedLease.id, expectedRevision: 4 });
       const jointInvoice = await prisma.invoice.findFirstOrThrow({
         where: { leaseId: sharedLease.id, periodStartsOn: futureStart },
+        include: { recipients: { orderBy: { tenantId: "asc" } } },
       });
       assert.equal(jointInvoice.tenantId, formerPrimary.id);
       const individualAmendment = {
@@ -405,10 +652,14 @@ test(
       };
       const individualPreview = await caller.leases.previewAmendment(individualAmendment);
       await caller.leases.applyAmendment({ ...individualAmendment, previewToken: individualPreview.previewToken });
-      await caller.tenants.delete({ id: formerPrimary.id });
-      const preservedJoint = await prisma.invoice.findUniqueOrThrow({ where: { id: jointInvoice.id } });
-      assert.equal(preservedJoint.tenantId, remainingResident.id);
-      assert.equal(preservedJoint.amountCents, jointInvoice.amountCents);
+      await assert.rejects(caller.tenants.delete({ id: formerPrimary.id }), protectedTenant);
+      assert.deepEqual(
+        await prisma.invoice.findUniqueOrThrow({
+          where: { id: jointInvoice.id },
+          include: { recipients: { orderBy: { tenantId: "asc" } } },
+        }),
+        jointInvoice,
+      );
 
       const rollingLease = await createDraft("Rolling lease", new Date(Date.UTC(futureYear - 2, 0, 1)));
       await prisma.lease.update({

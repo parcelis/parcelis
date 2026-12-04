@@ -34,6 +34,7 @@ type EntityLifecycleControlsProps = {
   entityLabel: string;
   isArchived: boolean;
   isAvailable: boolean;
+  isDeletionBlocked?: (error: Error) => boolean;
   onArchive: () => Promise<unknown>;
   onArchiveSuccess: () => Promise<void>;
   onDelete: () => Promise<unknown>;
@@ -57,6 +58,7 @@ export function EntityLifecycleControls({
   entityLabel,
   isArchived,
   isAvailable,
+  isDeletionBlocked,
   onArchive,
   onArchiveSuccess,
   onDelete,
@@ -85,6 +87,7 @@ export function EntityLifecycleControls({
       await onDeleteSuccess();
     },
   });
+  const deletionBlocked = deleteMutation.error && isDeletionBlocked?.(deleteMutation.error);
   const handleArchiveDialogOpenChange = (open: boolean) => {
     setIsArchiveDialogOpen(open);
     if (!open) archiveMutation.reset();
@@ -136,15 +139,31 @@ export function EntityLifecycleControls({
             <Button onClick={() => handleDeleteDialogOpenChange(false)} type="button" variant="secondary">
               {cancelDeleteLabel}
             </Button>
-            <Button
-              disabled={deleteMutation.isPending}
-              onClick={() => deleteMutation.mutate()}
-              type="button"
-              variant="destructive"
-            >
-              {deleteMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-              Delete
-            </Button>
+            {deletionBlocked && canArchive && !isArchived ? (
+              <Button
+                onClick={() => {
+                  handleDeleteDialogOpenChange(false);
+                  handleArchiveDialogOpenChange(true);
+                }}
+                type="button"
+              >
+                Archive instead
+              </Button>
+            ) : !deletionBlocked ? (
+              <Button
+                disabled={deleteMutation.isPending}
+                onClick={() => deleteMutation.mutate()}
+                type="button"
+                variant="destructive"
+              >
+                {deleteMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+                Delete
+              </Button>
+            ) : null}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

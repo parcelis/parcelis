@@ -548,6 +548,7 @@ for (const code of ["P2034", "P2025"] as const) {
 test("archiving hides leases from property collections while preserving history and metrics", async () => {
   const leases = ["active", "notice", "ended"].map((status, index) => ({
     id: index + 1,
+    unitId: index + 1,
     archivedAt: null as Date | null,
     status,
     startsOn: new Date("2025-01-01"),
@@ -568,8 +569,14 @@ test("archiving hides leases from property collections while preserving history 
     id: 1,
     legacyNotes: null,
     imageObjectKey: null,
-    occupiedUnits: 2,
-    units: [],
+    units: leases.map(({ unitId, unit }) => ({
+      id: unitId,
+      name: unit.name,
+      archivedAt: null,
+      bathrooms: null,
+      amenities: [],
+      utilities: [],
+    })),
     maintenanceTickets: [],
     leases,
   };
