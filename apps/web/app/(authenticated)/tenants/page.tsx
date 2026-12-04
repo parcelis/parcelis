@@ -188,7 +188,9 @@ export default function TenantsPage() {
   const [deleteTenant, setDeleteTenant] = React.useState<TenantListItem | null>(null);
   const [editTenant, setEditTenant] = React.useState<TenantListItem | null>(null);
   const editTenantIdRef = React.useRef<number | null>(null);
-  editTenantIdRef.current = editTenant?.id ?? null;
+  React.useEffect(() => {
+    editTenantIdRef.current = editTenant?.id ?? null;
+  }, [editTenant]);
   const [isTenantDrawerOpen, setIsTenantDrawerOpen] = React.useState(false);
   const [notesTenant, setNotesTenant] = React.useState<TenantListItem | null>(null);
   const [editForm, setEditForm] = React.useState<TenantFormState>(initialTenantFormState);
