@@ -1,0 +1,37 @@
+apps/web/components/account-info-card.tsx
+  s_959b8bc7b9a930::t_95f54a58e2b0f0 38,42-43,45-46,52
+  s_959b8bc7b9a930::t_02449257402dd0 44,47-49,51,53-54,58-62,72-73,75
+  s_959b8bc7b9a930::t_98e80316cfb087 63-68
+apps/api/src/modules/login-rate-limit.ts
+  s_959b8bc7b9a930::t_ec5dd7d5aaecba 61-77
+apps/api/src/tests/auth/email-change.integration.ts
+  s_959b8bc7b9a930::t_4398a8dacab6b4 130-132,150-152
+apps/api/src/tests/api-tokens/api-token-rate-limit.test.ts
+  s_959b8bc7b9a930::t_cdad5709010a59 5,45-54
+  s_959b8bc7b9a930::t_ed4a89af646599 55
+apps/api/src/router/auth.router.ts
+  s_959b8bc7b9a930::t_40d63b0169a8ab 3,365-369,409,426,430,433-444
+  s_959b8bc7b9a930::t_3d9b183a68f17e 407
+apps/web/app/confirm-email-change/page.tsx
+  s_959b8bc7b9a930::t_e1af26b7c6a8c3 10-11,26,34-37
+apps/api/src/router/app.router.ts
+  s_959b8bc7b9a930::t_c87487c2f06b98 1537-1542,1544
+packages/schemas/src/index.ts
+  s_959b8bc7b9a930::t_628768688afdad 306-308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45b0a19bf0db7021ef4f1a5b01a3bb60934d8207",
+  "prompts": {},
+  "sessions": {
+    "s_959b8bc7b9a930": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "dbb513cf-ccf1-4a26-9977-61dde1184854",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
