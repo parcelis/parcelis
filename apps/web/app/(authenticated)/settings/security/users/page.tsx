@@ -7,6 +7,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import {
   EllipsisVertical,
+  KeyRound,
   Mail,
   Pencil,
   Phone,
@@ -63,8 +64,10 @@ function UserActionsMenu({
   canDelete,
   canEdit,
   canManage,
+  canResetPassword,
   onDelete,
   onEdit,
+  onResetPassword,
   onToggleAccountStatus,
   user,
 }: {
@@ -72,8 +75,10 @@ function UserActionsMenu({
   canDelete: boolean;
   canEdit: boolean;
   canManage: boolean;
+  canResetPassword: boolean;
   onDelete: () => void;
   onEdit: () => void;
+  onResetPassword: () => void;
   onToggleAccountStatus: () => void;
   user: UserListItem;
 }) {
@@ -97,6 +102,12 @@ function UserActionsMenu({
           <DropdownMenuItem onSelect={onEdit}>
             <Pencil className="h-4 w-4 text-parcelis-green" />
             Edit
+          </DropdownMenuItem>
+        ) : null}
+        {canResetPassword ? (
+          <DropdownMenuItem onSelect={onResetPassword}>
+            <KeyRound className="h-4 w-4 text-parcelis-green" />
+            Send reset link
           </DropdownMenuItem>
         ) : null}
         {canArchive ? (
@@ -147,11 +158,13 @@ export default function SettingsPage() {
   const [editUser, setEditUser] = React.useState<UserListItem | null>(null);
   const [disableUser, setDisableUser] = React.useState<UserListItem | null>(null);
   const [deleteUser, setDeleteUser] = React.useState<UserListItem | null>(null);
+  const [resetUser, setResetUser] = React.useState<UserListItem | null>(null);
+  const resetDialogTitleId = React.useId();
+  const resetDialogDescriptionId = React.useId();
   const [isCreateUserDrawerOpen, setIsCreateUserDrawerOpen] = React.useState(false);
   const [createUserForm, setCreateUserForm] = React.useState(initialCreateUserFormState);
   const [editForm, setEditForm] = React.useState<EditUserFormState>({
     name: "",
-    email: "",
     phone: "",
     role: "property_manager",
   });
@@ -186,6 +199,13 @@ export default function SettingsPage() {
       );
     },
   });
+  const resetPasswordMutation = useMutation({
+    mutationFn: (user: UserListItem) => apiClient.users.requestPasswordReset.mutate({ id: user.id }),
+    onSuccess: (_result, user) => {
+      setResetUser(null);
+      toast.success(`Password reset email queued for ${user.name}.`);
+    },
+  });
   const deleteUserMutation = useMutation({
     mutationFn: (user: UserListItem) => apiClient.users.delete.mutate({ id: user.id }),
     onSuccess: async (_result, user) => {
@@ -211,7 +231,6 @@ export default function SettingsPage() {
     updateUserRequest.reset();
     setEditForm({
       name: user.name,
-      email: user.email,
       phone: user.phone ?? "",
       role: user.role ?? "property_manager",
     });
@@ -236,6 +255,7 @@ export default function SettingsPage() {
         open={isCreateUserDrawerOpen}
       />
       <EditUserDrawer
+        email={editUser?.email ?? ""}
         availableRoles={availableUserRoles}
         error={updateUserRequest.error}
         form={editForm}
@@ -245,6 +265,46 @@ export default function SettingsPage() {
         onSubmit={() => editUser && updateUserRequest.mutate({ ...editForm, id: editUser.id })}
         open={Boolean(editUser)}
       />
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open && !resetPasswordMutation.isPending) setResetUser(null);
+        }}
+        open={Boolean(resetUser)}
+      >
+        <AlertDialogContent aria-describedby={resetDialogDescriptionId} aria-labelledby={resetDialogTitleId}>
+          <AlertDialogHeader>
+            <AlertDialogTitle id={resetDialogTitleId}>Send password reset link?</AlertDialogTitle>
+            <AlertDialogDescription id={resetDialogDescriptionId}>
+              Parcelis will email a link to {resetUser?.name} at their current sign-in address. The link expires in 30
+              minutes.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {resetPasswordMutation.error ? (
+            <p className="mt-4 text-sm text-red-700" role="alert">
+              {resetPasswordMutation.error.message}
+            </p>
+          ) : null}
+          <AlertDialogFooter>
+            <Button
+              className="min-w-40"
+              disabled={resetPasswordMutation.isPending}
+              onClick={() => setResetUser(null)}
+              type="button"
+              variant="secondary"
+            >
+              Cancel
+            </Button>
+            <Button
+              className="min-w-40"
+              disabled={resetPasswordMutation.isPending}
+              onClick={() => resetUser && resetPasswordMutation.mutate(resetUser)}
+              type="button"
+            >
+              {resetPasswordMutation.isPending ? "Queuing…" : "Send reset link"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog
         onOpenChange={(open) => {
           if (!open) {
@@ -468,8 +528,13 @@ export default function SettingsPage() {
                                 canDelete={canDeleteUsers}
                                 canEdit={canEditUsers}
                                 canManage={isAdministrator || user.role !== "administrator"}
+                                canResetPassword={isAdministrator && user.accountStatus === "active"}
                                 onDelete={() => openDeleteDialog(user)}
                                 onEdit={() => openEdit(user)}
+                                onResetPassword={() => {
+                                  resetPasswordMutation.reset();
+                                  setResetUser(user);
+                                }}
                                 onToggleAccountStatus={() => openAccountStatusDialog(user)}
                                 user={user}
                               />

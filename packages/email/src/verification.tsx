@@ -9,8 +9,10 @@ export type SendVerificationEmailInput = {
   verificationUrl: string;
 };
 
-export async function renderVerificationEmail(verificationUrl: string) {
-  const html = await render(<AccountVerificationEmail verificationUrl={verificationUrl} />);
+export async function renderVerificationEmail(verificationUrl: string, options?: { emailChange: boolean }) {
+  const html = await render(
+    <AccountVerificationEmail verificationUrl={verificationUrl} emailChange={options?.emailChange} />,
+  );
   const text = toPlainText(html);
 
   return { html, text };

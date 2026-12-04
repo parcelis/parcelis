@@ -11,15 +11,21 @@ test("change password records the time used to invalidate existing JWTs", async 
   resetRateLimits();
   const currentPassword = fixturePassword("current");
   let update: { where: { id: number }; data: { passwordHash: string; passwordChangedAt: Date } } | undefined;
+  const transaction = {
+    $queryRaw: async () => [],
+    user: {
+      findUnique: async () => ({ passwordHash: await hashPassword(currentPassword) }),
+      updateMany: async (args: typeof update) => {
+        update = args;
+        return { count: 1 };
+      },
+    },
+    pendingEmailChange: { deleteMany: async () => ({ count: 1 }) },
+  };
   const caller = appRouter.createCaller({
     prisma: {
-      user: {
-        findUnique: async () => ({ passwordHash: await hashPassword(currentPassword) }),
-        update: async (args: typeof update) => {
-          update = args;
-          return {};
-        },
-      },
+      ...transaction,
+      $transaction: async (callback: (tx: typeof transaction) => Promise<unknown>) => callback(transaction),
     },
     req: { headers: {}, ip: "127.0.0.1" },
     session: { userId: 7, user: { id: 7 } },
@@ -44,6 +50,8 @@ test("reset password records the time used to invalidate existing JWTs", async (
   let passwordUpdate: { passwordHash: string; passwordChangedAt: Date } | undefined;
   let tokenUsedAt: Date | undefined;
   const transaction = {
+    $queryRaw: async () => [],
+    pendingEmailChange: { deleteMany: async () => ({ count: 1 }) },
     passwordResetToken: {
       updateMany: async ({
         where,

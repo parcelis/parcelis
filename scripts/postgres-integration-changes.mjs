@@ -72,6 +72,8 @@ export function selectPostgresIntegrationSuites(files, force = false) {
               (prefix) => file.startsWith(prefix),
             ) ||
             [
+              "apps/api/src/tests/auth/email-change.integration.ts",
+              "apps/api/src/router/app.router.ts",
               "apps/api/src/router/auth.router.ts",
               "apps/api/src/router/installation-license.router.ts",
               "apps/api/src/router/trpc.ts",
@@ -84,6 +86,7 @@ export function selectPostgresIntegrationSuites(files, force = false) {
               "apps/api/src/modules/parcelis-accounts-license.ts",
               "apps/api/src/modules/permissions.ts",
               "apps/api/src/modules/notification-outbox.ts",
+              "apps/api/src/modules/password-reset.ts",
               "apps/api/src/modules/login-rate-limit.ts",
               "apps/api/package.json",
               "apps/api/tsconfig.json",

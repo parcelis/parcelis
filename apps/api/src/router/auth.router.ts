@@ -2,30 +2,37 @@ import {
   authRegisterInputSchema,
   changeEmailInputSchema,
   changePasswordInputSchema,
+  confirmEmailChangeInputSchema,
   requestEmailVerificationInputSchema,
   requestPasswordResetInputSchema,
   resetPasswordInputSchema,
   updateUserProfileInputSchema,
   verifyEmailInputSchema,
 } from "@parcelis/schemas";
-import { initializeInstallationIdentity, Prisma, seedOrganizationBootstrapData, seedOrganizationDemoData } from "@parcelis/db";
+import {
+  initializeInstallationIdentity,
+  Prisma,
+  seedOrganizationBootstrapData,
+  seedOrganizationDemoData,
+} from "@parcelis/db";
 import { TRPCError } from "@trpc/server";
 import { sendPasswordResetEmail, sendVerificationEmail } from "@parcelis/email";
 import {
   createEmailVerificationToken,
-  createPasswordResetToken,
+  getEmailChangeUrl,
   getEmailVerificationTokenExpiration,
   getEmailVerificationUrl,
-  getLoginTokenUrl,
-  getPasswordResetTokenExpiration,
   hashEmailVerificationToken,
   hashPassword,
   hashPasswordResetToken,
+  lockUserIdentity,
   verifyPassword,
 } from "../modules/auth";
 import { queueNotificationEmailOutboxEvent } from "../modules/notification-outbox";
+import { issuePasswordReset } from "../modules/password-reset";
 import {
   clearLoginRateLimit,
+  consumeEmailChangeRateLimit,
   consumeEmailVerificationRateLimit,
   consumeEmailSendRateLimit,
   consumeLoginRateLimit,
@@ -49,6 +56,37 @@ const invalidEmailVerificationToken = new TRPCError({
   code: "BAD_REQUEST",
   message: "This email verification link is invalid or has expired.",
 });
+
+const invalidEmailChangeToken = new TRPCError({
+  code: "BAD_REQUEST",
+  message: "This email change link is invalid or has expired. Request a new link from Profile.",
+});
+
+const emailAlreadyUsed = new TRPCError({
+  code: "CONFLICT",
+  message: "An account already uses this email address.",
+});
+
+async function getAccountEmailOrganization(
+  tx: Prisma.TransactionClient,
+  user: { id: number; defaultOrganizationId: number | null },
+) {
+  const organizationId =
+    user.defaultOrganizationId ??
+    (
+      await tx.organizationMembership.findFirst({
+        where: { userId: user.id },
+        orderBy: { organizationId: "asc" },
+        select: { organizationId: true },
+      })
+    )?.organizationId;
+
+  if (!organizationId) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Contact support to change this account's email." });
+  }
+
+  return organizationId;
+}
 
 export const authRouter = router({
   register: publicProcedure.input(authRegisterInputSchema).mutation(async ({ ctx, input }) => {
@@ -226,47 +264,25 @@ export const authRouter = router({
 
     const user = await ctx.prisma.user.findUnique({
       where: { email: input.email },
-      select: { id: true, email: true, accountStatus: true, defaultOrganizationId: true },
+      select: { id: true, email: true, accountStatus: true },
     });
-
-    const token = createPasswordResetToken();
 
     if (user?.accountStatus === "active") {
       void (async () => {
         try {
-          let shouldSendDirectly = false;
-
-          await ctx.prisma.$transaction(async (tx) => {
-            await tx.passwordResetToken.deleteMany({ where: { userId: user.id } });
-            const createdToken = await tx.passwordResetToken.create({
-              data: {
-                userId: user.id,
-                tokenHash: hashPasswordResetToken(token),
-                expiresAt: getPasswordResetTokenExpiration(),
-              },
+          const directResetUrl = await ctx.prisma.$transaction(async (tx) => {
+            await lockUserIdentity(tx, user.id);
+            const currentUser = await tx.user.findUnique({
+              where: { id: user.id },
+              select: { accountStatus: true, email: true, defaultOrganizationId: true },
             });
+            if (currentUser?.accountStatus !== "active" || currentUser.email !== user.email) return;
 
-            if (user.defaultOrganizationId) {
-              await queueNotificationEmailOutboxEvent(tx, {
-                organizationId: user.defaultOrganizationId,
-                recipientId: user.id,
-                recipientType: "user",
-                email: user.email,
-                subject: "Reset your Parcelis password",
-                body: `Reset your Parcelis password: ${getLoginTokenUrl("reset", token)}`,
-                template: { kind: "password-reset", url: getLoginTokenUrl("reset", token) },
-                idempotencyKey: `auth.request-password-reset:${user.id}:token:${createdToken.id}`,
-              });
-            } else {
-              shouldSendDirectly = true;
-            }
+            return issuePasswordReset(tx, { id: user.id, ...currentUser }, currentUser.defaultOrganizationId);
           });
 
-          if (shouldSendDirectly) {
-            await sendPasswordResetEmail({
-              to: user.email,
-              resetUrl: getLoginTokenUrl("reset", token),
-            });
+          if (directResetUrl) {
+            await sendPasswordResetEmail({ to: user.email, resetUrl: directResetUrl });
           }
         } catch {
           console.error("Unable to create password reset token or enqueue reset email notification.");
@@ -294,22 +310,21 @@ export const authRouter = router({
 
     const passwordHash = await hashPassword(input.password);
     await ctx.prisma.$transaction(async (tx) => {
+      await lockUserIdentity(tx, passwordResetToken.userId);
       const usedAt = new Date();
-      const consumedToken = await tx.passwordResetToken.updateMany({
-        where: { id: passwordResetToken.id, usedAt: null, expiresAt: { gt: usedAt } },
-        data: { usedAt },
-      });
-      if (!consumedToken.count) {
-        throw invalidPasswordResetToken;
-      }
-
       const updatedUser = await tx.user.updateMany({
         where: { id: passwordResetToken.userId, accountStatus: "active" },
         data: { passwordHash, passwordChangedAt: usedAt },
       });
-      if (!updatedUser.count) {
-        throw invalidPasswordResetToken;
-      }
+      if (!updatedUser.count) throw invalidPasswordResetToken;
+
+      const consumedToken = await tx.passwordResetToken.updateMany({
+        where: { id: passwordResetToken.id, usedAt: null, expiresAt: { gt: new Date() } },
+        data: { usedAt },
+      });
+      if (!consumedToken.count) throw invalidPasswordResetToken;
+
+      await tx.pendingEmailChange.deleteMany({ where: { userId: passwordResetToken.userId } });
     });
 
     return { success: true };
@@ -327,36 +342,135 @@ export const authRouter = router({
     }
 
     const passwordHash = await hashPassword(input.newPassword);
-    await ctx.prisma.user.update({
-      where: { id: ctx.user.id },
-      data: { passwordHash, passwordChangedAt: new Date() },
+    await ctx.prisma.$transaction(async (tx) => {
+      await lockUserIdentity(tx, ctx.user.id);
+      const updatedUser = await tx.user.updateMany({
+        where: { id: ctx.user.id, passwordHash: user.passwordHash, accountStatus: "active" },
+        data: { passwordHash, passwordChangedAt: new Date() },
+      });
+      if (!updatedUser.count) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Please sign in and try again." });
+      }
+      await tx.pendingEmailChange.deleteMany({ where: { userId: ctx.user.id } });
     });
     clearLoginRateLimit(rateLimitKey);
     return { success: true };
   }),
 
+  pendingEmailChange: protectedProcedure.query(({ ctx }) =>
+    ctx.prisma.pendingEmailChange.findUnique({
+      where: { userId: ctx.user.id },
+      select: { email: true, expiresAt: true },
+    }),
+  ),
+
   changeEmail: protectedProcedure.input(changeEmailInputSchema).mutation(async ({ ctx, input }) => {
-    const rateLimitKey = getPasswordChangeRateLimitKey(ctx.req.ip, ctx.user.id);
-    consumeLoginRateLimit(rateLimitKey);
-    const user = await ctx.prisma.user.findUnique({
-      where: { id: ctx.user.id },
+    const userId = ctx.user.id;
+    const passwordRateLimitKey = consumeEmailChangeRateLimit("password", userId);
+    const account = await ctx.prisma.user.findUnique({
+      where: { id: userId },
       select: { passwordHash: true },
     });
-    if (!user || !(await verifyPassword(user.passwordHash, input.currentPassword))) {
+    if (!account || !(await verifyPassword(account.passwordHash, input.currentPassword))) {
       throw new TRPCError({ code: "UNAUTHORIZED", message: "Current password is incorrect." });
     }
 
-    try {
-      const updatedUser = await ctx.prisma.user.update({
-        where: { id: ctx.user.id },
-        data: { email: input.email },
-        select: { email: true },
+    clearLoginRateLimit(passwordRateLimitKey);
+    consumeEmailChangeRateLimit("send", userId);
+    consumeEmailSendRateLimit(getEmailSendRateLimitKey(ctx.req.ip));
+
+    const token = createEmailVerificationToken();
+    const tokenHash = hashEmailVerificationToken(token);
+
+    return ctx.prisma.$transaction(async (tx) => {
+      await lockUserIdentity(tx, userId);
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { id: true, email: true, passwordHash: true, accountStatus: true, defaultOrganizationId: true },
       });
-      clearLoginRateLimit(rateLimitKey);
-      return updatedUser;
+      if (user?.accountStatus !== "active" || user.passwordHash !== account.passwordHash) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Please sign in and try again." });
+      }
+      if (user.email.toLowerCase() === input.email) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a different email address." });
+      }
+      const emailPattern = input.email.replace(/[\\%_]/g, "\\$&");
+      const existing = await tx.user.findFirst({
+        where: { email: { equals: emailPattern, mode: "insensitive" } },
+        select: { id: true },
+      });
+      if (existing) throw emailAlreadyUsed;
+
+      const expiresAt = getEmailVerificationTokenExpiration();
+      await tx.pendingEmailChange.upsert({
+        where: { userId },
+        create: { userId, email: input.email, expiresAt, tokenHash },
+        update: { email: input.email, expiresAt, tokenHash },
+      });
+
+      await queueNotificationEmailOutboxEvent(tx, {
+        organizationId: await getAccountEmailOrganization(tx, user),
+        recipientId: userId,
+        recipientType: "user",
+        email: input.email,
+        subject: "Confirm your Parcelis email change",
+        body: "Confirm your new Parcelis sign-in email within 24 hours.",
+        template: { kind: "email-change-verification", url: getEmailChangeUrl(token) },
+        idempotencyKey: `auth.email-change:verify:${userId}:${tokenHash}`,
+      });
+      return { email: input.email, expiresAt };
+    });
+  }),
+
+  cancelEmailChange: protectedProcedure.mutation(async ({ ctx }) => {
+    await ctx.prisma.$transaction(async (tx) => {
+      await lockUserIdentity(tx, ctx.user.id);
+      await tx.pendingEmailChange.deleteMany({ where: { userId: ctx.user.id } });
+    });
+    return { success: true };
+  }),
+
+  confirmEmailChange: protectedProcedure.input(confirmEmailChangeInputSchema).mutation(async ({ ctx, input }) => {
+    const userId = ctx.user.id;
+    consumeEmailChangeRateLimit("confirm", userId);
+    const tokenHash = hashEmailVerificationToken(input.token);
+
+    try {
+      return await ctx.prisma.$transaction(async (tx) => {
+        await lockUserIdentity(tx, userId);
+        const pending = await tx.pendingEmailChange.findUnique({ where: { userId } });
+        if (pending?.tokenHash !== tokenHash || pending.expiresAt <= new Date()) throw invalidEmailChangeToken;
+
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          select: { id: true, email: true, accountStatus: true, defaultOrganizationId: true },
+        });
+        if (user?.accountStatus !== "active") throw invalidEmailChangeToken;
+
+        const updated = await tx.user.updateMany({
+          where: { id: userId, accountStatus: "active" },
+          data: { email: pending.email },
+        });
+        if (!updated.count) throw invalidEmailChangeToken;
+
+        await tx.pendingEmailChange.delete({ where: { userId } });
+        await tx.passwordResetToken.deleteMany({ where: { userId } });
+        await queueNotificationEmailOutboxEvent(tx, {
+          organizationId: await getAccountEmailOrganization(tx, user),
+          recipientId: userId,
+          recipientType: "user",
+          email: user.email,
+          subject: "Your Parcelis sign-in email changed",
+          body: "Your Parcelis sign-in email changed. If you did not make this change, contact your Parcelis administrator.",
+          template: { kind: "email-change-notice" },
+          idempotencyKey: `auth.email-change:notice:${userId}:${tokenHash}`,
+        });
+
+        return { email: pending.email };
+      });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        throw new TRPCError({ code: "CONFLICT", message: "An account already uses this email address." });
+        throw emailAlreadyUsed;
       }
       throw error;
     }

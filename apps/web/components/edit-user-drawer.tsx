@@ -18,13 +18,13 @@ import { formatLabel } from "../lib/format";
 
 export type EditUserFormState = {
   name: string;
-  email: string;
   phone: string;
   role: UserRole;
 };
 
 export function EditUserDrawer({
   availableRoles,
+  email,
   error,
   form,
   isPending,
@@ -34,6 +34,7 @@ export function EditUserDrawer({
   open,
 }: {
   availableRoles: readonly UserRole[];
+  email: string;
   error?: Error | null;
   form: EditUserFormState;
   isPending: boolean;
@@ -84,13 +85,7 @@ export function EditUserDrawer({
               </Label>
               <Label>
                 Email
-                <Input
-                  className="mt-1"
-                  onChange={(event) => onFormChange({ ...form, email: event.target.value })}
-                  required
-                  type="email"
-                  value={form.email}
-                />
+                <Input className="mt-1" readOnly type="email" value={email} />
               </Label>
               <Label>
                 Phone

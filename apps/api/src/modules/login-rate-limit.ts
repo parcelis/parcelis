@@ -57,6 +57,11 @@ export function consumePasswordResetRateLimit(key: string) {
   consumeLoginRateLimit(key);
 }
 
+export function consumeAdministratorPasswordResetRateLimit(administratorId: number, userId: number) {
+  consumeRateLimit(getRateLimitKey(undefined, `admin-password-reset:actor:${administratorId}`), maxAttempts);
+  consumeRateLimit(getRateLimitKey(undefined, `admin-password-reset:target:${userId}`), maxAttempts);
+}
+
 export function consumeEmailVerificationRateLimit(key: string) {
   consumeLoginRateLimit(key);
 }
@@ -87,6 +92,12 @@ export function getLoginRateLimitKey(ip: string | undefined, email: string) {
 
 export function getPasswordChangeRateLimitKey(ip: string | undefined, userId: number) {
   return getRateLimitKey(ip, `password-change:${userId}`);
+}
+
+export function consumeEmailChangeRateLimit(action: "password" | "send" | "confirm", userId: number) {
+  const key = getRateLimitKey(undefined, `email-change:${action}:${userId}`);
+  consumeRateLimit(key, maxAttempts);
+  return key;
 }
 
 export function getPasswordResetRateLimitKey(ip: string | undefined, email: string) {

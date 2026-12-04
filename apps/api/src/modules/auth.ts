@@ -1,3 +1,4 @@
+import type { Prisma } from "@parcelis/db";
 import { createHash, randomBytes } from "node:crypto";
 import * as argon2 from "argon2";
 const passwordResetTokenDurationMs = 1000 * 60 * 30;
@@ -40,14 +41,26 @@ export function getEmailVerificationTokenExpiration() {
   return new Date(Date.now() + emailVerificationTokenDurationMs);
 }
 
-export function getLoginTokenUrl(mode: "reset" | "verify", token: string) {
+function getAccountTokenUrl(path: string, token: string) {
   const webOrigin = process.env.WEB_ORIGIN ?? `http://localhost:${process.env.APP_PORT ?? 30000}`;
-  const url = new URL("/login", webOrigin);
-  url.searchParams.set("mode", mode);
+  const url = new URL(path, webOrigin);
   url.hash = new URLSearchParams({ token }).toString();
   return url.toString();
 }
 
+export function getLoginTokenUrl(mode: "reset" | "verify", token: string) {
+  return getAccountTokenUrl(`/login?mode=${mode}`, token);
+}
+
+export function getEmailChangeUrl(token: string) {
+  return getAccountTokenUrl("/confirm-email-change", token);
+}
+
 export function getEmailVerificationUrl(token: string) {
   return getLoginTokenUrl("verify", token);
+}
+
+export async function lockUserIdentity(tx: Prisma.TransactionClient, userId: number) {
+  // Use a dedicated lock namespace for account identity changes.
+  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(322, ${userId}::int)`;
 }

@@ -29,7 +29,6 @@ export default function UserProfilePage() {
     enabled: Number.isInteger(userId) && userId > 0,
   });
   const [name, setName] = React.useState("");
-  const [email, setEmail] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [profileImageFile, setProfileImageFile] = React.useState<File | null>(null);
   const profileImagePreviewUrl = React.useMemo(
@@ -48,20 +47,16 @@ export default function UserProfilePage() {
     const user = profileQuery.data;
     if (!user) return;
     setName(user.name);
-    setEmail(user.email);
     setPhone(user.phone ?? "");
   }, [profileQuery.data]);
 
   const isOwnProfile = currentUserQuery.data?.user.id === userId;
-  const organizationRole = currentUserQuery.data?.organizationRole;
-  const canEditEmail = !isOwnProfile && (organizationRole === "owner" || organizationRole === "administrator");
   const updateProfileMutation = useMutation({
     scope: { id: `user-profile-${userId}` },
     mutationFn: async () => {
       const profile = await apiClient.users.updateProfile.mutate({
         id: userId,
         name,
-        ...(canEditEmail ? { email } : {}),
         phone: phone.trim() || null,
       });
       if (profileImageFile) await uploadUserProfileImage(userId, profileImageFile);
@@ -130,11 +125,7 @@ export default function UserProfilePage() {
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <h2 className="font-semibold text-parcelis-charcoal">Personal details</h2>
-                    <p className="mt-1 text-sm text-parcelis-gray">
-                      {canEditEmail
-                        ? "Update the name, email address, and phone number."
-                        : "Update the name and phone number."}
-                    </p>
+                    <p className="mt-1 text-sm text-parcelis-gray">Update the name and phone number.</p>
                   </div>
                   <CircleUserRound className="h-5 w-5 text-parcelis-green" />
                 </div>
@@ -182,16 +173,10 @@ export default function UserProfilePage() {
                           value={name}
                         />
                       </Label>
-                      {canEditEmail ? (
+                      {!isOwnProfile ? (
                         <Label className="w-full md:basis-[calc((100%-1.25rem)/2)]">
-                          Email
-                          <Input
-                            className="mt-1"
-                            onChange={(event) => setEmail(event.target.value)}
-                            required
-                            type="email"
-                            value={email}
-                          />
+                          Sign-in email
+                          <Input className="mt-1" readOnly type="email" value={profileQuery.data?.email ?? ""} />
                         </Label>
                       ) : null}
                       <Label className="w-full md:basis-[calc((100%-1.25rem)/2)]">
@@ -220,18 +205,7 @@ export default function UserProfilePage() {
                 )}
               </CardContent>
             </Card>
-            {isOwnProfile ? (
-              <AccountInfoCard
-                email={profileQuery.data?.email ?? ""}
-                onEmailChanged={async () => {
-                  await Promise.all([
-                    queryClient.invalidateQueries({ queryKey: ["users", "profile", userId] }),
-                    queryClient.invalidateQueries({ queryKey: queryKeys.users.list }),
-                    queryClient.invalidateQueries({ queryKey: queryKeys.auth.me }),
-                  ]);
-                }}
-              />
-            ) : null}
+            {isOwnProfile ? <AccountInfoCard email={profileQuery.data?.email ?? ""} /> : null}
           </SettingsPanel>
         </div>
       </section>

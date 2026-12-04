@@ -181,13 +181,7 @@ export default function ProfileSettingsPage() {
                 )}
               </CardContent>
             </Card>
-            <AccountInfoCard
-              email={currentUserQuery.data?.user.email ?? ""}
-              onEmailChanged={async () => {
-                await queryClient.invalidateQueries({ queryKey: queryKeys.auth.me });
-                await queryClient.invalidateQueries({ queryKey: queryKeys.users.list });
-              }}
-            />
+            <AccountInfoCard email={currentUserQuery.data?.user.email ?? ""} />
           </SettingsPanel>
         </div>
       </section>
