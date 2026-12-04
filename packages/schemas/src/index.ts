@@ -304,7 +304,7 @@ export const changeEmailInputSchema = z.object({
   currentPassword: z.string().min(1).max(1024),
 });
 export const cancelEmailChangeInputSchema = z.object({
-  revision: z.string().datetime({ offset: true }),
+  revision: z.string().uuid(),
 });
 export const updateUserProfileByIdInputSchema = updateUserProfileInputSchema.extend({
   id: idSchema,

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   authRegisterInputSchema,
   cancelEmailChangeInputSchema,
@@ -361,11 +362,9 @@ export const authRouter = router({
   pendingEmailChange: protectedProcedure.query(({ ctx }) =>
     ctx.prisma.pendingEmailChange.findUnique({
       where: { userId: ctx.user.id },
-      select: { email: true, expiresAt: true },
+      select: { email: true, expiresAt: true, revision: true },
     }).then((pending) =>
-      pending
-        ? { email: pending.email, expiresAt: pending.expiresAt, revision: pending.expiresAt.toISOString() }
-        : null,
+      pending ? { email: pending.email, expiresAt: pending.expiresAt, revision: pending.revision } : null,
     ),
   ),
 
@@ -406,11 +405,11 @@ export const authRouter = router({
 
       consumeEmailSendRateLimit(getEmailSendRateLimitKey(ctx.req.ip));
       const expiresAt = getEmailVerificationTokenExpiration();
-      const revision = expiresAt.toISOString();
+      const revision = randomUUID();
       await tx.pendingEmailChange.upsert({
         where: { userId },
-        create: { userId, email: input.email, expiresAt, tokenHash },
-        update: { email: input.email, expiresAt, tokenHash },
+        create: { userId, email: input.email, expiresAt, tokenHash, revision },
+        update: { email: input.email, expiresAt, tokenHash, revision },
       });
 
       await queueNotificationEmailOutboxEvent(tx, {
@@ -432,16 +431,16 @@ export const authRouter = router({
       await lockUserIdentity(tx, ctx.user.id);
       const pending = await tx.pendingEmailChange.findUnique({
         where: { userId: ctx.user.id },
-        select: { expiresAt: true },
+        select: { revision: true },
       });
       if (!pending) return;
-      if (pending.expiresAt.toISOString() !== input.revision) {
+      if (pending.revision !== input.revision) {
         throw new TRPCError({
           code: "CONFLICT",
           message: "The pending email change was updated. Refresh Profile and try again.",
         });
       }
-      await tx.pendingEmailChange.deleteMany({ where: { userId: ctx.user.id, expiresAt: pending.expiresAt } });
+      await tx.pendingEmailChange.deleteMany({ where: { userId: ctx.user.id, revision: pending.revision } });
     });
     return { success: true };
   }),
