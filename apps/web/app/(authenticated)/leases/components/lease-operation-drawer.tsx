@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -40,6 +40,7 @@ export function LeaseOperationDrawer({
   operation: LeaseOperation;
   onClose: () => void;
 }) {
+  const [pending, setPending] = useState(false);
   const leaseQuery = useQuery({
     queryKey: ["leases", "operations", leaseId],
     queryFn: () => apiClient.leaseOperations.details.query({ id: leaseId }),
@@ -49,12 +50,12 @@ export function LeaseOperationDrawer({
     <Drawer
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !pending) onClose();
       }}
     >
       <DrawerContent size="lg">
         <DrawerHeader>
-          <DrawerClose />
+          <DrawerClose disabled={pending} />
           <DrawerTitle>
             {titles[operation]} · #{leaseId}
           </DrawerTitle>
@@ -74,6 +75,7 @@ export function LeaseOperationDrawer({
             lease={leaseQuery.data}
             operation={operation}
             onClose={onClose}
+            onPendingChange={setPending}
           />
         ) : null}
       </DrawerContent>
@@ -85,10 +87,12 @@ function LeaseOperationForm({
   lease,
   operation,
   onClose,
+  onPendingChange,
 }: {
   lease: Lease;
   operation: LeaseOperation;
   onClose: () => void;
+  onPendingChange: (pending: boolean) => void;
 }) {
   const id = useId();
   const queryClient = useQueryClient();
@@ -145,6 +149,10 @@ function LeaseOperationForm({
     },
   });
   const pending = mutation.isPending;
+  useEffect(() => {
+    onPendingChange(pending);
+    return () => onPendingChange(false);
+  }, [onPendingChange, pending]);
   const error = mutation.error?.message;
   return (
     <form

@@ -31,6 +31,9 @@ export function DatePicker({
   disabledDates,
 }: DatePickerProps) {
   const [open, setOpen] = React.useState(false);
+  React.useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
   const selected = value ? new Date(`${value}T00:00:00.000Z`) : undefined;
   const endYear = Math.max(new Date().getUTCFullYear() + 7, selected?.getUTCFullYear() ?? 0);
 

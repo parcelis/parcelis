@@ -204,6 +204,7 @@ export const leaseOperationsRouter = router({
             where: {
               organizationId,
               leaseId: lease.id,
+              tenant: { archivedAt: null },
               ...leaseRosterWhere(input.startsOn.toISOString().slice(0, 10)),
             },
             select: { tenantId: true, rentShareCents: true, depositShareCents: true },

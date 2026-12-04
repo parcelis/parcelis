@@ -63,7 +63,7 @@ The web, API, and worker application processes continue to run on their own host
 | ------------------ | ------------- | ------------------------------------------------------------ | ------------ |
 | `@parcelis/web`    | `apps/web`    | Next.js App Router operational UI                            | 30000        |
 | `@parcelis/api`    | `apps/api`    | Next.js API, tRPC, REST handlers, object-storage integration | 40010        |
-| `@parcelis/worker` | `apps/worker` | PostgreSQL outbox dispatch and BullMQ job enqueueing         | —            |
+| `@parcelis/worker` | `apps/worker` | PostgreSQL outbox dispatch, BullMQ enqueueing, and job processing | —            |
 
 ### Shared packages
 

@@ -784,7 +784,7 @@ export const leaseEditInputSchema = leaseOperationInputSchema.extend({
   allowPartialPayments: z.boolean(),
 });
 const requiredLeaseOperationDateSchema = z
-  .union([z.date(), z.iso.date(), z.iso.datetime({ offset: true })])
+  .union([z.date(), z.iso.date(), z.iso.datetime()])
   .transform((value) => {
     const date = new Date(value);
     date.setUTCHours(0, 0, 0, 0);

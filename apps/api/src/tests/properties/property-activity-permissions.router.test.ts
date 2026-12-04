@@ -22,7 +22,11 @@ for (const canView of [false, true]) {
               assert.equal(where.propertyId, "propertyId" in input ? 2 : undefined);
               assert.deepEqual(
                 where.subjectType,
-                "subjectType" in input ? "property" : canView ? { not: "lease" } : { notIn: ["lease", "property"] },
+                "subjectType" in input
+                  ? "property"
+                  : canView
+                    ? { notIn: ["lease", "invoice"] }
+                    : { notIn: ["lease", "property", "invoice"] },
               );
               return canView ? [event] : [];
             },
