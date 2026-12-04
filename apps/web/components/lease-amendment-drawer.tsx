@@ -55,7 +55,7 @@ export function LeaseTenantAmendmentDrawer({
     queryFn: () => apiClient.leases.byId.query({ id: leaseId }),
     staleTime: 0,
   });
-  const lease = leaseQuery.isFetchedAfterMount ? leaseQuery.data : undefined;
+  const lease = leaseQuery.isFetchedAfterMount && !leaseQuery.isError ? leaseQuery.data : undefined;
   if (lease && !lease.hasPendingAmendment) {
     return <LeaseAmendmentDrawer lease={lease} mode="tenants" canViewTenants onClose={onClose} onSaved={onSaved} />;
   }
@@ -71,7 +71,7 @@ export function LeaseTenantAmendmentDrawer({
           <DrawerClose />
           <DrawerTitle>Edit Tenants</DrawerTitle>
         </DrawerHeader>
-        {leaseQuery.isPending || !leaseQuery.isFetchedAfterMount ? (
+        {leaseQuery.isPending || (!leaseQuery.isError && !leaseQuery.isFetchedAfterMount) ? (
           <LoadingState label="Loading lease…" />
         ) : (
           <div className="flex flex-col items-start gap-3 p-6" role="alert">

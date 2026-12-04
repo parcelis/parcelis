@@ -5305,6 +5305,24 @@ export const appRouter = router({
                 if (overlappingLease) {
                   throw new TRPCError({ code: "CONFLICT", message: "This unit has a lease with overlapping dates." });
                 }
+                if (lease.renewedFromId) {
+                  const sourceLease = await tx.lease.findFirst({
+                    where: { id: lease.renewedFromId, organizationId },
+                    select: { propertyId: true, unitId: true, endsOn: true },
+                  });
+                  if (
+                    !sourceLease ||
+                    sourceLease.propertyId !== completeLease.propertyId ||
+                    sourceLease.unitId !== completeLease.unitId ||
+                    !sourceLease.endsOn ||
+                    completeLease.startsOn <= sourceLease.endsOn
+                  ) {
+                    throw new TRPCError({
+                      code: "CONFLICT",
+                      message: "This renewal no longer matches the source lease's property, unit, or end date.",
+                    });
+                  }
+                }
 
                 const organization = await tx.organization.findUniqueOrThrow({
                   where: { id: organizationId },

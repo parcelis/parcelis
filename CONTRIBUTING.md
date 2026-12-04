@@ -326,7 +326,7 @@ Prisma commands run through `pnpm db:*` automatically load the root `.env`. If `
 
 pgAdmin is available at `http://localhost:8000` with `admin@parcelis.dev` / `parcelis`. The Parcelis database is preconfigured; use `parcelis` as its password when connecting for the first time.
 
-Set `SEED_ORGANIZATION_NAME` and a unique 12+ character `SEED_ADMIN_PASSWORD` (plus `SEED_ADMIN_EMAIL` if not using `admin@parcelis.dev`) before the first `pnpm db:seed`. The seed creates the local administrator account without replacing an existing password.
+Set `SEED_ORGANIZATION_NAME` and a unique 12+ character `SEED_ADMIN_PASSWORD` (plus `SEED_ADMIN_EMAIL` if not using `admin@parcelis.dev`) before the first `pnpm db:seed`. Local use of the default `admin@parcelis.dev` requires `ENVIRONMENT=development`; other environments require an explicit `SEED_ADMIN_EMAIL`. The seed creates the local administrator account without replacing an existing password.
 
 The demo organization also includes **Demo active token** and **Demo revoked token**
 for the API-token settings table, with creator, usage, expiration, and revocation
@@ -342,7 +342,7 @@ pnpm db:migrate
 pnpm db:generate
 ```
 
-In a real environment, run `pnpm db:seed` only for initial bootstrap or when an update explicitly requires a bootstrap seed-data change. Export the intended database's `DATABASE_URL` before running the command; the Prisma wrapper falls back to local PostgreSQL if no URL is configured. Run `pnpm db:seed:demo` only in local or dedicated demo databases where sample records are wanted.
+In a real environment, run `pnpm db:seed` only for initial bootstrap or when an update explicitly requires a bootstrap seed-data change. Export the intended database's `DATABASE_URL` and ensure `SEED_DEMO_DATA` is unset or `false` before running the command; the Prisma wrapper falls back to local PostgreSQL if no URL is configured. Note that rerunning `pnpm db:seed` on an existing database updates the bootstrap organization name, resets the administrator's name and role, forces the administrator's membership role to `owner`, and sets the default organization (only the password is preserved). Run `pnpm db:seed:demo` only in local or dedicated demo databases where sample records are wanted.
 
 #### Useful commands
 

@@ -35,7 +35,7 @@ export function DatePicker({
     if (disabled) setOpen(false);
   }, [disabled]);
   const selected = value ? new Date(`${value}T00:00:00.000Z`) : undefined;
-  const endYear = Math.max(new Date().getUTCFullYear() + 7, selected?.getUTCFullYear() ?? 0);
+  const endYear = Math.max(new Date().getUTCFullYear() + 25, selected?.getUTCFullYear() ?? 0);
 
   return (
     <Popover open={open && !disabled} onOpenChange={setOpen}>

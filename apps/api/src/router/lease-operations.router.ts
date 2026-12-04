@@ -280,6 +280,7 @@ export const leaseOperationsRouter = router({
             where: {
               organizationId,
               leaseId: lease.id,
+              sourceKey: { startsWith: "rent:" },
               status: { not: "void" },
               periodStartsOn: { gt: input.endsOn },
             },
