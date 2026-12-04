@@ -87,13 +87,18 @@ export function TenantDrawer({
   const [currentStep, setCurrentStep] = React.useState<TenantDrawerStep>("tenant");
   const [imagePreviewUrl, setImagePreviewUrl] = React.useState(imageUrl);
   const [dismissedError, setDismissedError] = React.useState<Error | null>(null);
+  const [submittedEmail, setSubmittedEmail] = React.useState<string | null>(null);
   const emailInputRef = React.useRef<HTMLInputElement>(null);
   const shouldFocusEmailRef = React.useRef(false);
   const emailErrorId = React.useId();
 
   const activeError = error && error !== dismissedError ? error : null;
-  const duplicateEmailError = activeError && isDuplicateTenantEmailError(activeError) ? activeError.message : null;
-  const generalError = activeError && !duplicateEmailError ? activeError : null;
+  const isDuplicateEmail = Boolean(activeError && isDuplicateTenantEmailError(activeError));
+  const matchesSubmittedEmail =
+    submittedEmail === null || form.email.trim().toLowerCase() === submittedEmail;
+  const duplicateEmailError =
+    isDuplicateEmail && matchesSubmittedEmail && activeError ? activeError.message : null;
+  const generalError = activeError && !isDuplicateEmail ? activeError : null;
 
   React.useEffect(() => {
     if (!imageFile) {
@@ -157,6 +162,7 @@ export function TenantDrawer({
               setCurrentStep("emergency");
               return;
             }
+            setSubmittedEmail(form.email.trim().toLowerCase());
             onSubmit(form, imageFile);
           }}
         >

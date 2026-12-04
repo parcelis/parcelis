@@ -187,6 +187,8 @@ export default function TenantsPage() {
   const [archiveTenant, setArchiveTenant] = React.useState<TenantListItem | null>(null);
   const [deleteTenant, setDeleteTenant] = React.useState<TenantListItem | null>(null);
   const [editTenant, setEditTenant] = React.useState<TenantListItem | null>(null);
+  const editTenantIdRef = React.useRef<number | null>(null);
+  editTenantIdRef.current = editTenant?.id ?? null;
   const [isTenantDrawerOpen, setIsTenantDrawerOpen] = React.useState(false);
   const [notesTenant, setNotesTenant] = React.useState<TenantListItem | null>(null);
   const [editForm, setEditForm] = React.useState<TenantFormState>(initialTenantFormState);
@@ -233,9 +235,11 @@ export default function TenantsPage() {
       return tenant;
     },
     onSuccess: async (tenant, variables) => {
-      setEditTenant(null);
-      setEditForm(initialTenantFormState);
-      setTenantImageFile(null);
+      if (editTenantIdRef.current === variables.input.id) {
+        setEditTenant(null);
+        setEditForm(initialTenantFormState);
+        setTenantImageFile(null);
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.tenants.list }),
         queryClient.invalidateQueries({
@@ -325,8 +329,8 @@ export default function TenantsPage() {
   function openEdit(tenant: TenantListItem) {
     const emergencyContact = tenant.emergencyContacts?.[0];
 
-    createTenantMutation.reset();
-    updateTenantMutation.reset();
+    if (!createTenantMutation.isPending) createTenantMutation.reset();
+    if (!updateTenantMutation.isPending) updateTenantMutation.reset();
     setEditTenant(tenant);
     setEditForm({
       firstName: tenant.firstName,
@@ -344,8 +348,8 @@ export default function TenantsPage() {
   }
 
   function openCreate() {
-    createTenantMutation.reset();
-    updateTenantMutation.reset();
+    if (!createTenantMutation.isPending) createTenantMutation.reset();
+    if (!updateTenantMutation.isPending) updateTenantMutation.reset();
     setEditTenant(null);
     setEditForm(initialTenantFormState);
     setTenantImageFile(null);
@@ -441,8 +445,8 @@ export default function TenantsPage() {
         onOpenChange={(open) => {
           setIsTenantDrawerOpen(open);
           if (!open) {
-            createTenantMutation.reset();
-            updateTenantMutation.reset();
+            if (!createTenantMutation.isPending) createTenantMutation.reset();
+            if (!updateTenantMutation.isPending) updateTenantMutation.reset();
             setEditTenant(null);
             setEditForm(initialTenantFormState);
           }

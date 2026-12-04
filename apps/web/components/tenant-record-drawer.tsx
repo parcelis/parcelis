@@ -282,7 +282,7 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
         onOpenChange={(nextOpen) => {
           setIsEditDrawerOpen(nextOpen);
           if (!nextOpen) {
-            updateTenantMutation.reset();
+            if (!updateTenantMutation.isPending) updateTenantMutation.reset();
             setTenantImageFile(null);
           }
         }}
