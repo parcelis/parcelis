@@ -1,0 +1,19 @@
+packages/db/prisma/migrations/20261204172000_add_pending_email_change_revision/migration.sql
+  s_959b8bc7b9a930::t_e9f3b4555e0168 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2985c45ec7e818466c89dd3f75c0d0ad6293d351",
+  "prompts": {},
+  "sessions": {
+    "s_959b8bc7b9a930": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "dbb513cf-ccf1-4a26-9977-61dde1184854",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
