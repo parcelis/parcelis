@@ -13,7 +13,6 @@ import {
   CalendarRange,
   ChevronDown,
   CircleDollarSign,
-  ClipboardEdit,
   DoorOpen,
   PenLine,
   RefreshCw,
@@ -30,13 +29,15 @@ import { StickyNotePlusIcon } from "../../../../components/sticky-note-plus-icon
 import { TenantRecordDrawer } from "../../../../components/tenant-record-drawer";
 import { LeaseAmendmentDrawer } from "../../../../components/lease-amendment-drawer";
 import { LeaseTenantList } from "../../../../components/lease-tenant-list";
+import { NotesDrawer } from "../../../../components/notes-drawer";
+import { LeaseOperationDrawer, type LeaseOperation } from "../components/lease-operation-drawer";
 import { getPropertyLink, getTenantLink, getUnitLink } from "../../../../lib/entity-links";
+import { isLeaseRenewable } from "../components/lease-presentation";
+import { formatDate as formatCalendarDate } from "../../../../lib/date";
 import { formatCurrency, formatLeaseEndDate } from "../../../../lib/format";
 
 function formatDate(value: Date | string | null) {
-  return value
-    ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value))
-    : "Not set";
+  return value ? formatCalendarDate(value) : "Not set";
 }
 
 function formatStatus(status: string) {
@@ -168,9 +169,13 @@ export default function LeaseDetailPage() {
   const leaseId = Number(params.id);
   const [selectedTenantId, setSelectedTenantId] = useState<number | null>(null);
   const [isActivityOpen, setIsActivityOpen] = useState(false);
+  const [operation, setOperation] = useState<LeaseOperation | null>(null);
+  const [isNotesOpen, setIsNotesOpen] = useState(false);
   const [amendmentMode, setAmendmentMode] = useState<"terms" | "tenants" | null>(null);
   const canViewLease = hasPermission(currentUserQuery.data?.permissions, "leases", "view");
   const canEditLease = canViewLease && hasPermission(currentUserQuery.data?.permissions, "leases", "edit");
+  const canRenewLease = canEditLease && hasPermission(currentUserQuery.data?.permissions, "leases", "create");
+  const canViewNotes = canViewLease && hasPermission(currentUserQuery.data?.permissions, "lease_notes", "view");
   const leaseQuery = useQuery({
     enabled: canViewLease,
     queryKey: queryKeys.leases.byId(leaseId),
@@ -214,6 +219,9 @@ export default function LeaseDetailPage() {
     );
   const canViewTenants = hasPermission(currentUserQuery.data?.permissions, "tenants", "view");
   const lifecycleEvents: LeaseLifecycleEvent[] = lifecycleQuery.data ?? [];
+  const isMutable = Boolean(
+    leaseRecord && !leaseRecord.archivedAt && leaseRecord.status !== "draft" && leaseRecord.status !== "ended",
+  );
   const canRetryActivation =
     canEditLease &&
     leaseRecord?.status === "scheduled" &&
@@ -277,9 +285,10 @@ export default function LeaseDetailPage() {
                   Edit Lease
                 </Button>
               ) : null}
-              {hasPermission(currentUserQuery.data?.permissions, "leases", "create") ? (
+              {canRenewLease ? (
                 <Button
-                  disabled={!leaseRecord}
+                  disabled={!leaseRecord || !isLeaseRenewable(leaseRecord)}
+                  onClick={() => setOperation("renew")}
                   className={`hidden md:inline-flex ${canEditLease ? "rounded-none border-l-0" : "rounded-r-none"}`}
                   variant="secondary"
                 >
@@ -289,7 +298,7 @@ export default function LeaseDetailPage() {
               ) : null}
               <EntityLifecycleControls
                 presentation="dropdown"
-                hasLeadingAction={canEditLease || hasPermission(currentUserQuery.data?.permissions, "leases", "create")}
+                hasLeadingAction={canEditLease || canRenewLease}
                 archiveDescription="This hides the lease from the default lease directory while preserving its status, tenant assignments, and invoices. Archiving does not terminate the lease."
                 canArchive={hasPermission(currentUserQuery.data?.permissions, "leases", "archive")}
                 canDelete={hasPermission(currentUserQuery.data?.permissions, "leases", "delete")}
@@ -315,8 +324,12 @@ export default function LeaseDetailPage() {
                     Edit Lease
                   </DropdownMenuItem>
                 ) : null}
-                {hasPermission(currentUserQuery.data?.permissions, "leases", "create") ? (
-                  <DropdownMenuItem className="md:hidden" disabled={!leaseRecord}>
+                {canRenewLease ? (
+                  <DropdownMenuItem
+                    className="md:hidden"
+                    disabled={!leaseRecord || !isLeaseRenewable(leaseRecord)}
+                    onSelect={() => setOperation("renew")}
+                  >
                     <RefreshCw className="h-4 w-4" />
                     Renew Lease
                   </DropdownMenuItem>
@@ -328,10 +341,12 @@ export default function LeaseDetailPage() {
                   <UserRoundCog className="h-4 w-4 text-parcelis-green" />
                   Edit Tenants
                 </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <StickyNotePlusIcon />
-                  Notes
-                </DropdownMenuItem>
+                {canViewNotes ? (
+                  <DropdownMenuItem disabled={!leaseRecord} onSelect={() => setIsNotesOpen(true)}>
+                    <StickyNotePlusIcon />
+                    Notes
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuSeparator />
                 <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-parcelis-gray">
                   Lease Actions
@@ -348,12 +363,9 @@ export default function LeaseDetailPage() {
                     Retry expiration
                   </DropdownMenuItem>
                 ) : null}
-                <DropdownMenuItem disabled={!canEditLease}>
-                  <ClipboardEdit className="h-4 w-4 text-parcelis-green" />
-                  Initiate Damage Report
-                </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={!canEditLease}
+                  disabled={!isMutable || !canEditLease}
+                  onSelect={() => setOperation("terminate")}
                   className="text-red-600 focus:bg-red-50 focus:text-red-700 hover:bg-red-50"
                 >
                   <XCircle className="h-4 w-4" />
@@ -570,6 +582,12 @@ export default function LeaseDetailPage() {
           )}
         </div>
       </section>
+      {operation && leaseRecord ? (
+        <LeaseOperationDrawer leaseId={leaseId} operation={operation} onClose={() => setOperation(null)} />
+      ) : null}
+      {isNotesOpen && leaseRecord ? (
+        <NotesDrawer subject={{ leaseId }} subjectLabel={`Lease #${leaseId}`} open onOpenChange={setIsNotesOpen} />
+      ) : null}
       <TenantRecordDrawer
         onOpenChange={(open) => {
           if (!open) setSelectedTenantId(null);

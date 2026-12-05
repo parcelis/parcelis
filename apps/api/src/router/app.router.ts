@@ -1,3 +1,4 @@
+import { leaseOperationsRouter } from "./lease-operations.router";
 import {
   getReceivableStatus,
   summarizeInvoiceBalances,
@@ -879,11 +880,14 @@ async function loadPendingLeaseTerms(
   return snapshots;
 }
 
-function redactAmendmentInvoices<T extends { action: string; metadata: Prisma.JsonValue }>(event: T): T {
+function redactLeaseEventInvoices<T extends { action: string; metadata: Prisma.JsonValue }>(event: T): T {
   const metadata = event.metadata;
-  if (event.action !== "lease.amended" || !metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
-    return event;
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return event;
+  if (event.action === "lease.termination_recorded") {
+    const { voidedInvoiceIds: _voidedInvoiceIds, ...visibleMetadata } = metadata;
+    return { ...event, metadata: visibleMetadata };
   }
+  if (event.action !== "lease.amended") return event;
   const { invoices: _invoices, ...visibleMetadata } = metadata;
   return { ...event, metadata: visibleMetadata };
 }
@@ -1698,6 +1702,8 @@ export const appRouter = router({
               startsOn: true,
               endsOn: true,
               termType: true,
+              continueMonthToMonthAfterEnd: true,
+              renewal: { select: { id: true } },
               status: true,
               unitId: true,
               unit: { select: { name: true } },
@@ -2773,7 +2779,14 @@ export const appRouter = router({
 
               if (input.status !== LeaseStatus.draft) {
                 const existingLease = await tx.lease.findFirst({
-                  where: leaseOverlapWhere(ctx.organization.organizationId, input.unitId, input.startsOn, input.endsOn),
+                  where: leaseOverlapWhere(
+                    ctx.organization.organizationId,
+                    input.unitId,
+                    input.startsOn,
+                    input.endsOn,
+                    undefined,
+                    input.continueMonthToMonthAfterEnd,
+                  ),
                   select: { id: true },
                 });
                 if (existingLease) {
@@ -3493,8 +3506,11 @@ export const appRouter = router({
           async (tx) => {
             const invoice = await tx.invoice.findFirstOrThrow({
               where: { id: input.id, organizationId: ctx.organization.organizationId },
-              select: { amountCents: true, balanceCents: true },
+              select: { amountCents: true, balanceCents: true, status: true },
             });
+            if (invoice.status === "void") {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "Void invoices cannot be edited." });
+            }
             const paidCents = invoice.amountCents - invoice.balanceCents;
             if (paidCents > amountCents) {
               throw new TRPCError({
@@ -4298,15 +4314,20 @@ export const appRouter = router({
       }
       const permissions = await getRolePermissions(ctx.prisma, ctx.user.role);
       const canViewProperties = permissions.properties.view;
+      const canViewInvoices = permissions.invoices.view;
       if (input.subjectType === ActivitySubjectType.property && !canViewProperties) return [];
+      if (input.subjectType === ActivitySubjectType.invoice && !canViewInvoices) return [];
+      const excludedSubjectTypes: ActivitySubjectType[] = [ActivitySubjectType.lease];
+      if (!canViewProperties) excludedSubjectTypes.push(ActivitySubjectType.property);
+      if (!canViewInvoices) excludedSubjectTypes.push(ActivitySubjectType.invoice);
       const events = await ctx.prisma.activityEvent.findMany({
         where: {
           organizationId: ctx.organization.organizationId,
           subjectType:
             input.subjectType ??
-            (canViewProperties
-              ? { not: ActivitySubjectType.lease }
-              : { notIn: [ActivitySubjectType.lease, ActivitySubjectType.property] }),
+            (excludedSubjectTypes.length === 1
+              ? { not: excludedSubjectTypes[0] }
+              : { notIn: excludedSubjectTypes }),
           subjectId: input.subjectId,
           propertyId: input.propertyId,
         },
@@ -4329,7 +4350,7 @@ export const appRouter = router({
         },
       });
       return input.subjectType === ActivitySubjectType.lease && !permissions.invoices.view
-        ? events.map(redactAmendmentInvoices)
+        ? events.map(redactLeaseEventInvoices)
         : events;
     }),
   }),
@@ -4389,6 +4410,7 @@ export const appRouter = router({
             { maintenanceTicket: { organizationId: ctx.organization.organizationId } },
             { application: { organizationId: ctx.organization.organizationId } },
             { invoice: { organizationId: ctx.organization.organizationId } },
+            { lease: { organizationId: ctx.organization.organizationId } },
           ],
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -4423,6 +4445,10 @@ export const appRouter = router({
       } else if ("applicationId" in input) {
         await ctx.prisma.application.findFirstOrThrow({
           where: { id: input.applicationId, organizationId: ctx.organization.organizationId },
+        });
+      } else if ("leaseId" in input) {
+        await ctx.prisma.lease.findFirstOrThrow({
+          where: { id: input.leaseId, organizationId: ctx.organization.organizationId },
         });
       } else if ("invoiceId" in input) {
         return ctx.prisma.$transaction(async (tx) => {
@@ -4467,6 +4493,7 @@ export const appRouter = router({
             { maintenanceTicket: { organizationId: ctx.organization.organizationId } },
             { application: { organizationId: ctx.organization.organizationId } },
             { invoice: { organizationId: ctx.organization.organizationId } },
+            { lease: { organizationId: ctx.organization.organizationId } },
           ],
         },
         select: {
@@ -4476,6 +4503,7 @@ export const appRouter = router({
           maintenanceTicketId: true,
           applicationId: true,
           invoiceId: true,
+          leaseId: true,
         },
       });
       await requireNotePermission(ctx.prisma, ctx.user.role, existingNote, "edit");
@@ -4543,6 +4571,7 @@ export const appRouter = router({
             { maintenanceTicket: { organizationId: ctx.organization.organizationId } },
             { application: { organizationId: ctx.organization.organizationId } },
             { invoice: { organizationId: ctx.organization.organizationId } },
+            { lease: { organizationId: ctx.organization.organizationId } },
           ],
         },
         select: {
@@ -4552,6 +4581,7 @@ export const appRouter = router({
           maintenanceTicketId: true,
           applicationId: true,
           invoiceId: true,
+          leaseId: true,
         },
       });
       await requireNotePermission(ctx.prisma, ctx.user.role, existingNote, "delete");
@@ -4605,6 +4635,7 @@ export const appRouter = router({
       });
     }),
   }),
+  leaseOperations: leaseOperationsRouter,
   leases: router({
     drafts: permissionProcedure("leases", "view").query(({ ctx }) =>
       ctx.prisma.lease.findMany({
@@ -4741,6 +4772,8 @@ export const appRouter = router({
             archivedAt: true,
             status: true,
             termType: true,
+            continueMonthToMonthAfterEnd: true,
+            renewal: { select: { id: true } },
             draftStep: true,
             revision: true,
             startsOn: true,
@@ -4807,9 +4840,9 @@ export const appRouter = router({
           select: { id: true, action: true, metadata: true, createdAt: true, actorLabel: true },
         });
         const events =
-          storedEvents.some(({ action }) => action === "lease.amended") &&
+          storedEvents.some(({ action }) => action === "lease.amended" || action === "lease.termination_recorded") &&
           !(await getRolePermissions(ctx.prisma, ctx.user.role)).invoices.view
-            ? storedEvents.map(redactAmendmentInvoices)
+            ? storedEvents.map(redactLeaseEventInvoices)
             : storedEvents;
         if (
           (lease.status === LeaseStatus.active || lease.status === LeaseStatus.notice) &&
@@ -5261,11 +5294,30 @@ export const appRouter = router({
                     completeLease.startsOn,
                     completeLease.endsOn,
                     lease.id,
+                    completeLease.continueMonthToMonthAfterEnd,
                   ),
                   select: { id: true },
                 });
                 if (overlappingLease) {
                   throw new TRPCError({ code: "CONFLICT", message: "This unit has a lease with overlapping dates." });
+                }
+                if (lease.renewedFromId) {
+                  const sourceLease = await tx.lease.findFirst({
+                    where: { id: lease.renewedFromId, organizationId },
+                    select: { propertyId: true, unitId: true, endsOn: true },
+                  });
+                  if (
+                    !sourceLease ||
+                    sourceLease.propertyId !== completeLease.propertyId ||
+                    sourceLease.unitId !== completeLease.unitId ||
+                    !sourceLease.endsOn ||
+                    completeLease.startsOn <= sourceLease.endsOn
+                  ) {
+                    throw new TRPCError({
+                      code: "CONFLICT",
+                      message: "This renewal no longer matches the source lease's property, unit, or end date.",
+                    });
+                  }
                 }
 
                 const organization = await tx.organization.findUniqueOrThrow({
@@ -5602,6 +5654,8 @@ export const appRouter = router({
                       unitId,
                       leaseData.startsOn,
                       leaseData.endsOn,
+                      undefined,
+                      leaseData.continueMonthToMonthAfterEnd,
                     ),
                     select: { id: true },
                   });
