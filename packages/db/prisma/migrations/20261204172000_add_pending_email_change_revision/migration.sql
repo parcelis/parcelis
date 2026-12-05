@@ -2,7 +2,7 @@ ALTER TABLE "PendingEmailChange"
 ADD COLUMN "revision" TEXT;
 
 UPDATE "PendingEmailChange"
-SET "revision" = md5(random()::text || clock_timestamp()::text || "userId"::text)
+SET "revision" = gen_random_uuid()::text
 WHERE "revision" IS NULL;
 
 ALTER TABLE "PendingEmailChange"
