@@ -9,6 +9,8 @@ import {
 import {
   EmailConfigurationError,
   getOrganizationEmailConfig,
+  renderEmailChangeNoticeEmail,
+  renderEmailChangeVerificationEmail,
   renderPasswordResetEmail,
   renderVerificationEmail,
   sendEmail,
@@ -109,11 +111,17 @@ export async function processNotificationEmailJob(
   let result;
   try {
     const emailConfig = await dependencies.getEmailConfig(payload.organizationId);
-    const content = payload.template
-      ? payload.template.kind === "account-verification"
-        ? await renderVerificationEmail(payload.template.url)
-        : await renderPasswordResetEmail(payload.template.url)
-      : { text: payload.body, html: formatPlainTextAsHtml(payload.body) };
+    const { template } = payload;
+    const content =
+      template?.kind === "account-verification"
+        ? await renderVerificationEmail(template.url)
+        : template?.kind === "password-reset"
+          ? await renderPasswordResetEmail(template.url)
+          : template?.kind === "email-change-verification"
+            ? await renderEmailChangeVerificationEmail(template.url)
+            : template?.kind === "email-change-notice"
+              ? await renderEmailChangeNoticeEmail()
+              : { text: payload.body, html: formatPlainTextAsHtml(payload.body) };
     result = await dependencies.send({
       emailConfig,
       to: payload.email,

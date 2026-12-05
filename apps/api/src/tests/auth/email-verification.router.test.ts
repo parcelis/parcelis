@@ -448,6 +448,7 @@ function createPrisma() {
         return delivery;
       },
     },
+    $queryRaw: async () => [],
     $transaction: <T>(callback: (tx: PrismaClient) => Promise<T>) => {
       const transaction = callback(prisma);
       transactions.push(transaction);
@@ -1081,9 +1082,7 @@ test("pending users cannot have their email changed through profile updates", as
       email: "changed@example.com",
       phone: null,
     }),
-    (error: unknown) =>
-      error instanceof TRPCError &&
-      error.message === "A pending user's email address cannot be changed before verification.",
+    (error: unknown) => error instanceof TRPCError && error.code === "FORBIDDEN",
   );
   assert.equal(state.users[0]?.email, "pending-profile@example.com");
 });

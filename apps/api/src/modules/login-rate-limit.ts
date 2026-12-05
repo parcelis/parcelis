@@ -57,6 +57,26 @@ export function consumePasswordResetRateLimit(key: string) {
   consumeLoginRateLimit(key);
 }
 
+export function consumeAdministratorPasswordResetRateLimit(administratorId: number, userId: number) {
+  const now = Date.now();
+  sweepExpiredAttempts(now);
+  const actorKey = getRateLimitKey(undefined, `admin-password-reset:actor:${administratorId}`);
+  const targetKey = getRateLimitKey(undefined, `admin-password-reset:target:${userId}`);
+  const actorAttempt = getAttempt(actorKey, now);
+  const targetAttempt = getAttempt(targetKey, now);
+  if ((actorAttempt?.count ?? 0) >= maxAttempts || (targetAttempt?.count ?? 0) >= maxAttempts) {
+    throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many attempts. Please try again later." });
+  }
+  attempts.set(actorKey, {
+    count: (actorAttempt?.count ?? 0) + 1,
+    resetAt: actorAttempt?.resetAt ?? now + windowMs,
+  });
+  attempts.set(targetKey, {
+    count: (targetAttempt?.count ?? 0) + 1,
+    resetAt: targetAttempt?.resetAt ?? now + windowMs,
+  });
+}
+
 export function consumeEmailVerificationRateLimit(key: string) {
   consumeLoginRateLimit(key);
 }
@@ -87,6 +107,12 @@ export function getLoginRateLimitKey(ip: string | undefined, email: string) {
 
 export function getPasswordChangeRateLimitKey(ip: string | undefined, userId: number) {
   return getRateLimitKey(ip, `password-change:${userId}`);
+}
+
+export function consumeEmailChangeRateLimit(action: "password" | "send" | "confirm", userId: number) {
+  const key = getRateLimitKey(undefined, `email-change:${action}:${userId}`);
+  consumeRateLimit(key, maxAttempts);
+  return key;
 }
 
 export function getPasswordResetRateLimitKey(ip: string | undefined, email: string) {

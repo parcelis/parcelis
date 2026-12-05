@@ -163,7 +163,9 @@ import {
   getEmailVerificationUrl,
   hashEmailVerificationToken,
   hashPassword,
+  lockUserIdentity,
 } from "../modules/auth";
+import { issuePasswordReset } from "../modules/password-reset";
 import {
   getRolePermissions,
   getPrincipalPermissions,
@@ -186,6 +188,7 @@ import {
 } from "../modules/email-settings";
 import {
   consumeApiTokenCreationRateLimit,
+  consumeAdministratorPasswordResetRateLimit,
   consumeEmailSendRateLimit,
   getEmailSendRateLimitKey,
 } from "../modules/login-rate-limit";
@@ -1409,46 +1412,19 @@ export const appRouter = router({
         await assertUserHasOrganizationMembership(ctx.prisma, input.id, ctx.organization.organizationId);
         if (ctx.user.role !== "administrator") await assertNonAdministratorUser(ctx.prisma, input.id);
       }
-      if (isOwnProfile && input.email !== undefined) {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "Change your sign-in email from your profile settings.",
-        });
-      }
-      try {
-        return await ctx.prisma.$transaction(
-          async (tx) => {
-            if (input.email !== undefined) {
-              const existingUser = await tx.user.findUnique({
-                where: { id: input.id },
-                select: { accountStatus: true, email: true },
-              });
-              if (!existingUser) throw new TRPCError({ code: "NOT_FOUND", message: "User not found." });
-              if (existingUser.accountStatus === "pending" && existingUser.email !== input.email) {
-                throw new TRPCError({
-                  code: "BAD_REQUEST",
-                  message: "A pending user's email address cannot be changed before verification.",
-                });
-              }
-            }
-            return tx.user.update({
-              where: { id: input.id },
-              data: {
-                name: input.name,
-                ...(input.email === undefined ? {} : { email: input.email }),
-                phone: input.phone || null,
-              },
-              select: { id: true, name: true, email: true, phone: true, role: true, accountStatus: true },
-            });
-          },
-          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-        );
-      } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-          throw new TRPCError({ code: "CONFLICT", message: "An account already uses this email address." });
+      if (input.email !== undefined) {
+        const user = await ctx.prisma.user.findUnique({ where: { id: input.id }, select: { email: true } });
+        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "User not found." });
+        if (user.email.toLowerCase() !== input.email) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Change your sign-in email from your profile settings." });
         }
-        throw error;
       }
+
+      return ctx.prisma.user.update({
+        where: { id: input.id },
+        data: { name: input.name, phone: input.phone || null },
+        select: { id: true, name: true, email: true, phone: true, role: true, accountStatus: true },
+      });
     }),
     createProfileImageUploadUrl: publicProcedure
       .input(userProfileImageUploadInputSchema)
@@ -1520,36 +1496,56 @@ export const appRouter = router({
           }
           await assertNonAdministratorUser(ctx.prisma, input.id);
         }
-        try {
-          return await ctx.prisma.$transaction(
-            async (tx) => {
-              const existingUser = await tx.user.findUnique({
-                where: { id: input.id },
-                select: { accountStatus: true, email: true },
+        return ctx.prisma.$transaction(
+          async (tx) => {
+            const existingUser = await tx.user.findUnique({
+              where: { id: input.id },
+              select: { email: true },
+            });
+            if (!existingUser) throw new TRPCError({ code: "NOT_FOUND", message: "User not found." });
+            if (input.email !== undefined && existingUser.email.toLowerCase() !== input.email) {
+              throw new TRPCError({
+                code: "FORBIDDEN",
+                message: "Change your sign-in email from your profile settings.",
               });
-              if (!existingUser) throw new TRPCError({ code: "NOT_FOUND", message: "User not found." });
-              if (existingUser.accountStatus === "pending" && existingUser.email !== input.email) {
-                throw new TRPCError({
-                  code: "BAD_REQUEST",
-                  message: "A pending user's email address cannot be changed before verification.",
-                });
-              }
-              if (input.role !== "administrator") await assertActiveAdministratorCanBeRemoved(tx, input.id);
-              return tx.user.update({
-                where: { id: input.id },
-                data: { ...input, phone: input.phone || null },
-                select: { id: true, name: true, email: true, phone: true, role: true, accountStatus: true },
-              });
-            },
-            { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-          );
-        } catch (error) {
-          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-            throw new TRPCError({ code: "CONFLICT", message: "An account already uses this email address." });
-          }
-          throw error;
-        }
+            }
+            if (input.role !== "administrator") await assertActiveAdministratorCanBeRemoved(tx, input.id);
+            return tx.user.update({
+              where: { id: input.id },
+              data: { name: input.name, role: input.role, phone: input.phone || null },
+              select: { id: true, name: true, email: true, phone: true, role: true, accountStatus: true },
+            });
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        );
       }),
+    requestPasswordReset: organizationProcedure.input(deleteUserInputSchema).mutation(async ({ ctx, input }) => {
+      requireAdministrator(ctx.user.role);
+      await ctx.prisma.$transaction(async (tx) => {
+        await lockUserIdentity(tx, input.id);
+        await assertUserHasOrganizationMembership(tx, input.id, ctx.organization.organizationId);
+        const user = await tx.user.findUnique({
+          where: { id: input.id },
+          select: { id: true, email: true, accountStatus: true, defaultOrganizationId: true },
+        });
+        if (user?.accountStatus !== "active") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Password reset links are available for active accounts.",
+          });
+        }
+        if (!user.defaultOrganizationId) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "This account cannot receive an administrator-initiated password reset yet.",
+          });
+        }
+        consumeAdministratorPasswordResetRateLimit(ctx.user.id, user.id);
+        await issuePasswordReset(tx, user, user.defaultOrganizationId);
+      });
+
+      return { success: true as const };
+    }),
     updateAccountStatus: permissionProcedure("users", "archive")
       .input(userAccountStatusInputSchema)
       .mutation(async ({ ctx, input }) => {

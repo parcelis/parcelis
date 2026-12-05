@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Mail } from "lucide-react";
 import {
   Button,
@@ -14,16 +14,12 @@ import {
   Label,
   PasswordInput,
 } from "@parcelis/ui";
-import { apiClient } from "./api-client";
-
-type AccountInfoCardProps = {
-  email: string;
-  onEmailChanged: () => Promise<void>;
-};
+import { apiClient, queryKeys } from "./api-client";
 
 const emptyPasswordForm = { currentPassword: "", newPassword: "", reenterPassword: "" };
 
-export function AccountInfoCard({ email, onEmailChanged }: AccountInfoCardProps) {
+export function AccountInfoCard({ email }: { email: string }) {
+  const queryClient = useQueryClient();
   const emailInputId = React.useId();
   const passwordInputId = React.useId();
   const emailDialogTitleId = React.useId();
@@ -34,10 +30,50 @@ export function AccountInfoCard({ email, onEmailChanged }: AccountInfoCardProps)
   const [newEmail, setNewEmail] = React.useState("");
   const [emailCurrentPassword, setEmailCurrentPassword] = React.useState("");
   const [passwordForm, setPasswordForm] = React.useState(emptyPasswordForm);
+  const pendingEmailChange = useQuery({
+    queryKey: queryKeys.auth.pendingEmailChange,
+    queryFn: () => apiClient.auth.pendingEmailChange.query(),
+  });
+  const [, setPendingEmailExpiryTick] = React.useState(0);
+  const pendingEmailExpiredAtMs = React.useRef<number | null>(null);
+  const pendingEmailExpiresAt = pendingEmailChange.data?.expiresAt;
+  React.useEffect(() => {
+    if (!pendingEmailExpiresAt) return;
+    const expiresAtMs = new Date(pendingEmailExpiresAt).getTime();
+    const remainingMs = expiresAtMs - Date.now();
+    if (remainingMs <= 0) {
+      if (pendingEmailExpiredAtMs.current === expiresAtMs) return;
+      pendingEmailExpiredAtMs.current = expiresAtMs;
+      setPendingEmailExpiryTick((tick) => tick + 1);
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      pendingEmailExpiredAtMs.current = expiresAtMs;
+      setPendingEmailExpiryTick((tick) => tick + 1);
+    }, remainingMs);
+    return () => window.clearTimeout(timeout);
+  }, [pendingEmailExpiresAt]);
+  const cancelEmailChange = useMutation({
+    mutationFn: () => {
+      const revision = pendingEmailChange.data?.revision;
+      if (!revision) throw new Error("No pending email change request found.");
+      return apiClient.auth.cancelEmailChange.mutate({ revision });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auth.pendingEmailChange });
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auth.pendingEmailChange });
+    },
+  });
   const changeEmailMutation = useMutation({
     mutationFn: () => apiClient.auth.changeEmail.mutate({ currentPassword: emailCurrentPassword, email: newEmail }),
-    onSuccess: async () => {
-      await onEmailChanged();
+    onSuccess: async (pending) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.auth.pendingEmailChange });
+      queryClient.setQueryData(queryKeys.auth.pendingEmailChange, pending);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auth.pendingEmailChange });
+      cancelEmailChange.reset();
       setIsEmailDialogOpen(false);
       setNewEmail("");
       setEmailCurrentPassword("");
@@ -48,6 +84,7 @@ export function AccountInfoCard({ email, onEmailChanged }: AccountInfoCardProps)
     onSuccess: () => {
       setIsPasswordDialogOpen(false);
       setPasswordForm(emptyPasswordForm);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auth.pendingEmailChange });
     },
   });
   const passwordsMatch = passwordForm.newPassword === passwordForm.reenterPassword;
@@ -86,7 +123,11 @@ export function AccountInfoCard({ email, onEmailChanged }: AccountInfoCardProps)
               <Input className="min-w-0 rounded-r-none" id={emailInputId} readOnly value={email} />
               <Button
                 className="min-w-40 shrink-0 rounded-l-none border-l-0"
-                onClick={() => setIsEmailDialogOpen(true)}
+                disabled={cancelEmailChange.isPending}
+                onClick={() => {
+                  setNewEmail(pendingEmailChange.data?.email ?? "");
+                  setIsEmailDialogOpen(true);
+                }}
                 type="button"
                 variant="secondary"
               >
@@ -94,6 +135,35 @@ export function AccountInfoCard({ email, onEmailChanged }: AccountInfoCardProps)
                 Change
               </Button>
             </div>
+            {pendingEmailChange.isLoading ? (
+              <p className="text-sm text-parcelis-gray" role="status">
+                Checking for a pending email change…
+              </p>
+            ) : null}
+            {pendingEmailChange.data ? (
+              <div className="space-y-2 text-sm">
+                <p className="break-words text-parcelis-gray" role="status">
+                  {new Date(pendingEmailChange.data.expiresAt).getTime() <= Date.now()
+                    ? "Verification link expired for "
+                    : "Verification pending for "}
+                  <strong>{pendingEmailChange.data.email}</strong>. Select Change to send a fresh link.
+                </p>
+                <Button
+                  disabled={cancelEmailChange.isPending || changeEmailMutation.isPending}
+                  onClick={() => cancelEmailChange.mutate()}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Cancel pending change
+                </Button>
+              </div>
+            ) : null}
+            {pendingEmailChange.error || cancelEmailChange.error ? (
+              <p className="text-sm font-medium text-red-700" role="alert">
+                {(pendingEmailChange.error ?? cancelEmailChange.error)?.message}
+              </p>
+            ) : null}
           </div>
           <div className="min-w-0 flex-1 space-y-2">
             <Label htmlFor={passwordInputId}>Password</Label>
@@ -130,7 +200,8 @@ export function AccountInfoCard({ email, onEmailChanged }: AccountInfoCardProps)
                 CHANGE EMAIL ADDRESS
               </h2>
               <p className="mt-4 text-sm text-parcelis-gray">
-                Please enter your new email address and confirm your Parcelis login password to proceed.
+                Enter your new email and current password. Your current address stays active until you confirm the link
+                sent to the new address.
               </p>
             </div>
             <Label>
@@ -169,7 +240,7 @@ export function AccountInfoCard({ email, onEmailChanged }: AccountInfoCardProps)
                 Cancel
               </Button>
               <Button disabled={changeEmailMutation.isPending} type="submit">
-                {changeEmailMutation.isPending ? "Updating…" : "Update email"}
+                {changeEmailMutation.isPending ? "Requesting…" : "Send verification link"}
               </Button>
             </div>
           </form>

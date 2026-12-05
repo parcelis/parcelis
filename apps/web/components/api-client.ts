@@ -45,6 +45,7 @@ export function isProtectedTenantHistoryError(error: unknown) {
 export const queryKeys = {
   auth: {
     me: ["auth", "me"] as const,
+    pendingEmailChange: ["auth", "pendingEmailChange"] as const,
   },
   organizations: {
     active: ["organizations", "active"] as const,

@@ -9,6 +9,8 @@ const notificationDelayMsSchema = z.number().int().nonnegative().optional();
 const notificationEmailTemplateSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("account-verification"), url: z.url() }).strict(),
   z.object({ kind: z.literal("password-reset"), url: z.url() }).strict(),
+  z.object({ kind: z.literal("email-change-verification"), url: z.url() }).strict(),
+  z.object({ kind: z.literal("email-change-notice") }).strict(),
 ]);
 
 // Schema for the notification email job.
@@ -36,10 +38,7 @@ export const notificationEmailDeliveryJobSchema = notificationEmailOutboxJobSche
 export const notificationEmailReferenceJobSchema = notificationEmailOutboxJobSchema
   .pick({ organizationId: true, outboxEventId: true })
   .extend({
-    outboxEventCreatedAt: z
-      .iso
-      .datetime({ offset: true })
-      .transform((timestamp) => new Date(timestamp).toISOString()),
+    outboxEventCreatedAt: z.iso.datetime({ offset: true }).transform((timestamp) => new Date(timestamp).toISOString()),
   })
   .strict();
 

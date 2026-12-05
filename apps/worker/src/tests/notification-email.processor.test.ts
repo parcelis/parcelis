@@ -51,8 +51,13 @@ test("processNotificationEmailJob validates payload and sends plain-text body as
 const fixtureUrl = (mode: "verify" | "reset") => `https://parcelis.example/login?mode=${mode}#value=${randomUUID()}`;
 
 for (const template of [
-  { kind: "account-verification", url: fixtureUrl("verify") },
-  { kind: "password-reset", url: fixtureUrl("reset") },
+  { kind: "account-verification", url: fixtureUrl("verify"), label: "Verify email" },
+  { kind: "password-reset", url: fixtureUrl("reset"), label: "Reset password" },
+  {
+    kind: "email-change-verification",
+    url: `https://parcelis.example/confirm-email-change#token=${randomUUID()}`,
+    label: "Confirm email change",
+  },
 ] as const) {
   test(`processNotificationEmailJob renders the ${template.kind} template`, async () => {
     let sent: { html: string; text: string } | undefined;
@@ -63,10 +68,9 @@ for (const template of [
         recipientId: 12,
         recipientType: "user",
         email: "person@example.com",
-        subject:
-          template.kind === "account-verification" ? "Verify your Parcelis email" : "Reset your Parcelis password",
+        subject: template.label,
         body: "Legacy fallback body",
-        template,
+        template: { kind: template.kind, url: template.url },
         outboxEventId: 42,
       },
       {
@@ -80,12 +84,43 @@ for (const template of [
     );
 
     assert.ok(sent);
-    assert.match(sent.html, new RegExp(template.kind === "account-verification" ? "Verify email" : "Reset password"));
+    assert.ok(sent.html.includes(template.label));
     assert.ok(sent.html.includes(template.url));
-    assert.match(sent.text, /parcelis\.example\/login/);
+    assert.ok(sent.text.includes(template.url));
     assert.ok(!sent.html.includes("Legacy fallback body"));
   });
 }
+
+test("processNotificationEmailJob renders the email-change-notice template without a URL", async () => {
+  let sent: { html: string; text: string } | undefined;
+
+  await processNotificationEmailJob(
+    {
+      organizationId: 7,
+      recipientId: 12,
+      recipientType: "user",
+      email: "person@example.com",
+      subject: "Your Parcelis sign-in email changed",
+      body: "Legacy fallback body",
+      template: { kind: "email-change-notice" },
+      outboxEventId: 42,
+    },
+    {
+      rememberAccepted: async () => {},
+      getEmailConfig: async () => undefined,
+      send: async (message) => {
+        sent = message;
+        return { messageId: "msg-123" };
+      },
+    },
+  );
+
+  assert.ok(sent);
+  assert.ok(sent.html.includes("Your sign-in email changed"));
+  assert.ok(sent.text.includes("contact your Parcelis administrator"));
+  assert.ok(!sent.html.includes("Legacy fallback body"));
+  assert.ok(!sent.html.includes("copy and paste this link"));
+});
 
 test("React Email escapes ampersands in an action URL", async () => {
   const url = "https://parcelis.example/login?mode=verify&campaign=example#value=fixture-link";

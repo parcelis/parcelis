@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
 import {
   consumeApiTokenCreationRateLimit,
+  consumeAdministratorPasswordResetRateLimit,
   consumeLoginRateLimit,
   getLoginRateLimitKey,
   resetRateLimits,
@@ -40,4 +41,15 @@ test("the creation allowance resets at the fifteen-minute boundary", (t) => {
 
   t.mock.timers.setTime(start + 15 * 60 * 1000);
   assert.doesNotThrow(() => consumeApiTokenCreationRateLimit(1, 7));
+});
+
+test("administrator reset attempts do not consume actor quota when the target is already limited", () => {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    consumeAdministratorPasswordResetRateLimit(10, 20);
+  }
+
+  assert.throws(() => consumeAdministratorPasswordResetRateLimit(99, 20), { code: "TOO_MANY_REQUESTS" });
+  for (let attempt = 0; attempt < 5; attempt++) {
+    assert.doesNotThrow(() => consumeAdministratorPasswordResetRateLimit(99, 21));
+  }
 });

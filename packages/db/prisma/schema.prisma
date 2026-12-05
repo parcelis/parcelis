@@ -290,6 +290,7 @@ model User {
   updatedAt               DateTime                 @updatedAt
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
+  pendingEmailChange      PendingEmailChange?
   organizationMemberships OrganizationMembership[]
   createdApiTokens        ApiToken[] @relation("ApiTokenCreator")
   revokedApiTokens        ApiToken[] @relation("ApiTokenRevoker")
@@ -344,6 +345,15 @@ model PasswordResetToken {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+model PendingEmailChange {
+  userId    Int      @id
+  revision  String   @unique
+  email     String
+  tokenHash String   @unique
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model EmailVerificationToken {
