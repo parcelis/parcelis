@@ -262,6 +262,7 @@ export default function TenantDetailPage() {
   function openTenantDrawer() {
     if (!tenant) return;
 
+    if (!updateTenantMutation.isPending) updateTenantMutation.reset();
     const tenantEmergencyContact = tenant.emergencyContacts?.[0];
     setTenantForm({
       firstName: tenant.firstName,
@@ -414,7 +415,10 @@ export default function TenantDetailPage() {
         onFormChange={setTenantForm}
         onImageChange={setTenantImageFile}
         onImageDelete={() => deleteTenantImageMutation.mutate(tenantId)}
-        onOpenChange={setIsTenantDrawerOpen}
+        onOpenChange={(open) => {
+          setIsTenantDrawerOpen(open);
+          if (!open && !updateTenantMutation.isPending) updateTenantMutation.reset();
+        }}
         onSubmit={(form, imageFile) =>
           updateTenantMutation.mutate({
             imageFile,

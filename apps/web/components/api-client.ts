@@ -42,6 +42,14 @@ export function isProtectedTenantHistoryError(error: unknown) {
   );
 }
 
+export function isDuplicateTenantEmailError(error: unknown) {
+  return (
+    error instanceof TRPCClientError &&
+    error.data?.code === "CONFLICT" &&
+    error.data.reason === "duplicate_tenant_email"
+  );
+}
+
 export const queryKeys = {
   auth: {
     me: ["auth", "me"] as const,

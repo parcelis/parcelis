@@ -2511,7 +2511,10 @@ function NewLeasePageContent() {
         onImageChange={setTenantImageFile}
         onOpenChange={(open) => {
           setIsTenantDrawerOpen(open);
-          if (!open) setTenantImageFile(null);
+          if (!open) {
+            if (!createTenant.isPending) createTenant.reset();
+            setTenantImageFile(null);
+          }
         }}
         onSubmit={(input, imageFile) => createTenant.mutate({ imageFile, input })}
         open={isTenantDrawerOpen}
