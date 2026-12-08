@@ -27,11 +27,12 @@ import {
 } from "@parcelis/ui";
 import { payPalConnectionReturnInput } from "@parcelis/schemas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, EllipsisVertical, Filter, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Archive, EllipsisVertical, Filter, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 import { apiClient } from "./api-client";
 import { LoadingState } from "./loading-state";
+import { PayPalGatewayDrawer } from "./paypal-gateway-drawer";
 
 const initialFilters = { status: "", testMode: "" };
 
@@ -40,6 +41,7 @@ export function PayPalSettings({ organizationId }: { organizationId: number }) {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState(initialFilters);
   const [appliedFilters, setAppliedFilters] = useState(initialFilters);
+  const [isEditOpen, setIsEditOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<{ action: "archive" | "delete"; gatewayId: string }>();
   const queryClient = useQueryClient();
   const settingsKey = ["paypal", "settings", organizationId] as const;
@@ -146,13 +148,8 @@ export function PayPalSettings({ organizationId }: { organizationId: number }) {
               <Button
                 type="button"
                 className="min-w-40"
-                disabled={
-                  !account?.configured ||
-                  Boolean(gatewayId && canUseGateway) ||
-                  connect.isPending ||
-                  lifecycle.isPending
-                }
-                onClick={() => connect.mutate()}
+                disabled={!account || Boolean(gatewayId && canUseGateway) || connect.isPending || lifecycle.isPending}
+                onClick={() => (account?.configured ? connect.mutate() : setIsEditOpen(true))}
               >
                 <Plus className="h-4 w-4" />
                 {connect.isPending ? "Preparing…" : "Add Gateway"}
@@ -270,6 +267,10 @@ export function PayPalSettings({ organizationId }: { organizationId: number }) {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => setIsEditOpen(true)}>
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                        Edit
+                      </DropdownMenuItem>
                       {!account.connected && canUseGateway && !connect.data ? (
                         <DropdownMenuItem onSelect={() => connect.mutate()}>Continue setup</DropdownMenuItem>
                       ) : null}
@@ -318,6 +319,13 @@ export function PayPalSettings({ organizationId }: { organizationId: number }) {
           </TableBody>
         </Table>
       </Card>
+      {isEditOpen ? (
+        <PayPalGatewayDrawer
+          organizationId={organizationId}
+          isSetup={!gatewayId}
+          onClose={() => setIsEditOpen(false)}
+        />
+      ) : null}
       <AlertDialog
         open={Boolean(pendingAction)}
         onOpenChange={(open) => {
