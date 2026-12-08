@@ -50,6 +50,14 @@ worker container (worker image) --> worker (apps/worker) --> Redis
 The browser reaches the API through the same application origin. Direct public
 asset URLs are served by MinIO / S3-compatible storage.
 
+For online invoice payments, the web app embeds PayPal Checkout. The API maps each
+organization to its onboarded merchant account, creates and captures PayPal orders,
+and verifies `/api/paypal/webhook` events. PostgreSQL stores the invoice reservation,
+provider references, and payment ledger entries. PayPal routes the funds to the merchant.
+The scheduled `paypal.reconcile` job on `billing-notifications` checks due PayPal orders
+using PostgreSQL to track the next check. Browser confirmations, webhooks, and the
+worker use the same capture and ledger logic.
+
 During local development, nginx listens on `http://localhost` and routes `/` to
 the web app and `/trpc/*` and `/api/*` to the API. Next.js redirects legacy `/docs`
 links to the independent site at `https://docs.parcelis.dev/`.

@@ -128,10 +128,10 @@ export function DrawerContent({
     if (!open || !isPresent) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const selector =
-      "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+      "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe:not([tabindex='-1']), [tabindex]:not([tabindex='-1'])";
     const focusableElements = () =>
       Array.from(contentRef.current?.querySelectorAll<HTMLElement>(selector) ?? []).filter(
-        (element) => element.getClientRects().length > 0,
+        (element) => element.getClientRects().length > 0 && !element.closest("[inert]"),
       );
     const frame = window.requestAnimationFrame(() => {
       if (openDrawerIds.at(-1) === drawerId) (focusableElements()[0] ?? contentRef.current)?.focus();

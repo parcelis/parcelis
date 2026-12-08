@@ -39,8 +39,8 @@ import { NavigationRail } from "./navigation-rail";
 import { formatDate } from "../lib/date";
 import { getInvoiceLink, getPropertyLink } from "../lib/entity-links";
 
-function formatCurrency(cents: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+function formatCurrency(cents: number, currency = "USD") {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
 }
 
 function invoiceStatusClass(status: string) {
@@ -82,6 +82,7 @@ function formatActivityAction(action: string) {
     "invoice.payment_recorded": "Payment recorded",
     "invoice.payment_deleted": "Payment deleted",
     "invoice.payment_reversed": "Payment reversed",
+    "invoice.payment_refunded": "Payment partially refunded",
   };
   return labels[action] ?? action;
 }
@@ -227,6 +228,22 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
     enabled: !isEmbedded,
   });
   const invoice = invoiceQuery.data;
+  const payPalActivity = useQuery({
+    queryKey: ["invoices", "paypal", invoiceId],
+    queryFn: () => apiClient.paypal.paymentActivity.query({ invoiceId }),
+    enabled: Boolean(invoice),
+    refetchInterval: (query) => (query.state.data?.enabled && invoice && invoice.balanceCents > 0 ? 10_000 : false),
+  });
+  const pendingPayPalPayment = payPalActivity.data?.pending;
+  const { refetch: refetchInvoice } = invoiceQuery;
+  useEffect(() => {
+    if (
+      invoice &&
+      payPalActivity.data?.managedPaymentIds.some((id) => !invoice.payments.some((payment) => payment.id === id))
+    ) {
+      void refetchInvoice();
+    }
+  }, [invoice, payPalActivity.data, refetchInvoice]);
   const invoiceRows = invoicesQuery.data ?? [];
   const [collapsedPropertyIds, setCollapsedPropertyIds] = useState<Set<number>>(new Set());
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -509,7 +526,7 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                                 Payments received {payments.filter((payment) => !payment.reversedAt).length}
                               </span>
                             </div>
-                            {payments.length ? (
+                            {payments.length || pendingPayPalPayment ? (
                               <div className="mt-3 overflow-x-auto">
                                 <table className="w-full min-w-[520px] text-sm">
                                   <thead className="text-left text-xs uppercase text-parcelis-gray">
@@ -522,6 +539,27 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                                     </tr>
                                   </thead>
                                   <tbody>
+                                    {pendingPayPalPayment ? (
+                                      <tr className="border-t border-parcelis-border">
+                                        <td className="py-3 font-medium text-parcelis-charcoal">
+                                          {pendingPayPalPayment.tenant.firstName} {pendingPayPalPayment.tenant.lastName}
+                                        </td>
+                                        <td className="py-3 text-parcelis-gray">—</td>
+                                        <td className="py-3 text-parcelis-gray">
+                                          PayPal <span className="ml-1 font-semibold">Pending</span>
+                                          {pendingPayPalPayment.needsReview ? (
+                                            <div className="mt-1 text-xs">Needs review</div>
+                                          ) : null}
+                                        </td>
+                                        <td className="py-3 text-right font-semibold text-parcelis-charcoal">
+                                          {formatCurrency(
+                                            pendingPayPalPayment.amountCents,
+                                            pendingPayPalPayment.currencyCode,
+                                          )}
+                                        </td>
+                                        <td />
+                                      </tr>
+                                    ) : null}
                                     {payments.map((payment) => (
                                       <tr className="border-t border-parcelis-border" key={payment.id}>
                                         <td className="py-3 font-medium text-parcelis-charcoal">
@@ -541,7 +579,10 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                                           {formatCurrency(payment.amountCents)}
                                         </td>
                                         <td className="py-2 pl-2 text-right">
-                                          {!payment.reversedAt ? (
+                                          {!payment.reversedAt &&
+                                          (payment.paymentMethod !== "paypal" ||
+                                            (payPalActivity.isSuccess &&
+                                              !payPalActivity.data.managedPaymentIds.includes(payment.id))) ? (
                                             <ReversePaymentButton invoiceId={invoice.id} paymentId={payment.id} />
                                           ) : null}
                                         </td>

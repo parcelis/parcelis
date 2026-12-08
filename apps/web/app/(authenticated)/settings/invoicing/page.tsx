@@ -8,6 +8,7 @@ import { Pencil, Plus, ReceiptText, Trash2 } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, Input, Label } from "@parcelis/ui";
 import { apiClient, queryKeys } from "../../../../components/api-client";
 import { LoadingState } from "../../../../components/loading-state";
+import { PayPalSettings } from "../../../../components/paypal-settings";
 import { hasPermission } from "../../../../components/property-access";
 import { SettingsRail } from "../../../../components/settings-rail";
 
@@ -75,6 +76,7 @@ export default function InvoicingSettingsPage() {
               />
             }
           >
+            <PayPalSettings />
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between gap-4">

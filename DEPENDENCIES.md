@@ -20,6 +20,8 @@ Documentation site dependencies are managed separately in [parcelis/parcelis-doc
 
 The database, jobs, and worker packages use `@parcelis/schemas` for the outbound webhook event and queue reference contracts. The worker uses Node.js HTTPS and cryptography for delivery and signing.
 
+Optional online invoice payments use [PayPal Complete Payments Platform](https://developer.paypal.com/platforms/get-started/). The web app loads PayPal's JavaScript SDK during checkout. The API uses Partner Referrals, Orders v2, and verified PayPal webhooks. The worker uses Orders v2 to reconcile unresolved payments.
+
 ## Application platform
 
 | Technology                                                     | Purpose                                                                                                                                                                                        |
