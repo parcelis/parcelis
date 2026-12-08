@@ -1,0 +1,53 @@
+apps/api/src/tests/invoices/paypal.integration.test.ts
+  s_f4bf8829997ed6::t_8a214eccf00bbd 144,387
+  s_01dff75bc823e6::t_a1c037b347c01b 299
+  s_f4bf8829997ed6::t_4de747a15d57a5 244
+  s_f4bf8829997ed6::t_d82d7b55e572fa 133,137,139-140,143,167-170,172-174,275,278,301
+  s_01dff75bc823e6::t_854db755e3d538 160,202-204,256-258,334
+  s_f4bf8829997ed6::t_3221e20288a87c 13,20-22
+  s_01dff75bc823e6::t_dcca94d7ceb8e6 186-195,246-247
+  s_01dff75bc823e6::t_df3a641866a79a 14-19,23-35
+  s_01dff75bc823e6::t_40ae9c3bf5e0b3 155,216,236,260-270,335-350,380,403-407,409-428
+  s_f4bf8829997ed6::t_84a47b99b3e56e 171,183
+  s_01dff75bc823e6::t_66cbeedfef7115 163,175-182,184-185,196-197,242-243,245,249-254
+  s_01dff75bc823e6::t_074617fb2d76b8 1-4,6-7,9-12,36,41-43,150,255,286,305
+  s_f4bf8829997ed6::t_009959eef3aa0c 8,316-318,391,397-398
+  s_f4bf8829997ed6::t_a7c6c637f026b3 392-396
+  s_01dff75bc823e6::t_26d684e030e140 37-40,44-73,75-98,101-132,134-136,138,141-142,145-149,151-152,156,162,164-166,198-201,205-206,223-224,226-228,230-235,237-241,248,272,285,287-298,303-304,306-315,319,321-325,327
+  s_01dff75bc823e6::t_54878d074e4f82 5,158-159,209-212,219-220,229,300,302,331-333,351-355,362-363,366-379,381-386,388-390,402,408
+  s_01dff75bc823e6::t_cedff92e8abe0b 74,99-100,225,259,271,320,326
+  s_01dff75bc823e6::t_3f665b7979169e 153-154,157,161,207-208,221-222,273,279-284,328-330,356-361,399-401
+  s_01dff75bc823e6::t_ff06a1f0f78e0e 213-215,217-218,274,276-277,364-365
+scripts/postgres-integration-changes.mjs
+  s_01dff75bc823e6::t_d8b6a7a8bcb4f6 47,49-51
+apps/api/src/tests/invoices/invoices.router.test.ts
+  s_01dff75bc823e6::t_a1c037b347c01b 580-596
+.github/workflows/postgres-integration.yml
+  s_01dff75bc823e6::t_d8b6a7a8bcb4f6 96-97
+scripts/postgres-integration-changes.test.mjs
+  s_01dff75bc823e6::t_d8b6a7a8bcb4f6 18-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0090bbd0bf0176516029238265b3ee026a45d7c2",
+  "prompts": {},
+  "sessions": {
+    "s_01dff75bc823e6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a249d1-0571-78b3-8a4f-9ffe2786030e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    },
+    "s_f4bf8829997ed6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256e2-5364-7441-a615-1b740abac265",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
