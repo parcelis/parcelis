@@ -1,0 +1,94 @@
+apps/web/next.config.ts
+  s_01dff75bc823e6::t_69610a2411d8a6 14,26,83-85
+  s_01dff75bc823e6::t_a6e9f85b00a227 15-25
+  s_f4bf8829997ed6::t_471523fb0f5020 86
+DEPENDENCIES.md
+  s_01dff75bc823e6::t_d4a4ba887d194e 23
+  s_01dff75bc823e6::t_7f730dc0093e4e 24
+apps/web/app/pay/[token]/page.tsx
+  s_01dff75bc823e6::t_8aad1d362d457f 1-9
+apps/web/components/invoice-actions.tsx
+  s_01dff75bc823e6::t_d4b2bf51fb1e92 5,23,25,28,31,98,100,112-118,181-183,226-228
+ARCHITECTURE.md
+  s_f4bf8829997ed6::t_4be0c66c44d097 59-60
+  s_01dff75bc823e6::t_a38c4f7fc48db7 57-58
+  s_01dff75bc823e6::t_7f730dc0093e4e 53-56
+apps/web/components/paypal-checkout.tsx
+  s_01dff75bc823e6::t_3296d6fb2b2e94 343,347,349-351,354,395,397
+  s_01dff75bc823e6::t_9a4f098fac878e 334-337
+  s_01dff75bc823e6::t_fcaa571c713d97 5,360-374,452-500,502-504
+  s_01dff75bc823e6::t_854db755e3d538 14,102,114,116-118,123,130,158,160-163
+  s_01dff75bc823e6::t_a6e9f85b00a227 74-75,77-78,93,141-143,149,250-251,275-292,299-302,325-327,329-330,333,338-342,344,383-386,388,390,392-394,436-442
+  s_01dff75bc823e6::t_8aad1d362d457f 1-2,6-13,15-32,34-37,40-42,49,52,59-63,67-68,71-73,79-81,83-91,96-101,103-106,108-112,115,119-122,131-140,144-148,150,152-156,159,164-181,185-214,216-223,236-239,241-243,245-249,252-270,272-274,293-298,304-308,310,312,324,345-346,352-353,355-357,375-382,391,398,434-435,443-451,505-507
+  s_01dff75bc823e6::t_c01d979411af49 224-235
+  s_01dff75bc823e6::t_922c2fee7f0ab7 38-39,43,50-51,69-70,244
+  s_01dff75bc823e6::t_ead8ee9b86edf3 151,358
+  s_01dff75bc823e6::t_7ff3d7fed6fbdb 3-4,76,82,92,94-95,124-129,271,311,313-323,328,331-332,348,387,389,396,399-433
+  s_01dff75bc823e6::t_352a1e256ef137 33,107,113,157,182-184,215,240,303,309,359,501
+  s_01dff75bc823e6::t_b0c62148006f16 44-48,53-58,64-66
+apps/web/components/invoice-paypal-drawer.tsx
+  s_01dff75bc823e6::t_922c2fee7f0ab7 63
+  s_01dff75bc823e6::t_63d6701d0fda93 107-111
+  s_01dff75bc823e6::t_c54e4c511045c3 46-54,129-137
+  s_01dff75bc823e6::t_3296d6fb2b2e94 4-5,7,23-28
+  s_01dff75bc823e6::t_dd1bac4e1eea7e 1-2,6,8-11,15-19,21-22,29-38,55-56,64-65,69-71,79-87,91-98,112,123,138,151-156
+  s_01dff75bc823e6::t_352a1e256ef137 124
+  s_01dff75bc823e6::t_c2a36590c601c4 128
+  s_01dff75bc823e6::t_79da0f9c894b22 39-45,106
+  s_01dff75bc823e6::t_26d684e030e140 3,66-68,102-105
+  s_01dff75bc823e6::t_a6e9f85b00a227 12-14,57-62,72-78,88-90,99-101,113-122,125-127,139-150
+  s_01dff75bc823e6::t_7f730dc0093e4e 20
+apps/web/components/invoice-detail-view.tsx
+  s_01dff75bc823e6::t_3296d6fb2b2e94 42-43,231,233-234,237-239,244-246,529,542-554,559-562
+  s_01dff75bc823e6::t_b2348457e506be 232,236
+  s_01dff75bc823e6::t_d9b089c23ed909 85
+  s_01dff75bc823e6::t_bc1ca81424669a 582-583
+  s_01dff75bc823e6::t_5e303481312447 235,240-243,555-558,584-585
+packages/ui/src/components/drawer.tsx
+  s_01dff75bc823e6::t_f4687b7fb13de9 131,134
+apps/web/components/paypal-settings.tsx
+  s_f4bf8829997ed6::t_04d3408bd9540b 13,22-25,27
+  s_f4bf8829997ed6::t_2fa67073052704 95-96
+  s_01dff75bc823e6::t_dd9292524b7619 35,60-61
+  s_f4bf8829997ed6::t_b60a275c70453a 26,44-45,49-51,97-98
+  s_f4bf8829997ed6::t_61830eaa28876b 3,10-12,14,28-34,48,90-91
+  s_01dff75bc823e6::t_a6e9f85b00a227 57-58,64-68,75-79
+  s_f4bf8829997ed6::t_f40507c3d74f99 52
+  s_f4bf8829997ed6::t_4acd1cf4d40eb9 39,47,94
+  s_f4bf8829997ed6::t_61d3d411e328be 69-70
+  s_f4bf8829997ed6::t_336aa69031b5f5 4-9,53,62-63
+  s_f4bf8829997ed6::t_0b098d8af9fe24 99
+  s_01dff75bc823e6::t_dd1bac4e1eea7e 1-2,36,38,42-43,54,56,59,71-74,80,87-89,92-93,100-101
+  s_f4bf8829997ed6::t_b79479b951f01a 81-86
+  s_f4bf8829997ed6::t_fd13280b12cb0b 41,46,55
+  s_f4bf8829997ed6::t_94ce03b69556be 37
+  s_f4bf8829997ed6::t_15821ea957bd3b 15-21,40
+  s_01dff75bc823e6::t_a1686b27293336 102-104
+  s_f4bf8829997ed6::t_872285506d1224 105-121
+apps/web/app/(authenticated)/settings/invoicing/page.tsx
+  s_f4bf8829997ed6::t_1610ac9bd56d61 11,79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5ac27e5738416ff2204a31c4b1951497c096a5b9",
+  "prompts": {},
+  "sessions": {
+    "s_01dff75bc823e6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a249d1-0571-78b3-8a4f-9ffe2786030e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    },
+    "s_f4bf8829997ed6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256e2-5364-7441-a615-1b740abac265",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
