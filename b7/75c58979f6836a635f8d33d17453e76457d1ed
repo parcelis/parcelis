@@ -1,0 +1,67 @@
+packages/db/src/paypal/index.ts
+  s_f4bf8829997ed6::t_f8debe02a7b16c 4
+ARCHITECTURE.md
+  s_f4bf8829997ed6::t_4be0c66c44d097 61-62
+  s_f4bf8829997ed6::t_79556f3501fd29 59-60
+docker-compose.yml
+  s_f4bf8829997ed6::t_4be0c66c44d097 131,138,167
+apps/api/src/paypal/webhook.ts
+  s_f4bf8829997ed6::t_8f6ffc11b6251c 95
+  s_f4bf8829997ed6::t_0701c1de6fc6d2 35-42,48,62
+apps/api/src/app/api/paypal/webhook/route.ts
+  s_f4bf8829997ed6::t_8f6ffc11b6251c 21-22,24
+  s_f4bf8829997ed6::t_591c3fe4000315 2,8-15
+apps/worker/src/main.ts
+  s_f4bf8829997ed6::t_8f6ffc11b6251c 3-7,135-150
+  s_f4bf8829997ed6::t_9a6961c73dfd65 2,153-157
+packages/db/src/paypal/reconciliation.ts
+  s_f4bf8829997ed6::t_8f6ffc11b6251c 32,36,55-58
+  s_f4bf8829997ed6::t_17cac1043545bd 12-18,20-24
+packages/db/prisma/schema.prisma
+  s_f4bf8829997ed6::t_556ee56f15f1fe 869
+  s_f4bf8829997ed6::t_f8debe02a7b16c 246,865-868,870-874
+  s_f4bf8829997ed6::t_fa01d80c73baa7 875-876
+packages/db/prisma/migrations/20261208010000_organization_paypal_settings/migration.sql
+  s_f4bf8829997ed6::t_f8debe02a7b16c 1-4,6-13
+  s_f4bf8829997ed6::t_556ee56f15f1fe 5
+.env.production.example
+  s_f4bf8829997ed6::t_4be0c66c44d097 65-67,74
+packages/db/src/paypal/settings.ts
+  s_f4bf8829997ed6::t_f8debe02a7b16c 1-29,32,34-59,61,63-66
+  s_f4bf8829997ed6::t_556ee56f15f1fe 30-31,33,60,62
+.env.example
+  s_f4bf8829997ed6::t_4be0c66c44d097 68-70,77
+docker-compose-single-image.yml
+  s_f4bf8829997ed6::t_4be0c66c44d097 133,140,182
+packages/schemas/src/paypal.ts
+  s_f4bf8829997ed6::t_f8debe02a7b16c 8-17
+apps/api/src/router/paypal.router.ts
+  s_f4bf8829997ed6::t_1a591a1ce6df11 4-6,12,21,33,115-119,132-161,178,189,195,199,416,434,482
+  s_f4bf8829997ed6::t_a7c6c637f026b3 162-177,179-188,190-194,196-198
+  s_f4bf8829997ed6::t_ea9643c1fd2d77 2,202-205,220,251,287,311,342,374
+apps/api/src/tests/invoices/paypal.integration.test.ts
+  s_f4bf8829997ed6::t_a7c6c637f026b3 502-504,521-522
+  s_f4bf8829997ed6::t_3221e20288a87c 21
+  s_f4bf8829997ed6::t_009959eef3aa0c 126,323-325,398-405,489-501,505-520,523-529
+  s_f4bf8829997ed6::t_185b5e404ef6ab 8
+packages/db/src/paypal/client.ts
+  s_f4bf8829997ed6::t_f8debe02a7b16c 2-3,7-9,35,38-43,62
+apps/api/src/paypal/client.ts
+  s_f4bf8829997ed6::t_7ef0bc753e0c27 2-9,16-18,34,40-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b775c58979f6836a635f8d33d17453e76457d1ed",
+  "prompts": {},
+  "sessions": {
+    "s_f4bf8829997ed6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256e2-5364-7441-a615-1b740abac265",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
