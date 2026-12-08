@@ -1,0 +1,21 @@
+apps/web/components/paypal-settings.tsx
+  s_f4bf8829997ed6::t_4acd1cf4d40eb9 174-188,190-197
+  s_f4bf8829997ed6::t_acea2e5ed79f7d 173
+  s_f4bf8829997ed6::t_c6226b4f0705ba 39,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "41e78f620c96738f69e97a157bdc88990ecc93b6",
+  "prompts": {},
+  "sessions": {
+    "s_f4bf8829997ed6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256e2-5364-7441-a615-1b740abac265",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
