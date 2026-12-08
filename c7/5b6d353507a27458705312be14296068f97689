@@ -1,0 +1,26 @@
+apps/web/components/paypal-gateway-drawer.tsx
+  s_f4bf8829997ed6::t_f40507c3d74f99 1-27,38-40,49-54,64-90,97-98,105-127,131,136-138,148-151,160-164,169-171,178-181,191-199
+  s_f4bf8829997ed6::t_0ec03587ef9864 55-63
+  s_f4bf8829997ed6::t_c2e9af58a0fd69 34-35,41-48,128-130
+  s_f4bf8829997ed6::t_f9a2be5786180a 103-104
+  s_f4bf8829997ed6::t_a7c6c637f026b3 28-33,36-37,91-96,132-135,139-147,152-159,165-168,172-177,182-190
+  s_f4bf8829997ed6::t_d576e7bf130b5f 99-102
+apps/web/components/paypal-settings.tsx
+  s_f4bf8829997ed6::t_4389e8aa82c2ff 30,35,44,151-152,270-273,322-328
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c75b6d353507a27458705312be14296068f97689",
+  "prompts": {},
+  "sessions": {
+    "s_f4bf8829997ed6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256e2-5364-7441-a615-1b740abac265",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
