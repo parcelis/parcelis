@@ -1,0 +1,32 @@
+packages/schemas/src/paypal.ts
+  s_01dff75bc823e6::t_854db755e3d538 13,15
+  s_01dff75bc823e6::t_a2933036a98b6c 12,19-29
+  s_01dff75bc823e6::t_dd9292524b7619 3-6
+  s_01dff75bc823e6::t_9bb7ce656d8136 1-2,7-11,14,16-18
+  s_01dff75bc823e6::t_94cc5e14c2f8d2 30-51
+packages/db/prisma/migrations/20261207000000_paypal_order_invoice_balance/migration.sql
+  s_01dff75bc823e6::t_a2933036a98b6c 1
+packages/schemas/src/index.ts
+  s_01dff75bc823e6::t_9bb7ce656d8136 1396-1397
+packages/db/prisma/schema.prisma
+  s_01dff75bc823e6::t_a2933036a98b6c 894
+  s_01dff75bc823e6::t_3e406e5b33e746 900-901,908
+packages/db/prisma/migrations/20261206000000_schedule_paypal_reconciliation/migration.sql
+  s_01dff75bc823e6::t_3e406e5b33e746 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8c0024991a6485c2046281c71f21a99841f54a2e",
+  "prompts": {},
+  "sessions": {
+    "s_01dff75bc823e6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a249d1-0571-78b3-8a4f-9ffe2786030e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
