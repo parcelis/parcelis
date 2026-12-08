@@ -1,0 +1,30 @@
+packages/db/prisma/schema.prisma
+  s_01dff75bc823e6::t_bcdf0e6685e412 245,786,802,817,856,864-924
+  s_f4bf8829997ed6::t_2a3b24cfd92723 925
+packages/db/prisma/migrations/20261205000000_add_multiparty_paypal/migration.sql
+  s_01dff75bc823e6::t_f2300143a281f2 1-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e3e9dadc68cd137906745db953d8cb61c461d875",
+  "prompts": {},
+  "sessions": {
+    "s_01dff75bc823e6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a249d1-0571-78b3-8a4f-9ffe2786030e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    },
+    "s_f4bf8829997ed6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256e2-5364-7441-a615-1b740abac265",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
