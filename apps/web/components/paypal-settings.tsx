@@ -36,7 +36,7 @@ import { payPalConnectionReturnInput } from "@parcelis/schemas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, EllipsisVertical, Filter, LoaderCircle, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import Script from "next/script";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FaPaypal } from "react-icons/fa";
 import { apiClient } from "./api-client";
 import { LoadingState } from "./loading-state";
@@ -45,6 +45,7 @@ import { PayPalGatewayDrawer } from "./paypal-gateway-drawer";
 const initialFilters = { status: "", testMode: "" };
 
 export function PayPalSettings({ organizationId }: { organizationId: number }) {
+  const providerStatusId = useId();
   const [selected, setSelected] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState(initialFilters);
@@ -169,23 +170,31 @@ export function PayPalSettings({ organizationId }: { organizationId: number }) {
                   <DialogTitle>Add Gateway</DialogTitle>
                   <DialogDescription>Choose a payment provider.</DialogDescription>
                 </DialogHeader>
-                <DialogClose asChild>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="h-auto justify-start gap-3 px-4 py-3 text-left"
-                    disabled={connect.isPending || lifecycle.isPending}
-                    onClick={selectPayPal}
-                  >
-                    <FaPaypal aria-hidden="true" className="size-5 shrink-0 text-[#003087]" />
-                    <span className="flex flex-col gap-0.5">
-                      <span>PayPal</span>
-                      <span className="text-xs font-normal text-parcelis-gray">
-                        {hasActiveGateway ? "Manage existing gateway" : "Connect a PayPal gateway"}
+                <div className="relative flex items-center">
+                  <DialogClose asChild>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className={`h-auto w-full justify-start gap-3 px-4 py-3 text-left ${account?.connected ? "pr-28" : ""}`}
+                      aria-describedby={account?.connected ? providerStatusId : undefined}
+                      disabled={connect.isPending || lifecycle.isPending}
+                      onClick={selectPayPal}
+                    >
+                      <FaPaypal aria-hidden="true" className="size-8 shrink-0 text-[#003087]" />
+                      <span className="flex min-w-0 flex-col gap-0.5">
+                        <span>PayPal</span>
+                        <span className="text-xs font-normal text-parcelis-gray">
+                          {hasActiveGateway ? "Manage existing gateway" : "Connect a PayPal gateway"}
+                        </span>
                       </span>
-                    </span>
-                  </Button>
-                </DialogClose>
+                    </Button>
+                  </DialogClose>
+                  {account?.connected ? (
+                    <Badge id={providerStatusId} className="pointer-events-none absolute right-4">
+                      Connected
+                    </Badge>
+                  ) : null}
+                </div>
               </DialogContent>
             </Dialog>
             {onboardingUrl ? (
