@@ -12,6 +12,13 @@ import {
   Card,
   CardHeader,
   Checkbox,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -27,9 +34,10 @@ import {
 } from "@parcelis/ui";
 import { payPalConnectionReturnInput } from "@parcelis/schemas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, EllipsisVertical, Filter, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Archive, EllipsisVertical, Filter, LoaderCircle, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
+import { FaPaypal } from "react-icons/fa";
 import { apiClient } from "./api-client";
 import { LoadingState } from "./loading-state";
 import { PayPalGatewayDrawer } from "./paypal-gateway-drawer";
@@ -106,10 +114,20 @@ export function PayPalSettings({ organizationId }: { organizationId: number }) {
     (!appliedFilters.testMode || appliedFilters.testMode === gatewayEnvironment);
   const activeFilterCount = Object.values(appliedFilters).filter(Boolean).length;
   const gatewayId = account?.gatewayId;
+  const hasActiveGateway = Boolean(gatewayId && canUseGateway);
   const onboardingUrl = account?.connected ? undefined : connect.data?.url;
   const showAccount = Boolean(gatewayId) && matchesFilters;
   const error = settings.error ?? connect.error ?? refreshError;
   const deleting = pendingAction?.action === "delete";
+
+  function selectPayPal() {
+    if (connect.isPending || lifecycle.isPending) return;
+    if (!account?.configured || hasActiveGateway) {
+      setIsEditOpen(true);
+      return;
+    }
+    connect.mutate();
+  }
 
   function applyFilters(filters: typeof initialFilters) {
     setDraftFilters(filters);
@@ -135,6 +153,41 @@ export function PayPalSettings({ organizationId }: { organizationId: number }) {
               <Filter className="h-4 w-4" />
               Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
             </Button>
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button type="button" className="min-w-40" variant={onboardingUrl ? "secondary" : "primary"}>
+                  {connect.isPending ? (
+                    <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  Add Gateway
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="w-[calc(100%-2rem)] max-w-sm">
+                <DialogHeader>
+                  <DialogTitle>Add Gateway</DialogTitle>
+                  <DialogDescription>Choose a payment provider.</DialogDescription>
+                </DialogHeader>
+                <DialogClose asChild>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-auto justify-start gap-3 px-4 py-3 text-left"
+                    disabled={connect.isPending || lifecycle.isPending}
+                    onClick={selectPayPal}
+                  >
+                    <FaPaypal aria-hidden="true" className="size-5 shrink-0 text-[#003087]" />
+                    <span className="flex flex-col gap-0.5">
+                      <span>PayPal</span>
+                      <span className="text-xs font-normal text-parcelis-gray">
+                        {hasActiveGateway ? "Manage existing gateway" : "Connect a PayPal gateway"}
+                      </span>
+                    </span>
+                  </Button>
+                </DialogClose>
+              </DialogContent>
+            </Dialog>
             {onboardingUrl ? (
               <div>
                 <Script src={`${signupOrigin}/webapps/merchantboarding/js/lib/lightbox/partner.js`} />
@@ -144,17 +197,7 @@ export function PayPalSettings({ organizationId }: { organizationId: number }) {
                   </a>
                 </Button>
               </div>
-            ) : (
-              <Button
-                type="button"
-                className="min-w-40"
-                disabled={!account || Boolean(gatewayId && canUseGateway) || connect.isPending || lifecycle.isPending}
-                onClick={() => (account?.configured ? connect.mutate() : setIsEditOpen(true))}
-              >
-                <Plus className="h-4 w-4" />
-                {connect.isPending ? "Preparing…" : "Add Gateway"}
-              </Button>
-            )}
+            ) : null}
           </div>
           {isFilterOpen ? (
             <div className="ml-auto w-full max-w-sm rounded-lg border border-parcelis-border bg-white p-5 shadow-lg">
