@@ -168,7 +168,7 @@ test(
         const body = JSON.parse(String(init?.body));
         assert.equal(
           body.partner_config_override.return_url,
-          `https://parcelis.example.test/o/${other.slug}/settings/invoicing?paypal=return`,
+          `https://parcelis.example.test/o/${other.slug}/settings/invoicing/connected-accounts?paypal=return`,
         );
         return Response.json({ links: [{ rel: "action_url", href: `${config.checkoutOrigin}/onboard` }] });
       }

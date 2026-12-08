@@ -28,6 +28,12 @@ const nextConfig: NextConfig = {
     return [
       ...documentationRedirects,
       {
+        source: "/o/:organizationSlug/settings/invoicing",
+        has: [{ type: "query", key: "paypal", value: "return" }],
+        destination: "/o/:organizationSlug/settings/invoicing/connected-accounts",
+        permanent: false,
+      },
+      {
         source: "/settings/organization",
         destination: "/settings/organization/general",
         permanent: true,

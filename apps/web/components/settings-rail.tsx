@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import Link from "next/link";
-import { Building2, KeyRound, Mail, ReceiptText, Server, ShieldCheck, Users, Webhook } from "lucide-react";
+import { Building2, KeyRound, Link2, Mail, ReceiptText, Server, ShieldCheck, Users, Webhook } from "lucide-react";
 import { Select, SettingsPanelGroup } from "@parcelis/ui";
 import { useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
@@ -22,6 +22,7 @@ export function SettingsRail({
     | "webhooks"
     | "installation"
     | "invoicing"
+    | "connected-accounts"
     | "roles"
     | "users";
   canManageRoles?: boolean;
@@ -59,9 +60,28 @@ export function SettingsRail({
     },
     {
       label: "Invoicing",
-      items: canManageInvoicing
-        ? [{ key: "invoicing", href: "/settings/invoicing", label: "Charges", icon: ReceiptText }]
-        : [],
+      items: [
+        ...(canManageInvoicing
+          ? [
+              {
+                key: "invoicing",
+                href: `${organizationPath}/settings/invoicing`,
+                label: "Charges",
+                icon: ReceiptText,
+              },
+            ]
+          : []),
+        ...(canManageOrganization
+          ? [
+              {
+                key: "connected-accounts",
+                href: `${organizationPath}/settings/invoicing/connected-accounts`,
+                label: "Connected Accounts",
+                icon: Link2,
+              },
+            ]
+          : []),
+      ],
     },
     {
       label: "Security",

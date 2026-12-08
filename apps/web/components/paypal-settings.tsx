@@ -3,25 +3,17 @@
 import { Button, Card, CardContent, CardHeader } from "@parcelis/ui";
 import { payPalConnectionReturnInput } from "@parcelis/schemas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { usePathname } from "next/navigation";
 import Script from "next/script";
 import { useEffect, useRef } from "react";
-import { apiClient, queryKeys } from "./api-client";
+import { apiClient } from "./api-client";
 import { LoadingState } from "./loading-state";
 
-export function PayPalSettings() {
-  const pathname = usePathname();
+export function PayPalSettings({ organizationId }: { organizationId: number }) {
   const queryClient = useQueryClient();
-  const organization = useQuery({
-    queryKey: [...queryKeys.organizations.active, pathname],
-    queryFn: () => apiClient.organizations.active.query(),
-  });
-  const canManage = ["owner", "administrator"].includes(organization.data?.role ?? "");
-  const settingsKey = ["paypal", "settings", organization.data?.id] as const;
+  const settingsKey = ["paypal", "settings", organizationId] as const;
   const settings = useQuery({
     queryKey: settingsKey,
     queryFn: () => apiClient.paypal.settings.query(),
-    enabled: canManage,
   });
   const connect = useMutation({
     mutationFn: () => apiClient.paypal.connect.mutate(),
@@ -52,8 +44,6 @@ export function PayPalSettings() {
       refresh(result.data);
     }
   }, [settings.data?.configured, refresh]);
-
-  if (!canManage) return null;
 
   const account = settings.data;
   const environment = account?.environment;

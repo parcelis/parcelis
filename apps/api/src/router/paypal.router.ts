@@ -141,7 +141,7 @@ export const paypalRouter = router({
     if (resume?.ready) {
       throw new TRPCError({ code: "CONFLICT", message: "This organization is already connected to PayPal." });
     }
-    const returnPath = `/o/${encodeURIComponent(ctx.organization.organization.slug)}/settings/invoicing?paypal=return`;
+    const returnPath = `/o/${encodeURIComponent(ctx.organization.organization.slug)}/settings/invoicing/connected-accounts?paypal=return`;
     const trackingId = randomUUID();
     const connection = { environment: config.environment, trackingId };
     const merchant =
