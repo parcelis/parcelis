@@ -16,6 +16,7 @@ import {
 import { payPalGatewaySettingsInput } from "@parcelis/schemas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent, ReactNode } from "react";
+import { FaPaypal } from "react-icons/fa";
 import { apiClient } from "./api-client";
 import { LoadingState } from "./loading-state";
 
@@ -28,17 +29,25 @@ const credentialFields = [
 function SettingsSection({
   title,
   description,
+  controlId,
   children,
 }: {
   title: string;
-  description: string;
+  description?: string;
+  controlId?: string;
   children: ReactNode;
 }) {
   return (
     <section className="flex flex-col gap-4 py-5 first:pt-0 sm:flex-row sm:gap-8">
       <div className="flex flex-col gap-1 sm:w-1/3">
-        <h3 className="font-semibold text-parcelis-charcoal">{title}</h3>
-        <p className="text-sm text-parcelis-gray">{description}</p>
+        {controlId ? (
+          <Label htmlFor={controlId} className="text-base font-semibold">
+            {title}
+          </Label>
+        ) : (
+          <h3 className="font-semibold text-parcelis-charcoal">{title}</h3>
+        )}
+        {description ? <p className="text-sm text-parcelis-gray">{description}</p> : null}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-4">{children}</div>
     </section>
@@ -89,7 +98,10 @@ export function PayPalGatewayDrawer({
     >
       <DrawerContent size="lg" aria-labelledby="paypal-gateway-title">
         <DrawerHeader className="flex items-start justify-between gap-3">
-          <DrawerTitle id="paypal-gateway-title">
+          <DrawerTitle id="paypal-gateway-title" className="flex min-w-0 items-center gap-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-parcelis-border bg-white text-[#003087]">
+              <FaPaypal aria-hidden="true" className="size-5" />
+            </span>
             {isSetup ? "Set up PayPal gateway" : "Edit PayPal gateway"}
           </DrawerTitle>
           <DrawerClose disabled={save.isPending} />
@@ -115,10 +127,9 @@ export function PayPalGatewayDrawer({
                       <option value="live">Live</option>
                     </Select>
                   </div>
-                  <Label className="flex-row items-center gap-2">
-                    <Checkbox name="cardsEnabled" defaultChecked={saved.cardsEnabled} />
-                    Enable card payments
-                  </Label>
+                </SettingsSection>
+                <SettingsSection title="Enable card payments" controlId="paypal-cards-enabled">
+                  <Checkbox id="paypal-cards-enabled" name="cardsEnabled" defaultChecked={saved.cardsEnabled} />
                 </SettingsSection>
                 <SettingsSection
                   title="API credentials"
