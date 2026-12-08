@@ -1,0 +1,394 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { PrismaClient } from "@parcelis/db";
+import {
+  payPalCheckIntervalMs,
+  PayPalCheckoutError,
+  payPalProcessingStatuses,
+  payPalReviewAgeMs,
+  recoverOrder,
+} from "@parcelis/db/paypal";
+import {
+  formatInvoiceNumber,
+  payPalCaptureInput,
+  payPalCheckoutInput,
+  payPalConnectionReturnInput,
+  payPalCreateOrderInput,
+  payPalInvoiceInput,
+  payPalLinkInput,
+} from "@parcelis/schemas";
+import { TRPCError } from "@trpc/server";
+import { requireOrganizationAdministrator } from "../modules/authorization";
+import { requirePermission } from "../modules/permissions";
+import {
+  createPayPalOrder,
+  createReferral,
+  getClientToken,
+  getMerchantStatus,
+  getPayPalConfig,
+  payPalAmount,
+  PayPalRequestError,
+  requirePayPalConfig,
+} from "../paypal/client";
+import { organizationProcedure, publicProcedure, router } from "./trpc";
+
+const organizationAdmin = organizationProcedure.use(({ ctx, next }) => {
+  requireOrganizationAdministrator(ctx.organization.role);
+  return next({ ctx });
+});
+const invoiceEditor = organizationProcedure.use(async ({ ctx, next }) => {
+  await requirePermission(ctx.prisma, ctx.user.role, "invoices", "edit");
+  return next({ ctx });
+});
+
+const linkLifetime = 7 * 24 * 60 * 60 * 1000;
+
+function checkoutError(error: unknown): never {
+  if (error instanceof PayPalCheckoutError) throw new TRPCError({ code: error.code, message: error.message });
+  throw error;
+}
+
+function tokenHash(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+async function getLink(prisma: PrismaClient, token: string) {
+  const link = await prisma.invoicePayPalLink.findFirst({
+    where: { id: tokenHash(token), expiresAt: { gt: new Date() } },
+    include: {
+      recipient: {
+        include: {
+          invoice: {
+            include: {
+              organization: { select: { name: true, payPalMerchant: true } },
+              lease: { select: { allowPartialPayments: true } },
+              payPalReservation: { select: { orderId: true } },
+            },
+          },
+        },
+      },
+      orders: {
+        where: { status: { not: "created" } },
+        select: { id: true, status: true, amountCents: true, captureId: true, environment: true },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+      },
+    },
+  });
+  if (!link) throw new TRPCError({ code: "NOT_FOUND", message: "This payment link is invalid or expired." });
+  return link;
+}
+
+export const paypalRouter = router({
+  paymentActivity: organizationProcedure.input(payPalInvoiceInput).query(async ({ ctx, input }) => {
+    await requirePermission(ctx.prisma, ctx.user.role, "invoices", "view");
+    const invoice = await ctx.prisma.invoice.findFirst({
+      where: { id: input.invoiceId, organizationId: ctx.organization.organizationId },
+      select: {
+        organization: { select: { payPalMerchant: { select: { ready: true, environment: true } } } },
+        payments: { where: { payPalOrder: { isNot: null } }, select: { id: true } },
+        payPalReservation: {
+          select: {
+            order: {
+              select: {
+                status: true,
+                amountCents: true,
+                currencyCode: true,
+                createdAt: true,
+                link: {
+                  select: { recipient: { select: { tenant: { select: { firstName: true, lastName: true } } } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    const merchant = invoice?.organization.payPalMerchant;
+    const order = invoice?.payPalReservation?.order;
+    return {
+      enabled: Boolean(merchant?.ready && merchant.environment === getPayPalConfig()?.environment),
+      managedPaymentIds: invoice?.payments.map(({ id }) => id) ?? [],
+      pending:
+        order && payPalProcessingStatuses.includes(order.status)
+          ? {
+              amountCents: order.amountCents,
+              currencyCode: order.currencyCode,
+              tenant: order.link.recipient.tenant,
+              needsReview: Date.now() - order.createdAt.getTime() >= payPalReviewAgeMs,
+            }
+          : null,
+    };
+  }),
+  settings: organizationAdmin.query(async ({ ctx }) => {
+    const config = getPayPalConfig();
+    const merchant = config
+      ? await ctx.prisma.payPalMerchant.findUnique({ where: { organizationId: ctx.organization.organizationId } })
+      : null;
+    const current = merchant?.environment === config?.environment ? merchant : null;
+    return {
+      configured: Boolean(config),
+      environment: config?.environment ?? null,
+      connected: Boolean(current?.ready),
+      started: Boolean(current),
+      cardsEnabled: Boolean(config?.cards && current?.cardsEnabled),
+    };
+  }),
+  connect: organizationAdmin.mutation(async ({ ctx }) => {
+    const organizationId = ctx.organization.organizationId;
+    const config = requirePayPalConfig();
+    const existing = await ctx.prisma.payPalMerchant.findUnique({ where: { organizationId } });
+    const resume = existing?.environment === config.environment ? existing : null;
+    if (resume?.ready) {
+      throw new TRPCError({ code: "CONFLICT", message: "This organization is already connected to PayPal." });
+    }
+    const returnPath = `/o/${encodeURIComponent(ctx.organization.organization.slug)}/settings/invoicing?paypal=return`;
+    const trackingId = randomUUID();
+    const connection = { environment: config.environment, trackingId };
+    const merchant =
+      resume ??
+      (existing
+        ? await ctx.prisma.payPalMerchant.update({
+            where: { organizationId, trackingId: existing.trackingId },
+            data: { ...connection, ready: false, cardsEnabled: false, merchantId: null },
+          })
+        : await ctx.prisma.payPalMerchant.create({ data: { organizationId, ...connection } }));
+    return { url: await createReferral(config, merchant.trackingId, returnPath) };
+  }),
+  refresh: organizationAdmin.input(payPalConnectionReturnInput.optional()).mutation(async ({ ctx, input }) => {
+    const config = requirePayPalConfig();
+    const merchant = await ctx.prisma.payPalMerchant.findUnique({
+      where: { organizationId: ctx.organization.organizationId },
+    });
+    if (!merchant || merchant.environment !== config.environment) return;
+    if (input && input.trackingId !== merchant.trackingId) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This PayPal setup link belongs to a different connection.",
+      });
+    }
+    const status = await getMerchantStatus(
+      config,
+      merchant.trackingId,
+      input?.merchantId ?? merchant.merchantId ?? undefined,
+    ).catch((error: unknown) => {
+      if (error instanceof PayPalRequestError && [401, 403].includes(error.status)) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "PayPal declined the seller status check. Finish granting access in PayPal, then refresh status.",
+        });
+      }
+      throw error;
+    });
+    if (input && !status) {
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: "PayPal has not verified this account for this connection yet.",
+      });
+    }
+    await ctx.prisma.payPalMerchant.updateMany({
+      where: { organizationId: merchant.organizationId, trackingId: merchant.trackingId },
+      data: status ?? { ready: false, cardsEnabled: false },
+    });
+  }),
+  invoiceAvailability: invoiceEditor.input(payPalInvoiceInput).query(async ({ ctx, input }) => {
+    const config = getPayPalConfig();
+    if (!config) return false;
+    const invoice = await ctx.prisma.invoice.findFirst({
+      where: { id: input.invoiceId, organizationId: ctx.organization.organizationId },
+      select: {
+        status: true,
+        balanceCents: true,
+        currencyCode: true,
+        organization: { select: { payPalMerchant: true } },
+      },
+    });
+    const merchant = invoice?.organization.payPalMerchant;
+    return (
+      invoice?.status !== "void" &&
+      Boolean(
+        invoice &&
+        merchant?.ready &&
+        merchant.environment === config.environment &&
+        payPalAmount(invoice.balanceCents, invoice.currencyCode),
+      )
+    );
+  }),
+  recoverPayment: organizationAdmin.input(payPalInvoiceInput).mutation(async ({ ctx, input }) => {
+    await requirePermission(ctx.prisma, ctx.user.role, "invoices", "edit");
+    const config = requirePayPalConfig();
+    const reservation = await ctx.prisma.invoicePayPalReservation.findFirst({
+      where: { invoiceId: input.invoiceId, invoice: { organizationId: ctx.organization.organizationId } },
+      select: { order: { select: { id: true, linkId: true, merchantId: true, status: true, environment: true } } },
+    });
+    if (reservation) {
+      return reservation.order.environment === config.environment
+        ? recoverOrder(ctx.prisma, config, reservation.order).catch(checkoutError)
+        : null;
+    }
+    const orders = await ctx.prisma.invoicePayPalOrder.findMany({
+      where: {
+        environment: config.environment,
+        status: "created",
+        link: {
+          invoiceId: input.invoiceId,
+          organizationId: ctx.organization.organizationId,
+          expiresAt: { gt: new Date() },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, linkId: true, merchantId: true, status: true },
+    });
+    for (const order of orders) {
+      const status = await recoverOrder(ctx.prisma, config, order).catch(checkoutError);
+      if (status) return status;
+    }
+    return null;
+  }),
+  createLink: invoiceEditor.input(payPalLinkInput).mutation(async ({ ctx, input }) => {
+    const organizationId = ctx.organization.organizationId;
+    const config = requirePayPalConfig();
+    const recipient = await ctx.prisma.invoiceRecipient.findUnique({
+      where: { organizationId_invoiceId_tenantId: { organizationId, ...input } },
+      include: { invoice: { include: { organization: { include: { payPalMerchant: true } } } } },
+    });
+    if (!recipient) throw new TRPCError({ code: "NOT_FOUND", message: "Invoice recipient not found." });
+    const { invoice } = recipient;
+    const merchant = invoice.organization.payPalMerchant;
+    if (
+      invoice.status === "void" ||
+      !merchant?.ready ||
+      merchant.environment !== config.environment ||
+      !payPalAmount(invoice.balanceCents, invoice.currencyCode)
+    ) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This invoice cannot accept PayPal payments." });
+    }
+    const token = randomBytes(32).toString("base64url");
+    await ctx.prisma.invoicePayPalLink.create({
+      data: {
+        id: tokenHash(token),
+        organizationId,
+        ...input,
+        expiresAt: new Date(Date.now() + linkLifetime),
+      },
+    });
+    return { token };
+  }),
+  checkout: publicProcedure.input(payPalCheckoutInput).mutation(async ({ ctx, input }) => {
+    const link = await getLink(ctx.prisma, input.token);
+    const invoice = link.recipient.invoice;
+    const currentOrder = link.orders[0];
+    const config = getPayPalConfig();
+    const merchant = invoice.organization.payPalMerchant;
+    const payable =
+      invoice.status !== "void" &&
+      !invoice.payPalReservation &&
+      config &&
+      merchant?.ready &&
+      merchant.merchantId &&
+      merchant.environment === config.environment &&
+      payPalAmount(invoice.balanceCents, invoice.currencyCode);
+    return {
+      invoiceNumber: formatInvoiceNumber(invoice.invoiceNumber),
+      recipientName: invoice.organization.name,
+      currency: invoice.currencyCode,
+      balanceCents: invoice.balanceCents,
+      allowPartialPayments: invoice.lease.allowPartialPayments,
+      invoiceStatus: invoice.status,
+      processing: Boolean(invoice.payPalReservation),
+      order:
+        currentOrder && currentOrder.environment === config?.environment
+          ? {
+              id: currentOrder.id,
+              status: currentOrder.status,
+              amountCents: currentOrder.amountCents,
+              captureId: currentOrder.captureId,
+            }
+          : null,
+      checkout:
+        payable && config && merchant?.merchantId
+          ? {
+              clientId: config.clientId,
+              attributionId: config.attributionId,
+              merchantId: merchant.merchantId,
+              environment: config.environment,
+              cardsEnabled: config.cards && merchant.cardsEnabled,
+            }
+          : null,
+    };
+  }),
+  cardToken: publicProcedure.input(payPalCheckoutInput).mutation(async ({ ctx, input }) => {
+    const link = await getLink(ctx.prisma, input.token);
+    const config = requirePayPalConfig();
+    const invoice = link.recipient.invoice;
+    const merchant = invoice.organization.payPalMerchant;
+    if (
+      !config.cards ||
+      !merchant?.cardsEnabled ||
+      !merchant.ready ||
+      merchant.environment !== config.environment ||
+      invoice.status === "void" ||
+      !payPalAmount(invoice.balanceCents, invoice.currencyCode)
+    ) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Card payments are unavailable." });
+    }
+    return getClientToken(config);
+  }),
+  createOrder: publicProcedure.input(payPalCreateOrderInput).mutation(async ({ ctx, input }) => {
+    const link = await getLink(ctx.prisma, input.token);
+    const config = requirePayPalConfig();
+    const invoice = link.recipient.invoice;
+    const merchant = invoice.organization.payPalMerchant;
+    const amount = payPalAmount(input.amountCents, invoice.currencyCode);
+    if (
+      invoice.status === "void" ||
+      invoice.payPalReservation ||
+      invoice.balanceCents !== (input.invoiceBalanceCents ?? input.amountCents) ||
+      input.amountCents > invoice.balanceCents ||
+      !amount ||
+      !merchant?.ready ||
+      !merchant.merchantId ||
+      merchant.environment !== config.environment ||
+      (input.method === "card" && (!config.cards || !merchant.cardsEnabled)) ||
+      (input.method === "venmo" && invoice.currencyCode !== "USD")
+    ) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "The payment is no longer available. Refresh the invoice and try again.",
+      });
+    }
+    if (!invoice.lease.allowPartialPayments && input.amountCents !== invoice.balanceCents) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "This lease requires the invoice to be paid in full." });
+    }
+    const order = await createPayPalOrder(config, {
+      amount,
+      currencyCode: invoice.currencyCode,
+      invoiceNumber: formatInvoiceNumber(invoice.invoiceNumber),
+      merchantId: merchant.merchantId,
+      method: input.method,
+    });
+    await ctx.prisma.invoicePayPalOrder.create({
+      data: {
+        id: order.id,
+        linkId: link.id,
+        environment: config.environment,
+        merchantId: merchant.merchantId,
+        amountCents: input.amountCents,
+        invoiceBalanceCents: invoice.balanceCents,
+        currencyCode: invoice.currencyCode,
+        nextCheckAt: new Date(Date.now() + payPalCheckIntervalMs),
+      },
+    });
+    return { orderId: order.id };
+  }),
+  confirm: publicProcedure.input(payPalCaptureInput).mutation(async ({ ctx, input }) => {
+    const link = await getLink(ctx.prisma, input.token);
+    const config = requirePayPalConfig();
+    const order = await ctx.prisma.invoicePayPalOrder.findFirst({
+      where: { id: input.orderId, linkId: link.id, environment: config.environment },
+      select: { id: true, linkId: true, merchantId: true, status: true },
+    });
+    if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Payment order not found." });
+    const status = await recoverOrder(ctx.prisma, config, order).catch(checkoutError);
+    return { status: status ?? "created" };
+  }),
+});

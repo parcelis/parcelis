@@ -156,6 +156,7 @@ import { authRouter } from "./auth.router";
 import { installationLicenseRouter } from "./installation-license.router";
 import { bugReportsRouter } from "./bug-reports.router";
 import { webhookSettingsRouter } from "./webhook-settings.router";
+import { paypalRouter } from "./paypal.router";
 import { getActivityActor } from "../modules/activity-actor";
 import { requireAdministrator, requireOrganizationAdministrator } from "../modules/authorization";
 import {
@@ -914,6 +915,7 @@ async function assertNonAdministratorUser(prisma: PrismaClient | Prisma.Transact
 
 export const appRouter = router({
   webhookSettings: webhookSettingsRouter,
+  paypal: paypalRouter,
   bugReports: bugReportsRouter,
   auth: authRouter,
   installationLicense: installationLicenseRouter,
@@ -3629,9 +3631,15 @@ export const appRouter = router({
           async (tx) => {
             const payment = await tx.invoicePayment.findFirstOrThrow({
               where: { id: input.id, organizationId: ctx.organization.organizationId },
-              select: { invoiceId: true, amountCents: true, reversedAt: true },
+              select: { invoiceId: true, amountCents: true, reversedAt: true, paymentMethod: true },
             });
             if (payment.reversedAt) return { id: input.id };
+            if (
+              payment.paymentMethod === "paypal" &&
+              (await tx.invoicePayPalOrder.findUnique({ where: { paymentId: input.id }, select: { id: true } }))
+            ) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "Refund this payment from the receiving PayPal account." });
+            }
             const invoice = await tx.invoice.findFirstOrThrow({
               where: { id: payment.invoiceId, organizationId: ctx.organization.organizationId },
               select: { amountCents: true, balanceCents: true, dueOn: true, status: true },
