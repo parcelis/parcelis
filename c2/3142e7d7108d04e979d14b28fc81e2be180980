@@ -1,0 +1,49 @@
+packages/db/src/paypal/client.ts
+  s_01dff75bc823e6::t_a2933036a98b6c 3-4
+  s_01dff75bc823e6::t_94cc5e14c2f8d2 1-2,8-22,27,30-32,34-35,42-109
+  s_01dff75bc823e6::t_6ee54c7a552ab2 23-26,28-29
+  s_f4bf8829997ed6::t_f8debe02a7b16c 5-7,33,36-41
+packages/db/src/paypal/index.ts
+  s_01dff75bc823e6::t_09864e80c36c8a 1-3
+packages/db/src/paypal/ledger.ts
+  s_01dff75bc823e6::t_6ee54c7a552ab2 41-44,46-47,269
+  s_01dff75bc823e6::t_d46523f2da20a6 290-291
+  s_01dff75bc823e6::t_ff06a1f0f78e0e 78-81,91-94
+  s_01dff75bc823e6::t_b48028fa740c04 295
+  s_01dff75bc823e6::t_46354513a2a080 101
+  s_01dff75bc823e6::t_a2933036a98b6c 17-20,86-88,173-174,189,194-196
+  s_f4bf8829997ed6::t_fc2cd892a77ee7 72-77
+  s_01dff75bc823e6::t_9a4f098fac878e 190-193
+  s_01dff75bc823e6::t_09864e80c36c8a 1-16,21-40,45,48-71,82-85,89-90,95-100,102-172,175-188,197-268,270-289,292-294,296-363
+packages/db/src/paypal/reconciliation.ts
+  s_f4bf8829997ed6::t_8f6ffc11b6251c 12-18,20-24,35
+  s_01dff75bc823e6::t_46354513a2a080 1-2,4-9,11,19,25-34,36-53,55-60,62-65
+  s_01dff75bc823e6::t_120dfd605f1e63 3,10,54
+  s_01dff75bc823e6::t_ff06a1f0f78e0e 61
+packages/db/package.json
+  s_01dff75bc823e6::t_3e406e5b33e746 8-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c23142e7d7108d04e979d14b28fc81e2be180980",
+  "prompts": {},
+  "sessions": {
+    "s_01dff75bc823e6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a249d1-0571-78b3-8a4f-9ffe2786030e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    },
+    "s_f4bf8829997ed6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a256e2-5364-7441-a615-1b740abac265",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
