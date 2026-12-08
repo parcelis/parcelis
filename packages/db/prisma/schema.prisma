@@ -891,17 +891,21 @@ model InvoicePayPalOrder {
   environment     String
   merchantId      String
   amountCents     Int
+  invoiceBalanceCents Int?
   currencyCode    String
   status          String                   @default("created")
   captureId       String?                  @unique
   paymentId       Int?                     @unique
   createdAt       DateTime                 @default(now())
+  nextCheckAt     DateTime?
+  checkAttempts   Int                      @default(0)
   link            InvoicePayPalLink        @relation(fields: [linkId], references: [id], onDelete: Cascade)
   payment         InvoicePayment?          @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   reservation     InvoicePayPalReservation?
   adjustments     InvoicePayPalAdjustment[]
 
   @@index([linkId, createdAt])
+  @@index([environment, nextCheckAt])
 }
 
 model InvoicePayPalReservation {
