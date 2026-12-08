@@ -1,14 +1,26 @@
 "use client";
 
-import { Button, Card, CardContent, CardHeader } from "@parcelis/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@parcelis/ui";
 import { payPalConnectionReturnInput } from "@parcelis/schemas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Script from "next/script";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiClient } from "./api-client";
 import { LoadingState } from "./loading-state";
 
 export function PayPalSettings({ organizationId }: { organizationId: number }) {
+  const [selected, setSelected] = useState(false);
   const queryClient = useQueryClient();
   const settingsKey = ["paypal", "settings", organizationId] as const;
   const settings = useQuery({
@@ -47,65 +59,104 @@ export function PayPalSettings({ organizationId }: { organizationId: number }) {
 
   const account = settings.data;
   const environment = account?.environment;
+  const status = !account?.configured
+    ? "Setup required"
+    : account.connected
+      ? "Connected"
+      : account.started
+        ? "Pending"
+        : "Not connected";
   const signupOrigin = environment === "sandbox" ? "https://www.sandbox.paypal.com" : "https://www.paypal.com";
+  const error = settings.error ?? connect.error ?? refreshError;
+
   return (
     <Card>
-      <CardHeader>
-        <h2 className="font-semibold">PayPal</h2>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {settings.isPending ? <LoadingState label="Loading PayPal settings…" /> : null}
-        {settings.error ? (
-          <p className="text-sm text-red-700" role="alert">
-            {settings.error.message}
-          </p>
-        ) : null}
-        {account ? (
-          <>
-            <p className="text-sm">
-              {!account.configured
-                ? "PayPal setup is required for this installation."
-                : account.connected
-                  ? `PayPal connected${environment === "sandbox" ? " in sandbox mode" : ""}.`
-                  : account.started
-                    ? "PayPal setup is pending."
-                    : "Connect the PayPal account that will receive invoice payments."}
-            </p>
-            {account.cardsEnabled ? <p className="text-sm">Card payments are enabled.</p> : null}
-            {account.configured ? (
-              <div className="flex flex-wrap gap-2">
-                {account.connected ? null : connect.data ? (
-                  <>
-                    <Script src={`${signupOrigin}/webapps/merchantboarding/js/lib/lightbox/partner.js`} />
-                    <Button asChild className="min-w-40">
-                      <a data-paypal-button="true" href={connect.data.url} target="PPFrame" rel="noopener">
-                        Continue to PayPal
-                      </a>
+      <Table aria-label="Connected accounts">
+        <TableHeader className="bg-parcelis-porcelain text-parcelis-gray">
+          <TableRow>
+            <TableHead scope="col" className="w-12">
+              <Checkbox
+                aria-label="Select all accounts"
+                checked={Boolean(account) && selected}
+                disabled={!account}
+                onCheckedChange={(checked) => setSelected(checked === true)}
+              />
+            </TableHead>
+            <TableHead scope="col">Label</TableHead>
+            <TableHead scope="col">Status</TableHead>
+            <TableHead scope="col" className="whitespace-nowrap">
+              Test Mode
+            </TableHead>
+            <TableHead scope="col" className="text-right">
+              Actions
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {settings.isPending ? (
+            <TableRow>
+              <TableCell colSpan={5}>
+                <LoadingState label="Loading PayPal settings…" />
+              </TableCell>
+            </TableRow>
+          ) : null}
+          {account ? (
+            <TableRow className={selected ? "bg-parcelis-green/10" : "hover:bg-parcelis-porcelain/60"}>
+              <TableCell>
+                <Checkbox
+                  aria-label="Select PayPal"
+                  checked={selected}
+                  onCheckedChange={(checked) => setSelected(checked === true)}
+                />
+              </TableCell>
+              <TableCell className="font-medium">
+                PayPal
+                {account.cardsEnabled ? (
+                  <p className="mt-1 text-xs font-normal text-parcelis-gray">Card payments enabled</p>
+                ) : null}
+              </TableCell>
+              <TableCell>
+                <Badge className="whitespace-nowrap" variant={account.connected ? "default" : "secondary"}>
+                  {status}
+                </Badge>
+              </TableCell>
+              <TableCell>{environment ? (environment === "sandbox" ? "Enabled" : "Disabled") : "—"}</TableCell>
+              <TableCell>
+                {account.configured ? (
+                  <div className="flex justify-end gap-2 whitespace-nowrap">
+                    {account.connected ? null : connect.data ? (
+                      <>
+                        <Script src={`${signupOrigin}/webapps/merchantboarding/js/lib/lightbox/partner.js`} />
+                        <Button asChild size="sm">
+                          <a data-paypal-button="true" href={connect.data.url} target="PPFrame" rel="noopener">
+                            Continue to PayPal
+                          </a>
+                        </Button>
+                      </>
+                    ) : (
+                      <Button size="sm" disabled={connect.isPending} onClick={() => connect.mutate()}>
+                        {connect.isPending ? "Preparing…" : "Connect PayPal"}
+                      </Button>
+                    )}
+                    <Button size="sm" disabled={refreshing} variant="secondary" onClick={() => refresh(undefined)}>
+                      {refreshing ? "Checking…" : "Refresh status"}
                     </Button>
-                  </>
-                ) : (
-                  <Button className="min-w-40" disabled={connect.isPending} onClick={() => connect.mutate()}>
-                    {connect.isPending ? "Preparing…" : "Connect PayPal"}
-                  </Button>
-                )}
-                <Button
-                  className="min-w-40"
-                  disabled={refreshing}
-                  variant="secondary"
-                  onClick={() => refresh(undefined)}
-                >
-                  {refreshing ? "Checking…" : "Refresh status"}
-                </Button>
-              </div>
-            ) : null}
-          </>
-        ) : null}
-        {connect.error || refreshError ? (
-          <p className="text-sm text-red-700" role="alert">
-            {(connect.error ?? refreshError)?.message}
-          </p>
-        ) : null}
-      </CardContent>
+                  </div>
+                ) : null}
+              </TableCell>
+            </TableRow>
+          ) : null}
+          {error ? (
+            <TableRow>
+              <TableCell colSpan={5}>
+                <p className="text-sm text-red-700" role="alert">
+                  {error.message}
+                </p>
+              </TableCell>
+            </TableRow>
+          ) : null}
+        </TableBody>
+      </Table>
     </Card>
   );
 }
