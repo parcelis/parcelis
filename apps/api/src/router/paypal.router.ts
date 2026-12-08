@@ -13,6 +13,7 @@ import {
   payPalCheckoutInput,
   payPalConnectionReturnInput,
   payPalCreateOrderInput,
+  payPalGatewayInput,
   payPalInvoiceInput,
   payPalLinkInput,
 } from "@parcelis/schemas";
@@ -120,24 +121,26 @@ export const paypalRouter = router({
     };
   }),
   settings: organizationAdmin.query(async ({ ctx }) => {
+    const organizationId = ctx.organization.organizationId;
     const config = getPayPalConfig();
-    const merchant = config
-      ? await ctx.prisma.payPalMerchant.findUnique({ where: { organizationId: ctx.organization.organizationId } })
-      : null;
-    const current = merchant?.environment === config?.environment ? merchant : null;
+    const merchant = await ctx.prisma.payPalMerchant.findUnique({ where: { organizationId } });
+    const current = merchant?.environment === config?.environment && !merchant?.archivedAt ? merchant : null;
     return {
       configured: Boolean(config),
       environment: config?.environment ?? null,
       connected: Boolean(current?.ready),
-      started: Boolean(current),
+      started: Boolean(merchant),
       cardsEnabled: Boolean(config?.cards && current?.cardsEnabled),
+      gatewayId: merchant?.trackingId ?? null,
+      gatewayEnvironment: merchant?.environment ?? null,
+      archived: Boolean(merchant?.archivedAt),
     };
   }),
   connect: organizationAdmin.mutation(async ({ ctx }) => {
     const organizationId = ctx.organization.organizationId;
     const config = requirePayPalConfig();
     const existing = await ctx.prisma.payPalMerchant.findUnique({ where: { organizationId } });
-    const resume = existing?.environment === config.environment ? existing : null;
+    const resume = existing?.environment === config.environment && !existing.archivedAt ? existing : null;
     if (resume?.ready) {
       throw new TRPCError({ code: "CONFLICT", message: "This organization is already connected to PayPal." });
     }
@@ -149,17 +152,28 @@ export const paypalRouter = router({
       (existing
         ? await ctx.prisma.payPalMerchant.update({
             where: { organizationId, trackingId: existing.trackingId },
-            data: { ...connection, ready: false, cardsEnabled: false, merchantId: null },
+            data: { ...connection, ready: false, cardsEnabled: false, merchantId: null, archivedAt: null },
           })
         : await ctx.prisma.payPalMerchant.create({ data: { organizationId, ...connection } }));
     return { url: await createReferral(config, merchant.trackingId, returnPath) };
+  }),
+  archive: organizationAdmin.input(payPalGatewayInput).mutation(async ({ ctx, input }) => {
+    await ctx.prisma.payPalMerchant.updateMany({
+      where: { organizationId: ctx.organization.organizationId, trackingId: input.gatewayId, archivedAt: null },
+      data: { archivedAt: new Date(), ready: false, cardsEnabled: false },
+    });
+  }),
+  delete: organizationAdmin.input(payPalGatewayInput).mutation(async ({ ctx, input }) => {
+    await ctx.prisma.payPalMerchant.deleteMany({
+      where: { organizationId: ctx.organization.organizationId, trackingId: input.gatewayId },
+    });
   }),
   refresh: organizationAdmin.input(payPalConnectionReturnInput.optional()).mutation(async ({ ctx, input }) => {
     const config = requirePayPalConfig();
     const merchant = await ctx.prisma.payPalMerchant.findUnique({
       where: { organizationId: ctx.organization.organizationId },
     });
-    if (!merchant || merchant.environment !== config.environment) return;
+    if (!merchant || merchant.archivedAt || merchant.environment !== config.environment) return;
     if (input && input.trackingId !== merchant.trackingId) {
       throw new TRPCError({
         code: "BAD_REQUEST",
@@ -186,7 +200,7 @@ export const paypalRouter = router({
       });
     }
     await ctx.prisma.payPalMerchant.updateMany({
-      where: { organizationId: merchant.organizationId, trackingId: merchant.trackingId },
+      where: { organizationId: merchant.organizationId, trackingId: merchant.trackingId, archivedAt: null },
       data: status ?? { ready: false, cardsEnabled: false },
     });
   }),
@@ -268,6 +282,7 @@ export const paypalRouter = router({
         id: tokenHash(token),
         organizationId,
         ...input,
+        gatewayTrackingId: merchant.trackingId,
         expiresAt: new Date(Date.now() + linkLifetime),
       },
     });
@@ -285,6 +300,7 @@ export const paypalRouter = router({
       config &&
       merchant?.ready &&
       merchant.merchantId &&
+      merchant.trackingId === link.gatewayTrackingId &&
       merchant.environment === config.environment &&
       payPalAmount(invoice.balanceCents, invoice.currencyCode);
     return {
@@ -325,6 +341,7 @@ export const paypalRouter = router({
       !config.cards ||
       !merchant?.cardsEnabled ||
       !merchant.ready ||
+      merchant.trackingId !== link.gatewayTrackingId ||
       merchant.environment !== config.environment ||
       invoice.status === "void" ||
       !payPalAmount(invoice.balanceCents, invoice.currencyCode)
@@ -347,6 +364,7 @@ export const paypalRouter = router({
       !amount ||
       !merchant?.ready ||
       !merchant.merchantId ||
+      merchant.trackingId !== link.gatewayTrackingId ||
       merchant.environment !== config.environment ||
       (input.method === "card" && (!config.cards || !merchant.cardsEnabled)) ||
       (input.method === "venmo" && invoice.currencyCode !== "USD")

@@ -4,6 +4,7 @@ export const payPalConnectionReturnInput = z.object({
   trackingId: z.uuid(),
   merchantId: z.string().regex(/^[A-Z0-9]{8,32}$/),
 });
+export const payPalGatewayInput = z.object({ gatewayId: z.uuid() });
 export const payPalInvoiceInput = z.object({ invoiceId: z.number().int().positive() });
 export const payPalLinkInput = payPalInvoiceInput.extend({ tenantId: z.number().int().positive() });
 export const payPalCheckoutInput = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });

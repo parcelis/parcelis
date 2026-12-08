@@ -30,6 +30,9 @@ test("PayPal settings report an empty gateway when there is no configuration", a
     connected: false,
     started: false,
     cardsEnabled: false,
+    gatewayId: null,
+    gatewayEnvironment: null,
+    archived: false,
   });
 });
 
@@ -161,6 +164,8 @@ test(
     let orderLookups = 0;
     let captures = 0;
     let verifiedSeller = false;
+    let verifiedTrackingId: string = trackingId;
+    let onboardingOrganization = other.slug;
     t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
       const path = new URL(String(input)).pathname;
       if (path === "/v1/oauth2/token") return Response.json({ access_token: "sandbox-fixture", expires_in: 3600 });
@@ -168,7 +173,7 @@ test(
         const body = JSON.parse(String(init?.body));
         assert.equal(
           body.partner_config_override.return_url,
-          `https://parcelis.example.test/o/${other.slug}/settings/invoicing/connected-accounts?paypal=return`,
+          `https://parcelis.example.test/o/${onboardingOrganization}/settings/invoicing/connected-accounts?paypal=return`,
         );
         return Response.json({ links: [{ rel: "action_url", href: `${config.checkoutOrigin}/onboard` }] });
       }
@@ -180,7 +185,7 @@ test(
         });
         return Response.json({
           merchant_id: merchantId,
-          tracking_id: verifiedSeller ? trackingId : randomUUID(),
+          tracking_id: verifiedSeller ? verifiedTrackingId : randomUUID(),
           payments_receivable: true,
           primary_email_confirmed: true,
           oauth_integrations: [
@@ -424,5 +429,51 @@ test(
       activePayments.map((payment) => payment.amountCents),
       [4_000, 6_000],
     );
+
+    const gateway = { gatewayId: trackingId };
+    const member = authCaller(organization, "member");
+    await assert.rejects(member.archive(gateway), denied("FORBIDDEN"));
+    await assert.rejects(member.delete(gateway), denied("FORBIDDEN"));
+    await otherAdmin.archive(gateway);
+    await otherAdmin.delete(gateway);
+    assert.equal((await staff.settings()).connected, true);
+
+    await staff.archive(gateway);
+    await staff.refresh({ trackingId, merchantId });
+    assert.equal((await staff.settings()).archived, true);
+    assert.equal((await staff.settings()).connected, false);
+    await handlePayPalWebhook(prisma, config, {
+      id: "post-archive-reversal",
+      event_type: "PAYMENT.CAPTURE.REVERSED",
+      resource: { id: captureId },
+    });
+    assert.equal((await tenantCaller.checkout({ token: otherLink.token })).balanceCents, 6_000);
+    assert.equal((await tenantCaller.checkout({ token: otherLink.token })).checkout, null);
+    await assert.rejects(
+      staff.createLink({ invoiceId: invoice.id, tenantId: tenant.id }),
+      denied("PRECONDITION_FAILED"),
+    );
+
+    onboardingOrganization = organization.slug;
+    await staff.connect();
+    const replacement = await staff.settings();
+    assert.ok(replacement.gatewayId);
+    assert.notEqual(replacement.gatewayId, trackingId);
+    verifiedTrackingId = replacement.gatewayId;
+    await staff.refresh({ trackingId: replacement.gatewayId, merchantId });
+    assert.equal((await staff.settings()).connected, true);
+    assert.equal((await tenantCaller.checkout({ token: otherLink.token })).checkout, null);
+    await assert.rejects(
+      tenantCaller.createOrder({ token: otherLink.token, amountCents: 6_000, method: "wallet" }),
+      denied("CONFLICT"),
+    );
+    const newLink = await staff.createLink({ invoiceId: invoice.id, tenantId: tenant.id });
+    assert.ok((await tenantCaller.checkout({ token: newLink.token })).checkout);
+    await staff.delete(gateway);
+    assert.equal((await staff.settings()).gatewayId, replacement.gatewayId);
+    await staff.delete({ gatewayId: replacement.gatewayId });
+    assert.equal((await staff.settings()).gatewayId, null);
+    assert.equal((await tenantCaller.checkout({ token: newLink.token })).checkout, null);
+    assert.equal(await prisma.invoicePayment.count({ where: { invoiceId: invoice.id } }), 3);
   },
 );

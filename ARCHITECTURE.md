@@ -56,7 +56,8 @@ and verifies `/api/paypal/webhook` events. PostgreSQL stores the invoice reserva
 provider references, and payment ledger entries. PayPal routes the funds to the merchant.
 The scheduled `paypal.reconcile` job on `billing-notifications` checks due PayPal orders
 using PostgreSQL to track the next check. Browser confirmations, webhooks, and the
-worker use the same capture and ledger logic.
+worker use the same capture and ledger logic. Payment links are bound to a gateway
+connection. The ledger tracks payment history independently of that connection.
 
 During local development, nginx listens on `http://localhost` and routes `/` to
 the web app and `/trpc/*` and `/api/*` to the API. Next.js redirects legacy `/docs`

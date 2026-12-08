@@ -52,7 +52,7 @@ export async function handlePayPalWebhook(prisma: PrismaClient, config: PayPalCo
     const scope = resource.tracking_id ? { trackingId: resource.tracking_id } : merchantId ? { merchantId } : null;
     if (!scope) return;
     const merchant = await prisma.payPalMerchant.findFirst({
-      where: { ...scope, environment: config.environment },
+      where: { ...scope, environment: config.environment, archivedAt: null },
     });
     if (!merchant) return;
     const status =
@@ -61,7 +61,7 @@ export async function handlePayPalWebhook(prisma: PrismaClient, config: PayPalCo
         : await getMerchantStatus(config, merchant.trackingId, merchantId);
     if (status)
       await prisma.payPalMerchant.updateMany({
-        where: { organizationId: merchant.organizationId, trackingId: merchant.trackingId },
+        where: { organizationId: merchant.organizationId, trackingId: merchant.trackingId, archivedAt: null },
         data: status,
       });
     return;

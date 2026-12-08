@@ -69,7 +69,12 @@ async function reserveInvoice(prisma: PrismaClient, orderId: string, linkId: str
       if (order.status !== "created") return order;
       const { invoice } = order.link.recipient;
       const merchant = await tx.payPalMerchant.findUnique({ where: { organizationId: invoice.organizationId } });
-      if (!merchant?.ready || merchant.merchantId !== order.merchantId || merchant.environment !== config.environment) {
+      if (
+        !merchant?.ready ||
+        merchant.trackingId !== order.link.gatewayTrackingId ||
+        merchant.merchantId !== order.merchantId ||
+        merchant.environment !== config.environment
+      ) {
         throw new PayPalCheckoutError(
           "CONFLICT",
           "The receiving PayPal account has changed. Ask for a new payment link.",
