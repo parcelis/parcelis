@@ -243,6 +243,7 @@ model Organization {
   defaultUsers          User[]                   @relation("UserDefaultOrganization")
   emailSettings         OrganizationEmailSettings?
   payPalMerchant        PayPalMerchant?
+  payPalSettings        OrganizationPayPalSettings?
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @updatedAt
 }
@@ -859,6 +860,18 @@ model InvoicePayment {
   @@index([invoiceId, paidOn])
   @@index([tenantId])
   @@index([organizationId])
+}
+
+model OrganizationPayPalSettings {
+  organizationId       Int          @id
+  environment          String
+  clientId             String
+  clientSecretCipher   String?
+  partnerMerchantId    String
+  partnerAttributionId String
+  webhookId            String
+  cardsEnabled         Boolean      @default(false)
+  organization         Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 }
 
 model PayPalMerchant {

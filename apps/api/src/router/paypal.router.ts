@@ -1,11 +1,15 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type { PrismaClient } from "@parcelis/db";
+import { Prisma, type PrismaClient } from "@parcelis/db";
 import {
+  encryptPayPalSecret,
+  getOrganizationPayPalSettings,
+  hasPayPalSecretOverride,
   payPalCheckIntervalMs,
   PayPalCheckoutError,
   payPalProcessingStatuses,
   payPalReviewAgeMs,
   recoverOrder,
+  resolvePayPalSettings,
 } from "@parcelis/db/paypal";
 import {
   formatInvoiceNumber,
@@ -14,6 +18,7 @@ import {
   payPalConnectionReturnInput,
   payPalCreateOrderInput,
   payPalGatewayInput,
+  payPalGatewaySettingsInput,
   payPalInvoiceInput,
   payPalLinkInput,
 } from "@parcelis/schemas";
@@ -25,7 +30,7 @@ import {
   createReferral,
   getClientToken,
   getMerchantStatus,
-  getPayPalConfig,
+  getOrganizationPayPalConfig,
   payPalAmount,
   PayPalRequestError,
   requirePayPalConfig,
@@ -107,7 +112,11 @@ export const paypalRouter = router({
     const merchant = invoice?.organization.payPalMerchant;
     const order = invoice?.payPalReservation?.order;
     return {
-      enabled: Boolean(merchant?.ready && merchant.environment === getPayPalConfig()?.environment),
+      enabled: Boolean(
+        merchant?.ready &&
+        merchant.environment ===
+          (await getOrganizationPayPalConfig(ctx.prisma, ctx.organization.organizationId))?.environment,
+      ),
       managedPaymentIds: invoice?.payments.map(({ id }) => id) ?? [],
       pending:
         order && payPalProcessingStatuses.includes(order.status)
@@ -120,10 +129,80 @@ export const paypalRouter = router({
           : null,
     };
   }),
+  gatewaySettings: organizationAdmin.query(async ({ ctx }) => {
+    const organizationId = ctx.organization.organizationId;
+    const saved = await getOrganizationPayPalSettings(ctx.prisma, organizationId);
+    const config = resolvePayPalSettings(saved);
+    const origin = URL.parse(process.env.NEXTAUTH_URL ?? "")?.origin;
+    return {
+      environment: saved?.environment ?? (config.environment === "live" ? "live" : "sandbox"),
+      clientId: saved?.clientId ?? "",
+      partnerMerchantId: saved?.partnerMerchantId ?? "",
+      partnerAttributionId: saved?.partnerAttributionId ?? "",
+      webhookId: saved?.webhookId ?? "",
+      cardsEnabled: saved?.cardsEnabled ?? false,
+      hasClientSecret: Boolean(saved?.clientSecretCipher) || hasPayPalSecretOverride(),
+      webhookUrl: origin ? `${origin}/api/paypal/webhook?organizationId=${organizationId}` : null,
+    };
+  }),
+  saveGatewaySettings: organizationAdmin.input(payPalGatewaySettingsInput).mutation(async ({ ctx, input }) => {
+    const organizationId = ctx.organization.organizationId;
+    const { clientSecret, ...fields } = input;
+    let clientSecretCipher: string | undefined;
+    if (clientSecret) {
+      try {
+        clientSecretCipher = encryptPayPalSecret(organizationId, clientSecret);
+      } catch {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "Ask your deployment administrator to configure PAYPAL_SETTINGS_ENCRYPTION_KEY.",
+        });
+      }
+    }
+    await ctx.prisma.$transaction(
+      async (tx) => {
+        const saved = await getOrganizationPayPalSettings(tx, organizationId);
+        if (!clientSecretCipher && !saved?.clientSecretCipher && !hasPayPalSecretOverride()) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the PayPal client secret." });
+        }
+        const previous = resolvePayPalSettings(saved);
+        const next = resolvePayPalSettings(fields);
+        if (
+          previous.environment !== next.environment ||
+          previous.clientId !== next.clientId ||
+          previous.partnerMerchantId !== next.partnerMerchantId
+        ) {
+          const processing = await tx.invoicePayPalOrder.findFirst({
+            where: { link: { organizationId }, status: { in: payPalProcessingStatuses } },
+            select: { id: true },
+          });
+          if (processing) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "Wait for payments in progress to settle before changing your PayPal app or mode.",
+            });
+          }
+          await tx.payPalMerchant.updateMany({
+            where: { organizationId, archivedAt: null },
+            data: { archivedAt: new Date(), ready: false, cardsEnabled: false },
+          });
+        }
+        const values = { ...fields, ...(clientSecretCipher ? { clientSecretCipher } : {}) };
+        await tx.organizationPayPalSettings.upsert({
+          where: { organizationId },
+          update: values,
+          create: { organizationId, ...values },
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }),
   settings: organizationAdmin.query(async ({ ctx }) => {
     const organizationId = ctx.organization.organizationId;
-    const config = getPayPalConfig();
-    const merchant = await ctx.prisma.payPalMerchant.findUnique({ where: { organizationId } });
+    const [config, merchant] = await Promise.all([
+      getOrganizationPayPalConfig(ctx.prisma, organizationId),
+      ctx.prisma.payPalMerchant.findUnique({ where: { organizationId } }),
+    ]);
     const current = merchant?.environment === config?.environment && !merchant?.archivedAt ? merchant : null;
     return {
       configured: Boolean(config),
@@ -138,7 +217,7 @@ export const paypalRouter = router({
   }),
   connect: organizationAdmin.mutation(async ({ ctx }) => {
     const organizationId = ctx.organization.organizationId;
-    const config = requirePayPalConfig();
+    const config = await requirePayPalConfig(ctx.prisma, organizationId);
     const existing = await ctx.prisma.payPalMerchant.findUnique({ where: { organizationId } });
     const resume = existing?.environment === config.environment && !existing.archivedAt ? existing : null;
     if (resume?.ready) {
@@ -169,7 +248,7 @@ export const paypalRouter = router({
     });
   }),
   refresh: organizationAdmin.input(payPalConnectionReturnInput.optional()).mutation(async ({ ctx, input }) => {
-    const config = requirePayPalConfig();
+    const config = await requirePayPalConfig(ctx.prisma, ctx.organization.organizationId);
     const merchant = await ctx.prisma.payPalMerchant.findUnique({
       where: { organizationId: ctx.organization.organizationId },
     });
@@ -205,7 +284,7 @@ export const paypalRouter = router({
     });
   }),
   invoiceAvailability: invoiceEditor.input(payPalInvoiceInput).query(async ({ ctx, input }) => {
-    const config = getPayPalConfig();
+    const config = await getOrganizationPayPalConfig(ctx.prisma, ctx.organization.organizationId);
     if (!config) return false;
     const invoice = await ctx.prisma.invoice.findFirst({
       where: { id: input.invoiceId, organizationId: ctx.organization.organizationId },
@@ -229,7 +308,7 @@ export const paypalRouter = router({
   }),
   recoverPayment: organizationAdmin.input(payPalInvoiceInput).mutation(async ({ ctx, input }) => {
     await requirePermission(ctx.prisma, ctx.user.role, "invoices", "edit");
-    const config = requirePayPalConfig();
+    const config = await requirePayPalConfig(ctx.prisma, ctx.organization.organizationId);
     const reservation = await ctx.prisma.invoicePayPalReservation.findFirst({
       where: { invoiceId: input.invoiceId, invoice: { organizationId: ctx.organization.organizationId } },
       select: { order: { select: { id: true, linkId: true, merchantId: true, status: true, environment: true } } },
@@ -260,7 +339,7 @@ export const paypalRouter = router({
   }),
   createLink: invoiceEditor.input(payPalLinkInput).mutation(async ({ ctx, input }) => {
     const organizationId = ctx.organization.organizationId;
-    const config = requirePayPalConfig();
+    const config = await requirePayPalConfig(ctx.prisma, organizationId);
     const recipient = await ctx.prisma.invoiceRecipient.findUnique({
       where: { organizationId_invoiceId_tenantId: { organizationId, ...input } },
       include: { invoice: { include: { organization: { include: { payPalMerchant: true } } } } },
@@ -292,7 +371,7 @@ export const paypalRouter = router({
     const link = await getLink(ctx.prisma, input.token);
     const invoice = link.recipient.invoice;
     const currentOrder = link.orders[0];
-    const config = getPayPalConfig();
+    const config = await getOrganizationPayPalConfig(ctx.prisma, link.organizationId);
     const merchant = invoice.organization.payPalMerchant;
     const payable =
       invoice.status !== "void" &&
@@ -334,7 +413,7 @@ export const paypalRouter = router({
   }),
   cardToken: publicProcedure.input(payPalCheckoutInput).mutation(async ({ ctx, input }) => {
     const link = await getLink(ctx.prisma, input.token);
-    const config = requirePayPalConfig();
+    const config = await requirePayPalConfig(ctx.prisma, link.organizationId);
     const invoice = link.recipient.invoice;
     const merchant = invoice.organization.payPalMerchant;
     if (
@@ -352,7 +431,7 @@ export const paypalRouter = router({
   }),
   createOrder: publicProcedure.input(payPalCreateOrderInput).mutation(async ({ ctx, input }) => {
     const link = await getLink(ctx.prisma, input.token);
-    const config = requirePayPalConfig();
+    const config = await requirePayPalConfig(ctx.prisma, link.organizationId);
     const invoice = link.recipient.invoice;
     const merchant = invoice.organization.payPalMerchant;
     const amount = payPalAmount(input.amountCents, invoice.currencyCode);
@@ -400,7 +479,7 @@ export const paypalRouter = router({
   }),
   confirm: publicProcedure.input(payPalCaptureInput).mutation(async ({ ctx, input }) => {
     const link = await getLink(ctx.prisma, input.token);
-    const config = requirePayPalConfig();
+    const config = await requirePayPalConfig(ctx.prisma, link.organizationId);
     const order = await ctx.prisma.invoicePayPalOrder.findFirst({
       where: { id: input.orderId, linkId: link.id, environment: config.environment },
       select: { id: true, linkId: true, merchantId: true, status: true },

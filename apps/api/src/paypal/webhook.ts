@@ -32,13 +32,20 @@ const adjustmentResource = z.object({
   amount: z.object({ currency_code: z.string(), value: z.string() }).optional(),
 });
 
-export async function handlePayPalWebhook(prisma: PrismaClient, config: PayPalConfig, event: PayPalWebhook) {
+export async function handlePayPalWebhook(
+  prisma: PrismaClient,
+  config: PayPalConfig,
+  event: PayPalWebhook,
+  organizationId?: number,
+) {
+  const linkScope = organizationId === undefined ? {} : { link: { organizationId } };
+  const merchantScope = organizationId === undefined ? {} : { organizationId };
   if (event.event_type === "CHECKOUT.ORDER.APPROVED") {
     const order = await prisma.invoicePayPalOrder.findFirst({
       where: {
         id: event.resource.id,
         environment: config.environment,
-        link: { expiresAt: { gt: new Date() } },
+        link: { ...linkScope.link, expiresAt: { gt: new Date() } },
       },
     });
     if (order) await recoverOrder(prisma, config, order);
@@ -52,7 +59,7 @@ export async function handlePayPalWebhook(prisma: PrismaClient, config: PayPalCo
     const scope = resource.tracking_id ? { trackingId: resource.tracking_id } : merchantId ? { merchantId } : null;
     if (!scope) return;
     const merchant = await prisma.payPalMerchant.findFirst({
-      where: { ...scope, environment: config.environment, archivedAt: null },
+      where: { ...scope, ...merchantScope, environment: config.environment, archivedAt: null },
     });
     if (!merchant) return;
     const status =
@@ -85,6 +92,7 @@ export async function handlePayPalWebhook(prisma: PrismaClient, config: PayPalCo
   const order = await prisma.invoicePayPalOrder.findFirst({
     where: {
       environment: config.environment,
+      ...linkScope,
       OR: [...(orderId ? [{ id: orderId }] : []), ...(captureId ? [{ captureId }] : [])],
     },
   });

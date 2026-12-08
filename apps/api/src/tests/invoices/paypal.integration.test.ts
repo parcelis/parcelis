@@ -5,7 +5,7 @@ import { PrismaClient, PrismaPg } from "@parcelis/db";
 import { reconcileDuePayPalOrders } from "@parcelis/db/paypal";
 import { TRPCError } from "@trpc/server";
 import { createIsolatedTestSchema } from "../../../../../scripts/outbox-test-database.mjs";
-import { getPayPalConfig } from "../../paypal/client";
+import { getOrganizationPayPalConfig, getPayPalConfig } from "../../paypal/client";
 import { handlePayPalWebhook } from "../../paypal/webhook";
 import type { Context } from "../../router/context";
 import { paypalRouter } from "../../router/paypal.router";
@@ -18,6 +18,7 @@ test("PayPal settings report an empty gateway when there is no configuration", a
   });
   const caller = paypalRouter.createCaller({
     prisma: {
+      organizationPayPalSettings: { findUnique: async () => null },
       payPalMerchant: { findUnique: async () => null },
     },
     session: { user: { id: 42, role: "administrator" } },
@@ -122,6 +123,7 @@ test(
       PAYPAL_PARTNER_MERCHANT_ID: "PARTNER123456",
       PAYPAL_PARTNER_ATTRIBUTION_ID: "PARCELIS_FIXTURE",
       PAYPAL_WEBHOOK_ID: "fixture",
+      PAYPAL_SETTINGS_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
       NEXTAUTH_URL: "https://parcelis.example.test",
     };
     const previous = Object.fromEntries(Object.keys(configVariables).map((key) => [key, process.env[key]]));
@@ -318,7 +320,9 @@ test(
         links: [{ rel: "up", href: `https://api-m.sandbox.paypal.com/v2/payments/captures/${captureId}` }],
       },
     };
-    await handlePayPalWebhook(prisma, config, refund);
+    await assert.rejects(handlePayPalWebhook(prisma, config, refund, other.id), /capture is not available/);
+    assert.equal((await tenantCaller.checkout({ token })).balanceCents, 0);
+    await handlePayPalWebhook(prisma, config, refund, organization.id);
     await handlePayPalWebhook(prisma, config, { ...refund, id: "duplicate-refund-event" });
     assert.equal((await tenantCaller.checkout({ token })).balanceCents, 2_500);
     await handlePayPalWebhook(prisma, config, {
@@ -391,7 +395,14 @@ test(
 
     remoteCaptureStatus = "COMPLETED";
     const completionCheck = await nextCheck();
-    assert.deepEqual(await reconcileDuePayPalOrders(prisma, config, completionCheck), { checked: 1, failed: 0 });
+    assert.deepEqual(
+      await reconcileDuePayPalOrders(
+        prisma,
+        (organizationId) => getOrganizationPayPalConfig(prisma, organizationId),
+        completionCheck,
+      ),
+      { checked: 1, failed: 0 },
+    );
     await handlePayPalWebhook(prisma, config, approval);
     assert.equal(captures, 2);
     assert.equal(await prisma.invoicePayment.count({ where: { invoiceId: invoice.id, reversedAt: null } }), 1);
@@ -475,5 +486,46 @@ test(
     assert.equal((await staff.settings()).gatewayId, null);
     assert.equal((await tenantCaller.checkout({ token: newLink.token })).checkout, null);
     assert.equal(await prisma.invoicePayment.count({ where: { invoiceId: invoice.id } }), 3);
+
+    const credentials = {
+      environment: "sandbox" as const,
+      clientId: "organization-client",
+      clientSecret: "organization-secret",
+      partnerMerchantId: "organization-merchant",
+      partnerAttributionId: "organization-partner",
+      webhookId: "organization-webhook",
+      cardsEnabled: true,
+    };
+    await assert.rejects(member.gatewaySettings(), denied("FORBIDDEN"));
+    await assert.rejects(member.saveGatewaySettings(credentials), denied("FORBIDDEN"));
+    await staff.saveGatewaySettings(credentials);
+    const saved = await prisma.organizationPayPalSettings.findUniqueOrThrow({
+      where: { organizationId: organization.id },
+    });
+    assert.ok(saved.clientSecretCipher);
+    assert.notEqual(saved.clientSecretCipher, credentials.clientSecret);
+    const safe = await staff.gatewaySettings();
+    assert.equal(safe.clientId, credentials.clientId);
+    assert.equal(safe.hasClientSecret, true);
+    assert.equal("clientSecret" in safe, false);
+    assert.equal("clientSecretCipher" in safe, false);
+    assert.equal((await otherAdmin.gatewaySettings()).clientId, "");
+    assert.equal((await getOrganizationPayPalConfig(prisma, organization.id))?.clientId, config.clientId);
+    for (const override of [
+      "PAYPAL_ENVIRONMENT",
+      "PAYPAL_CLIENT_ID",
+      "PAYPAL_CLIENT_SECRET",
+      "PAYPAL_PARTNER_MERCHANT_ID",
+      "PAYPAL_PARTNER_ATTRIBUTION_ID",
+      "PAYPAL_WEBHOOK_ID",
+    ])
+      delete process.env[override];
+    const organizationConfig = await getOrganizationPayPalConfig(prisma, organization.id);
+    assert.equal(organizationConfig?.clientId, credentials.clientId);
+    assert.equal(organizationConfig?.secret, credentials.clientSecret);
+    assert.equal(organizationConfig?.webhookId, credentials.webhookId);
+    assert.equal(await getOrganizationPayPalConfig(prisma, other.id), null);
+    await staff.saveGatewaySettings({ ...credentials, clientSecret: undefined, webhookId: "new-webhook-id" });
+    assert.equal((await getOrganizationPayPalConfig(prisma, organization.id))?.secret, credentials.clientSecret);
   },
 );

@@ -5,6 +5,16 @@ export const payPalConnectionReturnInput = z.object({
   merchantId: z.string().regex(/^[A-Z0-9]{8,32}$/),
 });
 export const payPalGatewayInput = z.object({ gatewayId: z.uuid() });
+const payPalCredential = z.string().trim().min(1).max(512);
+export const payPalGatewaySettingsInput = z.object({
+  environment: z.enum(["sandbox", "live"]),
+  clientId: payPalCredential,
+  clientSecret: payPalCredential.optional(),
+  partnerMerchantId: payPalCredential,
+  partnerAttributionId: payPalCredential,
+  webhookId: payPalCredential,
+  cardsEnabled: z.boolean(),
+});
 export const payPalInvoiceInput = z.object({ invoiceId: z.number().int().positive() });
 export const payPalLinkInput = payPalInvoiceInput.extend({ tenantId: z.number().int().positive() });
 export const payPalCheckoutInput = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });

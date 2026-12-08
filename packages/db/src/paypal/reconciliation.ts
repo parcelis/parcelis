@@ -9,9 +9,19 @@ const claimDurationMs = 2 * 60_000;
 const batchSize = 10;
 const retryDelaysMs = [60_000, 5 * 60_000];
 
-export async function reconcileDuePayPalOrders(prisma: PrismaClient, config: PayPalConnection, now = new Date()) {
+type ResolveConnection = (organizationId: number) => Promise<PayPalConnection | null>;
+
+export async function reconcileDuePayPalOrders(
+  prisma: PrismaClient,
+  connection: PayPalConnection | ResolveConnection,
+  now = new Date(),
+) {
   const orders = await prisma.invoicePayPalOrder.findMany({
-    where: { environment: config.environment, status: { in: payPalUnresolvedStatuses }, nextCheckAt: { lte: now } },
+    where: {
+      ...(typeof connection === "function" ? {} : { environment: connection.environment }),
+      status: { in: payPalUnresolvedStatuses },
+      nextCheckAt: { lte: now },
+    },
     orderBy: [{ nextCheckAt: "asc" }, { id: "asc" }],
     take: batchSize,
     select: {
@@ -19,10 +29,11 @@ export async function reconcileDuePayPalOrders(prisma: PrismaClient, config: Pay
       linkId: true,
       merchantId: true,
       status: true,
+      environment: true,
       checkAttempts: true,
       nextCheckAt: true,
       createdAt: true,
-      link: { select: { expiresAt: true } },
+      link: { select: { expiresAt: true, organizationId: true } },
     },
   });
 
@@ -41,6 +52,10 @@ export async function reconcileDuePayPalOrders(prisma: PrismaClient, config: Pay
       let stop = expiredLink;
       if (!stop) {
         try {
+          const config = typeof connection === "function" ? await connection(order.link.organizationId) : connection;
+          if (!config || order.environment !== config.environment) {
+            throw new Error("PayPal credentials for this order are unavailable.");
+          }
           const status = await recoverOrder(prisma, config, order);
           stop = status !== null ? !payPalUnresolvedStatuses.includes(status) : age >= approvalWindowMs;
         } catch (error) {

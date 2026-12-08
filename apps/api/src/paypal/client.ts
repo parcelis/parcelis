@@ -1,15 +1,21 @@
 import { randomUUID } from "node:crypto";
-import { getPayPalConnection, payPalRequest, PayPalRequestError } from "@parcelis/db/paypal";
+import type { PrismaClient } from "@parcelis/db";
+import {
+  getOrganizationPayPalSettings,
+  getPayPalConnection,
+  payPalRequest,
+  PayPalRequestError,
+  resolvePayPalSettings,
+} from "@parcelis/db/paypal";
 import { payPalOrderSchema, payPalUsesWholeUnits, type PayPalCheckoutMethod } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 export { getPayPalOrder, PayPalRequestError } from "@parcelis/db/paypal";
 
-export function getPayPalConfig() {
-  const connection = getPayPalConnection();
-  const partnerId = process.env.PAYPAL_PARTNER_MERCHANT_ID?.trim();
-  const webhookId = process.env.PAYPAL_WEBHOOK_ID?.trim();
+export function getPayPalConfig(settings?: Awaited<ReturnType<typeof getOrganizationPayPalSettings>>) {
+  const connection = getPayPalConnection(settings);
+  const { partnerMerchantId: partnerId, webhookId, cardsEnabled: cards } = resolvePayPalSettings(settings);
   const publicUrl = URL.parse(process.env.NEXTAUTH_URL ?? "");
   if (
     !connection ||
@@ -25,14 +31,18 @@ export function getPayPalConfig() {
     webhookId,
     origin: publicUrl.origin,
     checkoutOrigin: connection.environment === "live" ? "https://www.paypal.com" : "https://www.sandbox.paypal.com",
-    cards: process.env.PAYPAL_ENABLE_CARDS === "true",
+    cards,
   };
 }
 
 export type PayPalConfig = NonNullable<ReturnType<typeof getPayPalConfig>>;
 
-export function requirePayPalConfig() {
-  const config = getPayPalConfig();
+export async function getOrganizationPayPalConfig(prisma: PrismaClient, organizationId: number) {
+  return getPayPalConfig(await getOrganizationPayPalSettings(prisma, organizationId));
+}
+
+export async function requirePayPalConfig(prisma: PrismaClient, organizationId: number) {
+  const config = await getOrganizationPayPalConfig(prisma, organizationId);
   if (!config) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "PayPal is unavailable." });
   return config;
 }

@@ -1,5 +1,10 @@
 import { PrismaClient, PrismaPg } from "@parcelis/db";
-import { getPayPalConnection, payPalCheckIntervalMs, reconcileDuePayPalOrders } from "@parcelis/db/paypal";
+import {
+  getOrganizationPayPalSettings,
+  getPayPalConnection,
+  payPalCheckIntervalMs,
+  reconcileDuePayPalOrders,
+} from "@parcelis/db/paypal";
 import {
   createQueueRegistry,
   getRedisConnectionOptions,
@@ -126,36 +131,30 @@ const webhookWorker = new Worker(
 );
 webhookWorker.on("error", () => console.error("[parcelis] Webhook worker error."));
 
-const payPalConfig = getPayPalConnection();
 const payPalReconciliationJobName = "paypal.reconcile";
-const workers = [notificationEmailWorker, leaseActivationWorker, webhookWorker];
-if (payPalConfig) {
-  const billingWorker = new Worker(
-    queueNames.billingNotifications,
-    async (job) => {
-      if (job.name === healthJobName) return { ok: true };
-      if (job.name !== payPalReconciliationJobName) {
-        throw new UnrecoverableError("Unsupported billing job.");
-      }
-      const result = await reconcileDuePayPalOrders(prisma, payPalConfig);
-      if (result.failed) console.warn(`[parcelis] PayPal reconciliation will retry ${result.failed} orders.`);
-      return result;
-    },
-    { connection: redisConnection },
-  );
-  billingWorker.on("error", () => console.error("[parcelis] Billing worker error."));
-  billingWorker.on("failed", () => console.error("[parcelis] Billing job failed."));
-  workers.push(billingWorker);
-}
+const billingWorker = new Worker(
+  queueNames.billingNotifications,
+  async (job) => {
+    if (job.name === healthJobName) return { ok: true };
+    if (job.name !== payPalReconciliationJobName) throw new UnrecoverableError("Unsupported billing job.");
+    const result = await reconcileDuePayPalOrders(prisma, async (organizationId) =>
+      getPayPalConnection(await getOrganizationPayPalSettings(prisma, organizationId)),
+    );
+    if (result.failed) console.warn(`[parcelis] PayPal reconciliation will retry ${result.failed} orders.`);
+    return result;
+  },
+  { connection: redisConnection },
+);
+billingWorker.on("error", () => console.error("[parcelis] Billing worker error."));
+billingWorker.on("failed", () => console.error("[parcelis] Billing job failed."));
+const workers = [notificationEmailWorker, leaseActivationWorker, webhookWorker, billingWorker];
 await Promise.all(queues.map((queue) => queue.waitUntilReady()));
 await Promise.all(workers.map((worker) => worker.waitUntilReady()));
-if (payPalConfig) {
-  await queueRegistry.billingNotifications.upsertJobScheduler(
-    payPalReconciliationJobName,
-    { every: payPalCheckIntervalMs },
-    { name: payPalReconciliationJobName, data: {}, opts: { removeOnComplete: 100, removeOnFail: 100 } },
-  );
-}
+await queueRegistry.billingNotifications.upsertJobScheduler(
+  payPalReconciliationJobName,
+  { every: payPalCheckIntervalMs },
+  { name: payPalReconciliationJobName, data: {}, opts: { removeOnComplete: 100, removeOnFail: 100 } },
+);
 
 console.info(`[parcelis] Worker connected to Redis for ${queues.length} queues.`);
 const redis = await queueRegistry.accountNotifications.getBackend().client;

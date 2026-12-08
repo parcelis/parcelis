@@ -1,12 +1,12 @@
 import { payPalErrorResponse, payPalOrderSchema, payPalTokenResponse } from "@parcelis/schemas";
+import type { OrganizationPayPalSettings } from "@prisma/client";
+import { resolvePayPalSecret, resolvePayPalSettings } from "./settings.ts";
 
 export { centsFromPayPal } from "@parcelis/schemas";
 
-export function getPayPalConnection() {
-  const environment = process.env.PAYPAL_ENVIRONMENT;
-  const clientId = process.env.PAYPAL_CLIENT_ID?.trim();
-  const secret = process.env.PAYPAL_CLIENT_SECRET?.trim();
-  const attributionId = process.env.PAYPAL_PARTNER_ATTRIBUTION_ID?.trim();
+export function getPayPalConnection(settings?: OrganizationPayPalSettings | null) {
+  const { environment, clientId, partnerAttributionId: attributionId } = resolvePayPalSettings(settings);
+  const secret = resolvePayPalSecret(settings);
   if ((environment !== "sandbox" && environment !== "live") || !clientId || !secret || !attributionId) {
     return null;
   }
@@ -32,10 +32,15 @@ export class PayPalRequestError extends Error {
   }
 }
 
-let tokenCache: { api: string; clientId: string; token: string; expiresAt: number } | undefined;
+let tokenCache: { api: string; clientId: string; secret: string; token: string; expiresAt: number } | undefined;
 
 async function getAccessToken(config: PayPalConnection) {
-  if (tokenCache?.api === config.api && tokenCache.clientId === config.clientId && tokenCache.expiresAt > Date.now()) {
+  if (
+    tokenCache?.api === config.api &&
+    tokenCache.clientId === config.clientId &&
+    tokenCache.secret === config.secret &&
+    tokenCache.expiresAt > Date.now()
+  ) {
     return tokenCache.token;
   }
 
@@ -54,6 +59,7 @@ async function getAccessToken(config: PayPalConnection) {
   tokenCache = {
     api: config.api,
     clientId: config.clientId,
+    secret: config.secret,
     token: token.access_token,
     expiresAt: Date.now() + Math.max(0, token.expires_in - 60) * 1000,
   };
