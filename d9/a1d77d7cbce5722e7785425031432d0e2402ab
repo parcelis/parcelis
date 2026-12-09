@@ -1,0 +1,25 @@
+apps/web/components/invoice-detail-view.tsx
+  s_9244c779316567::t_b8c3c7a2a67aba 236-239
+apps/api/src/tests/invoices/paypal.integration.test.ts
+  s_9244c779316567::t_2152295aba7497 5
+  s_9244c779316567::t_2a206f4b290f9a 422-443,445-447
+  s_9244c779316567::t_8c5a96bc734213 444
+packages/db/src/paypal/ledger.ts
+  s_9244c779316567::t_b8c3c7a2a67aba 226
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d9a1d77d7cbce5722e7785425031432d0e2402ab",
+  "prompts": {},
+  "sessions": {
+    "s_9244c779316567": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "a773051b-2fe4-41d5-bf6e-6ee196f14087",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
