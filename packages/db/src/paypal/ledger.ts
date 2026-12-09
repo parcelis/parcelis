@@ -223,7 +223,7 @@ export async function applyCapture(
 async function failUncapturedOrder(prisma: PrismaClient, orderId: string) {
   return serializable(prisma, async (tx) => {
     const changed = await tx.invoicePayPalOrder.updateMany({
-      where: { id: orderId, status: { in: ["created", "capturing"] }, captureId: null },
+      where: { id: orderId, status: { in: ["created", "capturing", "pending"] } },
       data: { status: "failed", nextCheckAt: null },
     });
     if (changed.count) await tx.invoicePayPalReservation.deleteMany({ where: { orderId } });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { PrismaClient, PrismaPg } from "@parcelis/db";
-import { reconcileDuePayPalOrders } from "@parcelis/db/paypal";
+import { reconcileDuePayPalOrders, reconcileOrder } from "@parcelis/db/paypal";
 import { TRPCError } from "@trpc/server";
 import { createIsolatedTestSchema } from "../../../../../scripts/outbox-test-database.mjs";
 import { getOrganizationPayPalConfig, getPayPalConfig } from "../../paypal/client";
@@ -418,6 +418,32 @@ test(
     assert.equal(partial.order?.amountCents, 4_000);
     assert.ok(partial.checkout);
     assert.equal((await prisma.invoicePayPalOrder.findUniqueOrThrow({ where: { id: orderId } })).nextCheckAt, null);
+
+    orderId = "ORDERVOID123";
+    captureId = "CAPTUREVOID123";
+    remoteCaptureStatus = undefined;
+    captureStatus = "PENDING";
+    money = { currency_code: "USD", value: "10.00" };
+    await tenantCaller.createOrder({
+      token: otherLink.token,
+      amountCents: 1_000,
+      invoiceBalanceCents: 6_000,
+      method: "wallet",
+    });
+    orderApproved = true;
+    assert.deepEqual(await tenantCaller.confirm({ token: otherLink.token, orderId }), { status: "pending" });
+    const voidedOrder = await prisma.invoicePayPalOrder.findUniqueOrThrow({ where: { id: orderId } });
+    assert.equal(
+      await reconcileOrder(prisma, config, voidedOrder, {
+        id: orderId,
+        status: "VOIDED",
+        purchase_units: [],
+      }),
+      "failed",
+    );
+    assert.equal(await prisma.invoicePayPalReservation.findUnique({ where: { invoiceId: invoice.id } }), null);
+    assert.equal((await prisma.invoicePayPalOrder.findUniqueOrThrow({ where: { id: orderId } })).status, "failed");
+    assert.equal((await tenantCaller.checkout({ token: otherLink.token })).processing, false);
 
     orderId = "ORDER654321";
     captureId = "CAPTURE654321";

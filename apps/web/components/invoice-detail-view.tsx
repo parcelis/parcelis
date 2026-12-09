@@ -233,7 +233,10 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
     queryFn: () => apiClient.paypal.paymentActivity.query({ invoiceId }),
     enabled: Boolean(invoice),
     refetchInterval: (query) =>
-      query.state.data?.pending || query.state.data?.managedPaymentIds.length ? 10_000 : false,
+      query.state.data?.pending ||
+      query.state.data?.managedPaymentIds.some((id) => !invoice?.payments.some((payment) => payment.id === id))
+        ? 10_000
+        : false,
   });
   const pendingPayPalPayment = payPalActivity.data?.pending;
   const { refetch: refetchInvoice } = invoiceQuery;
