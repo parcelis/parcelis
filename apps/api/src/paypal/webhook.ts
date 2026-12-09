@@ -64,7 +64,7 @@ export async function handlePayPalWebhook(
     if (!merchant) return;
     const status =
       event.event_type === "MERCHANT.PARTNER-CONSENT.REVOKED"
-        ? { ready: false, cardsEnabled: false }
+        ? { ready: false, cardsEnabled: false, revision: { increment: 1 } }
         : await getMerchantStatus(config, merchant.trackingId, merchantId);
     if (status)
       await prisma.payPalMerchant.updateMany({
@@ -99,6 +99,7 @@ export async function handlePayPalWebhook(
   if (!order) {
     // A refund can arrive before the capture-completed notification identifies the capture.
     if (refund && captureId) throw new Error("PayPal refund capture is not available yet.");
+    if (reversal && orderId && captureId) throw new Error("PayPal reversal capture is not available yet.");
     return;
   }
 

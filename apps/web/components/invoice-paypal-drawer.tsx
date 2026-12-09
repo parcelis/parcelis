@@ -80,6 +80,7 @@ export function InvoicePayPalDrawer({
                 Tenant
                 <Select
                   className="w-full"
+                  disabled={createLink.isPending}
                   value={tenantId ?? ""}
                   onChange={(event) => setTenantId(Number(event.target.value) || null)}
                 >

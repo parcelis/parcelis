@@ -173,7 +173,10 @@ export const paypalRouter = router({
           previous.partnerMerchantId !== next.partnerMerchantId
         ) {
           const processing = await tx.invoicePayPalOrder.findFirst({
-            where: { link: { organizationId }, status: { in: payPalProcessingStatuses } },
+            where: {
+              link: { organizationId },
+              status: { in: [...payPalProcessingStatuses, "completed", "partially_refunded"] },
+            },
             select: { id: true },
           });
           if (processing) {
@@ -279,7 +282,12 @@ export const paypalRouter = router({
       });
     }
     await ctx.prisma.payPalMerchant.updateMany({
-      where: { organizationId: merchant.organizationId, trackingId: merchant.trackingId, archivedAt: null },
+      where: {
+        organizationId: merchant.organizationId,
+        trackingId: merchant.trackingId,
+        revision: merchant.revision,
+        archivedAt: null,
+      },
       data: status ?? { ready: false, cardsEnabled: false },
     });
   }),
@@ -438,7 +446,7 @@ export const paypalRouter = router({
     if (
       invoice.status === "void" ||
       invoice.payPalReservation ||
-      invoice.balanceCents !== (input.invoiceBalanceCents ?? input.amountCents) ||
+      (input.invoiceBalanceCents !== undefined && input.invoiceBalanceCents !== invoice.balanceCents) ||
       input.amountCents > invoice.balanceCents ||
       !amount ||
       !merchant?.ready ||

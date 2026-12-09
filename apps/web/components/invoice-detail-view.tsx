@@ -232,7 +232,8 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
     queryKey: ["invoices", "paypal", invoiceId],
     queryFn: () => apiClient.paypal.paymentActivity.query({ invoiceId }),
     enabled: Boolean(invoice),
-    refetchInterval: (query) => (query.state.data?.enabled && invoice && invoice.balanceCents > 0 ? 10_000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.pending || query.state.data?.managedPaymentIds.length ? 10_000 : false,
   });
   const pendingPayPalPayment = payPalActivity.data?.pending;
   const { refetch: refetchInvoice } = invoiceQuery;
@@ -526,6 +527,19 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                                 Payments received {payments.filter((payment) => !payment.reversedAt).length}
                               </span>
                             </div>
+                            {payPalActivity.isError ? (
+                              <div className="mt-3 flex items-center gap-3 text-sm text-red-700">
+                                <span>PayPal activity could not be checked.</span>
+                                <Button
+                                  size="sm"
+                                  type="button"
+                                  variant="secondary"
+                                  onClick={() => void payPalActivity.refetch()}
+                                >
+                                  Retry
+                                </Button>
+                              </div>
+                            ) : null}
                             {payments.length || pendingPayPalPayment ? (
                               <div className="mt-3 overflow-x-auto">
                                 <table className="w-full min-w-[520px] text-sm">
@@ -576,7 +590,7 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                                           ) : null}
                                         </td>
                                         <td className="py-3 text-right font-semibold text-parcelis-charcoal">
-                                          {formatCurrency(payment.amountCents)}
+                                          {formatCurrency(payment.amountCents, invoice.currencyCode)}
                                         </td>
                                         <td className="py-2 pl-2 text-right">
                                           {!payment.reversedAt &&

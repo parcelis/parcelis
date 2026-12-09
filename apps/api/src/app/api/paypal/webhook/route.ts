@@ -14,13 +14,18 @@ export async function POST(request: Request) {
     return new Response(null, { status: 400 });
   }
 
-  const event = webhookSchema.safeParse(await request.json().catch(() => null));
+  const body = await request.text();
+  let receivedEvent: unknown = null;
+  try {
+    receivedEvent = JSON.parse(body);
+  } catch {}
+  const event = webhookSchema.safeParse(receivedEvent);
   if (!event.success) return new Response(null, { status: 400 });
   try {
     const prisma = getPrisma();
     const config = organizationId ? await getOrganizationPayPalConfig(prisma, organizationId) : getPayPalConfig();
     if (!config) return new Response(null, { status: 404 });
-    if (!(await verifyWebhook(config, request.headers, event.data))) return new Response(null, { status: 401 });
+    if (!(await verifyWebhook(config, request.headers, receivedEvent))) return new Response(null, { status: 401 });
     await handlePayPalWebhook(prisma, config, event.data, organizationId);
     return new Response(null, { status: 204 });
   } catch {

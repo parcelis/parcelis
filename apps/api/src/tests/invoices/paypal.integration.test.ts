@@ -370,8 +370,13 @@ test(
     assert.deepEqual(await reconcileDuePayPalOrders(prisma, config, new Date(firstCheck.getTime() - 1)), {
       checked: 0,
       failed: 0,
+      skipped: 0,
     });
-    assert.deepEqual(await reconcileDuePayPalOrders(prisma, config, firstCheck), { checked: 1, failed: 0 });
+    assert.deepEqual(await reconcileDuePayPalOrders(prisma, config, firstCheck), {
+      checked: 1,
+      failed: 0,
+      skipped: 0,
+    });
     assert.equal(captures, 1);
     assert.equal((await staff.paymentActivity({ invoiceId: invoice.id })).pending, null);
     assert.equal((await nextCheck()).getTime() - firstCheck.getTime(), 60_000);
@@ -401,7 +406,7 @@ test(
         (organizationId) => getOrganizationPayPalConfig(prisma, organizationId),
         completionCheck,
       ),
-      { checked: 1, failed: 0 },
+      { checked: 1, failed: 0, skipped: 0 },
     );
     await handlePayPalWebhook(prisma, config, approval);
     assert.equal(captures, 2);

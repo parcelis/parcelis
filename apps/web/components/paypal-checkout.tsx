@@ -50,12 +50,19 @@ export function usePayPalCheckout(token: string | null) {
       const invoice = await apiClient.paypal.checkout.mutate({ token });
       if (requestNumber.current === request) setState({ token, invoice, loading: false });
     } catch (error) {
-      if (requestNumber.current === request)
-        setState({
+      if (requestNumber.current === request) {
+        const message = error instanceof Error ? error.message : "Unable to load this invoice.";
+        const terminal =
+          message.toLowerCase().includes("invalid") ||
+          message.toLowerCase().includes("expired") ||
+          message.toLowerCase().includes("not found");
+        setState((previous) => ({
           token,
+          invoice: terminal ? undefined : previous?.token === token ? previous.invoice : undefined,
           loading: false,
-          error: error instanceof Error ? error.message : "Unable to load this invoice.",
-        });
+          error: terminal ? message : undefined,
+        }));
+      }
     }
   }, [token]);
 
@@ -105,6 +112,9 @@ function PayPalMethods({
     let active = true;
     let script: HTMLScriptElement | undefined;
     let buttons: PayPalButtons | undefined;
+    cardForm.current = null;
+    setReady(false);
+    setCardsReady(false);
     const walletContainer = wallet.current;
     const numberContainer = cardNumber.current;
     const expiryContainer = cardExpiry.current;
@@ -171,8 +181,18 @@ function PayPalMethods({
 
       await new Promise<void>((resolve, reject) => {
         if (!script) return;
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error("Unable to load PayPal."));
+        const onLoad = () => {
+          script?.removeEventListener("load", onLoad);
+          script?.removeEventListener("error", onError);
+          resolve();
+        };
+        const onError = () => {
+          script?.removeEventListener("load", onLoad);
+          script?.removeEventListener("error", onError);
+          reject(new Error("Unable to load PayPal."));
+        };
+        script.addEventListener("load", onLoad, { once: true });
+        script.addEventListener("error", onError, { once: true });
         document.head.appendChild(script);
       });
       if (!active) return;
@@ -315,9 +335,7 @@ export function PayPalCheckout({
   const { order, checkout, balanceCents, currency, allowPartialPayments } = invoice;
   const wholeUnits = payPalUsesWholeUnits(currency);
   const paymentAmount =
-    allowPartialPayments && customAmount?.balanceCents === balanceCents
-      ? customAmount.value
-      : (balanceCents / 100).toFixed(wholeUnits ? 0 : 2);
+    allowPartialPayments && customAmount ? customAmount.value : (balanceCents / 100).toFixed(wholeUnits ? 0 : 2);
   const amountCents = centsFromPayPal(paymentAmount.trim().replace(/^\./, "0."));
   const validAmount =
     amountCents !== null && amountCents > 0 && amountCents <= balanceCents && (!wholeUnits || amountCents % 100 === 0);

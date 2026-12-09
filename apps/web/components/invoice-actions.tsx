@@ -113,7 +113,10 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
   const canPay = useQuery({
     queryKey: ["paypal", "availability", pathname, invoice.id, invoice.balanceCents],
     queryFn: () => apiClient.paypal.invoiceAvailability.query({ invoiceId: invoice.id }),
-    enabled: invoice.status !== "void" && invoice.balanceCents > 0 && invoice.recipients.length > 0 &&
+    enabled:
+      invoice.status !== "void" &&
+      invoice.balanceCents > 0 &&
+      invoice.recipients.length > 0 &&
       hasPermission(currentUser.data?.permissions, "invoices", "edit"),
   });
   const deleteInvoice = useMutation({
@@ -179,7 +182,18 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
             Waive late fee
           </Button>
           {canPay.data && invoice.status !== "void" && invoice.balanceCents > 0 ? (
-            <Button size="sm" type="button" onClick={() => setPayPalOpen(true)}>Make a Payment</Button>
+            <Button size="sm" type="button" onClick={() => setPayPalOpen(true)}>
+              Make a Payment
+            </Button>
+          ) : null}
+          {!canPay.data &&
+          invoice.status !== "void" &&
+          invoice.balanceCents > 0 &&
+          invoice.recipients.length > 0 &&
+          hasPermission(currentUser.data?.permissions, "invoices", "edit") ? (
+            <Button size="sm" type="button" variant="secondary" onClick={() => setPayPalOpen(true)}>
+              Check PayPal status
+            </Button>
           ) : null}
           <Button
             disabled={invoice.balanceCents === 0}
@@ -224,7 +238,12 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
       </div>
       <RecordPaymentDrawer invoice={invoice} open={paymentOpen} onOpenChange={setPaymentOpen} />
       {payPalOpen ? (
-        <InvoicePayPalDrawer invoiceId={invoice.id} recipients={invoice.recipients} onClose={() => setPayPalOpen(false)} />
+        <InvoicePayPalDrawer
+          key={invoice.id}
+          invoiceId={invoice.id}
+          recipients={invoice.recipients}
+          onClose={() => setPayPalOpen(false)}
+        />
       ) : null}
       <NotesDrawer
         onOpenChange={setNotesOpen}

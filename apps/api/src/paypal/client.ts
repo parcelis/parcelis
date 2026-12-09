@@ -185,12 +185,12 @@ export const webhookSchema = z
   .object({
     id: z.string(),
     event_type: z.string(),
-    resource: z.object({ id: z.string() }).passthrough(),
+    resource: z.object({ id: z.string().optional() }).passthrough(),
   })
   .passthrough();
 export type PayPalWebhook = z.infer<typeof webhookSchema>;
 
-export async function verifyWebhook(config: PayPalConfig, headers: Headers, event: PayPalWebhook) {
+export async function verifyWebhook(config: PayPalConfig, headers: Headers, event: unknown) {
   const transmission_id = headers.get("paypal-transmission-id");
   const transmission_time = headers.get("paypal-transmission-time");
   const transmission_sig = headers.get("paypal-transmission-sig");

@@ -3415,7 +3415,10 @@ export const appRouter = router({
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          (error.code === "P2034" || error.code === "P2003")
+        ) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "This invoice changed while recording the payment. Please try again.",
@@ -3508,7 +3511,10 @@ export const appRouter = router({
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          (error.code === "P2034" || error.code === "P2003")
+        ) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "This invoice changed while recording payments. Please try again.",
@@ -3583,7 +3589,10 @@ export const appRouter = router({
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          (error.code === "P2034" || error.code === "P2003")
+        ) {
           throw new TRPCError({ code: "CONFLICT", message: "This invoice changed while saving. Please try again." });
         }
         throw error;
@@ -3618,7 +3627,10 @@ export const appRouter = router({
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          (error.code === "P2034" || error.code === "P2003")
+        ) {
           throw new TRPCError({ code: "CONFLICT", message: "This invoice changed while deleting. Please try again." });
         }
         throw error;
@@ -3638,7 +3650,10 @@ export const appRouter = router({
               payment.paymentMethod === "paypal" &&
               (await tx.invoicePayPalOrder.findUnique({ where: { paymentId: input.id }, select: { id: true } }))
             ) {
-              throw new TRPCError({ code: "BAD_REQUEST", message: "Refund this payment from the receiving PayPal account." });
+              throw new TRPCError({
+                code: "BAD_REQUEST",
+                message: "Refund this payment from the receiving PayPal account.",
+              });
             }
             const invoice = await tx.invoice.findFirstOrThrow({
               where: { id: payment.invoiceId, organizationId: ctx.organization.organizationId },
@@ -3694,7 +3709,10 @@ export const appRouter = router({
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          (error.code === "P2034" || error.code === "P2003")
+        ) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "This invoice changed while reversing the payment. Please try again.",
@@ -4355,9 +4373,7 @@ export const appRouter = router({
           organizationId: ctx.organization.organizationId,
           subjectType:
             input.subjectType ??
-            (excludedSubjectTypes.length === 1
-              ? { not: excludedSubjectTypes[0] }
-              : { notIn: excludedSubjectTypes }),
+            (excludedSubjectTypes.length === 1 ? { not: excludedSubjectTypes[0] } : { notIn: excludedSubjectTypes }),
           subjectId: input.subjectId,
           propertyId: input.propertyId,
         },

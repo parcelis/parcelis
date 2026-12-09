@@ -149,7 +149,10 @@ export async function applyCapture(
     });
     if (!order || order.status === "created") return null;
     verifyCapture(order, capture, merchantId);
-    if (order.paymentId || order.status === "failed") return order.status;
+    if (order.paymentId) {
+      return ["PARTIALLY_REFUNDED", "REFUNDED"].includes(capture.status) ? "capturing" : order.status;
+    }
+    if (order.status === "failed") return order.status;
 
     if (capture.status === "PENDING") {
       await tx.invoicePayPalOrder.update({
@@ -199,10 +202,10 @@ export async function applyCapture(
     await tx.invoicePayPalOrder.update({
       where: { id: orderId },
       data: {
-        status: "completed",
+        status: ["PARTIALLY_REFUNDED", "REFUNDED"].includes(capture.status) ? "capturing" : "completed",
         captureId: capture.id,
         paymentId: payment.id,
-        nextCheckAt: null,
+        nextCheckAt: ["PARTIALLY_REFUNDED", "REFUNDED"].includes(capture.status) ? new Date(Date.now() + 30_000) : null,
       },
     });
     await updateInvoiceActivity(tx, invoice, "invoice.payment_recorded", {
@@ -213,7 +216,7 @@ export async function applyCapture(
       tenantId,
       captureId: capture.id,
     });
-    return "completed";
+    return ["PARTIALLY_REFUNDED", "REFUNDED"].includes(capture.status) ? "capturing" : "completed";
   });
 }
 
@@ -230,21 +233,22 @@ async function failUncapturedOrder(prisma: PrismaClient, orderId: string) {
   });
 }
 
-function getOrderCapture(result: PayPalOrder) {
+function getOrderCapture(result: PayPalOrder, fallbackMerchantId?: string) {
   const unit = result.purchase_units?.length === 1 ? result.purchase_units[0] : undefined;
   const captures = unit?.payments?.captures;
   const capture = captures?.length === 1 ? captures[0] : undefined;
-  return capture && unit?.payee ? { capture, merchantId: unit.payee.merchant_id } : null;
+  const merchantId = unit?.payee?.merchant_id ?? fallbackMerchantId;
+  return capture && merchantId ? { capture, merchantId } : null;
 }
 
 export async function reconcileOrder(
   prisma: PrismaClient,
   config: PayPalConnection,
-  order: { id: string; status: string },
+  order: { id: string; status: string; merchantId: string },
   result: PayPalOrder,
 ) {
   if (result.id !== order.id) throw new Error("Unexpected PayPal order.");
-  const captured = getOrderCapture(result);
+  const captured = getOrderCapture(result, order.merchantId);
   if (captured) {
     return (await applyCapture(prisma, config, order.id, captured.capture, captured.merchantId)) ?? order.status;
   }
@@ -263,6 +267,13 @@ async function captureApprovedOrder(prisma: PrismaClient, config: PayPalConnecti
     const status = await reconcileOrder(prisma, config, order, result);
     if (status !== "capturing") return status;
   } catch (error) {
+    if (error instanceof PayPalRequestError && error.status === 422 && error.issue === "INSTRUMENT_DECLINED") {
+      throw new PayPalCheckoutError(
+        "CONFLICT",
+        "PayPal declined this funding source. Choose another funding source and try again.",
+        true,
+      );
+    }
     if (
       error instanceof PayPalRequestError &&
       error.status === 422 &&
@@ -287,7 +298,7 @@ export async function recoverOrder(prisma: PrismaClient, config: PayPalConnectio
   });
   if (!result) return null;
   if (result.id !== order.id) throw new Error("Unexpected PayPal order.");
-  const captured = getOrderCapture(result);
+  const captured = getOrderCapture(result, order.merchantId);
   if (!captured && result.status === "APPROVED" && order.status !== "pending") {
     return captureApprovedOrder(prisma, config, order.id, order.linkId);
   }
@@ -354,7 +365,7 @@ export async function applyAdjustment(
     });
     await tx.invoicePayPalOrder.update({
       where: { id: order.id },
-      data: { status: full ? "reversed" : "partially_refunded" },
+      data: { status: full ? "reversed" : "partially_refunded", nextCheckAt: null },
     });
     await updateInvoiceActivity(tx, invoice, full ? "invoice.payment_reversed" : "invoice.payment_refunded", {
       paymentId: payment.id,

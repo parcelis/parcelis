@@ -38,13 +38,13 @@ export async function reconcileDuePayPalOrders(
   });
 
   const claimUntil = new Date(now.getTime() + claimDurationMs);
-  const failures = await Promise.all(
+  const outcomes = await Promise.all(
     orders.map(async (order) => {
       const claim = await prisma.invoicePayPalOrder.updateMany({
         where: { id: order.id, nextCheckAt: order.nextCheckAt, status: order.status },
         data: { nextCheckAt: claimUntil },
       });
-      if (!claim.count) return false;
+      if (!claim.count) return { checked: false, skipped: true, failed: false };
 
       const age = now.getTime() - order.createdAt.getTime();
       const expiredLink = order.status === "created" && order.link.expiresAt <= now;
@@ -72,9 +72,13 @@ export async function reconcileDuePayPalOrders(
         },
         data: { nextCheckAt: stop ? null : new Date(now.getTime() + delay), checkAttempts: { increment: 1 } },
       });
-      return failed;
+      return { checked: true, skipped: false, failed };
     }),
   );
 
-  return { checked: orders.length, failed: failures.filter(Boolean).length };
+  return {
+    checked: outcomes.filter((outcome) => outcome.checked).length,
+    skipped: outcomes.filter((outcome) => outcome.skipped).length,
+    failed: outcomes.filter((outcome) => outcome.failed).length,
+  };
 }
