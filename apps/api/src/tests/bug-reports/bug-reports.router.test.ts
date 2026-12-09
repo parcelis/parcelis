@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import type { PrismaClient } from "@parcelis/db";
-import { EmailConfigurationError, getEmailTransporter, resetEmailTransporter } from "@parcelis/email";
+import {
+  EmailConfigurationError,
+  getEmailTransporter,
+  renderBugReportEmail,
+  resetEmailTransporter,
+} from "@parcelis/email";
 import { bugReportInputSchema, bugReportMaxImageBytes, sanitizeBugReportUrl, userRoleValues } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
@@ -76,9 +81,12 @@ test("all active staff roles can send a minimal private report without record pe
     assert.deepEqual(await bugReportsRouter.createCaller(context(role)).submit(form()), { sent: true });
   }
   assert.equal(messages.length, userRoleValues.length);
+  const rendered = await renderBugReportEmail({ description: "The save button does not respond." });
   for (const message of messages) {
     assert.equal(message.to, "support@parcelis.dev");
-    assert.equal(message.text, "Parcelis bug report\n\nThe save button does not respond.");
+    assert.equal(message.subject, "Parcelis bug report");
+    assert.equal(message.html, rendered.html);
+    assert.equal(message.text, rendered.text);
     assert.deepEqual(message.attachments, []);
     assert.doesNotMatch(JSON.stringify(message), /private@example.com|Private staff/);
   }
@@ -110,15 +118,21 @@ test("sends only reviewed details and image buffers, strips URL credentials/quer
   data.set("browserVersion", "Test Browser");
   data.set("appVersion", "0.4.1");
   data.set("screenshots", screenshot());
+  const jpegBytes = Buffer.from([255, 216, 255, 224, 0, 16]);
+  const webpBytes = Buffer.from("RIFF0000WEBP");
+  data.append("screenshots", new File([jpegBytes], "private.jpeg", { type: "image/jpeg" }));
+  data.append("screenshots", new File([webpBytes], "private.webp", { type: "image/webp" }));
   data.set("to", "attacker@example.com");
   data.set("organizationId", "999");
   await bugReportsRouter.createCaller(context()).submit(data);
-  assert.match(String(messages[0]?.text), /Page: https:\/\/example.com\/o\/demo\/income/);
+  assert.match(String(messages[0]?.text), /Page:\s+https:\/\/example.com\/o\/demo\/income/);
   assert.doesNotMatch(JSON.stringify(messages), /password|secret|private-name|attacker|999/);
   assert.doesNotMatch(String(messages[0]?.html), /<script>/);
   assert.match(String(messages[0]?.html), /&lt;script&gt;/);
   assert.deepEqual(messages[0]?.attachments, [
     { content: pngBytes, contentType: "image/png", filename: "screenshot-1.png" },
+    { content: jpegBytes, contentType: "image/jpeg", filename: "screenshot-2.jpg" },
+    { content: webpBytes, contentType: "image/webp", filename: "screenshot-3.webp" },
   ]);
 });
 
@@ -368,4 +382,60 @@ test("multipart tRPC transport accepts all three maximum-size screenshots", asyn
   const attachments = messages[0]?.attachments as Array<{ content: Buffer }>;
   assert.equal(attachments.length, 3);
   assert.ok(attachments.every((attachment) => attachment.content.length === bugReportMaxImageBytes));
+});
+
+test("bug report template uses shared branding and omits absent optional fields", async () => {
+  const { html, text } = await renderBugReportEmail({ description: "A minimal report." });
+  assert.match(html, /parcelis-email-header/);
+  assert.match(html, /parcelis-email-container/);
+  assert.match(html, /prefers-color-scheme: dark/);
+  assert.match(html, /Parcelis bug report/);
+  assert.match(text, /Parcelis bug report/);
+  assert.ok(text.includes("A minimal report."));
+  for (const body of [html, text]) assert.doesNotMatch(body, /Page:|Browser:|App version:|undefined/);
+});
+
+test("bug report template includes every supplied optional field", async () => {
+  const input = {
+    description: "The save button did not respond.",
+    pageUrl: "https://example.test/o/demo/leases",
+    browserVersion: "Example Browser 130.0",
+    appVersion: "0.4.1",
+  };
+  const { html, text } = await renderBugReportEmail(input);
+  for (const value of Object.values(input)) {
+    assert.ok(html.includes(value));
+    assert.ok(text.includes(value));
+  }
+  for (const label of ["Page:", "Browser:", "App version:"]) {
+    assert.ok(html.includes(label));
+    assert.ok(text.includes(label));
+  }
+});
+
+test("bug report template preserves multiline, long, and Unicode report content", async () => {
+  const description = `First line\n\n  Indented details: café മലയാളം 🏠\n${"unbroken".repeat(1100)}\nFinal line.`;
+  const pageUrl = `https://example.test/${"p".repeat(2000)}`;
+  const browserVersion = "Browser".repeat(140);
+  const { html, text } = await renderBugReportEmail({ description, pageUrl, browserVersion });
+  assert.ok(text.includes(description));
+  assert.ok(text.includes(pageUrl));
+  assert.ok(text.includes(browserVersion));
+  assert.ok(html.includes("unbroken".repeat(1100)));
+  assert.ok(html.includes("café മലയാളം 🏠"));
+  assert.match(html, /white-space:pre-wrap/);
+  assert.match(html, /overflow-wrap:anywhere/);
+  assert.match(html, /<br/);
+});
+
+test("bug report template renders HTML-like content and Markdown as literal text", async () => {
+  const description =
+    '<script>alert("test")</script>\n<img src=x onerror="alert(1)">\n**bold** [link](javascript:alert(1)) & café';
+  const { html, text } = await renderBugReportEmail({ description, browserVersion: "<b>Browser</b>" });
+  assert.doesNotMatch(html, /<script|<img[^>]*onerror|href="javascript:/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /&lt;b&gt;Browser&lt;\/b&gt;/);
+  assert.ok(text.includes(description));
+  assert.ok(text.includes("<b>Browser</b>"));
+  assert.ok(html.includes("**bold** [link](javascript:alert(1))"));
 });

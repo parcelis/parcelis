@@ -1,3 +1,5 @@
+export { renderBugReportEmail } from "./bug-report.js";
+export type { BugReportEmailProps } from "./bug-report.js";
 export { renderPasswordResetEmail, sendPasswordResetEmail } from "./password-reset.js";
 export { renderVerificationEmail, sendVerificationEmail } from "./verification.js";
 export { renderEmailChangeNoticeEmail, renderEmailChangeVerificationEmail } from "./email-change.js";
