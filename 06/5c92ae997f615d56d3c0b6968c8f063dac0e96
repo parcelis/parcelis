@@ -1,0 +1,72 @@
+apps/api/src/paypal/client.ts
+  s_9244c779316567::t_ff95abf9d95b1a 193
+  s_9244c779316567::t_42730e23878628 188
+apps/api/src/app/api/paypal/webhook/route.ts
+  s_9244c779316567::t_42730e23878628 17-22
+  s_9244c779316567::t_ff95abf9d95b1a 28
+apps/worker/src/main.ts
+  s_9244c779316567::t_e9113f4645fb7a 209
+  s_9244c779316567::t_141d6e40f938b0 153-172
+packages/db/src/paypal/ledger.ts
+  s_9244c779316567::t_7f38434ad59c91 271-276
+  s_9244c779316567::t_8cf6dd48a348da 247
+  s_9244c779316567::t_ace898a8a8392d 301
+  s_9244c779316567::t_d2c308ca19aaf2 236,240-241,251
+  s_9244c779316567::t_a31daaf86918ec 153,208,270
+  s_9244c779316567::t_484f1fb638e036 152,154-155,205
+  s_9244c779316567::t_af264e544a0fcf 368
+  s_9244c779316567::t_f78dcf1c9a7374 219
+apps/web/components/invoice-actions.tsx
+  s_9244c779316567::t_b25bebd98e74c3 241-246
+  s_9244c779316567::t_acdc73a013cb78 193,195-196
+  s_9244c779316567::t_a31daaf86918ec 116-119,185-192,194
+apps/web/components/invoice-detail-view.tsx
+  s_9244c779316567::t_72ee769d898bd2 235
+  s_9244c779316567::t_a31daaf86918ec 236
+  s_9244c779316567::t_e9f51ba86251d6 593
+  s_9244c779316567::t_656079b86b0f0e 530-542
+apps/api/src/tests/invoices/paypal.integration.test.ts
+  s_9244c779316567::t_219aceacf04dc3 373-378,409
+packages/db/prisma/migrations/20261209032038_add_paypal_merchant_revision/migration.sql
+  s_9244c779316567::t_8d4da0e6876ca4 1-2
+apps/api/src/router/app.router.ts
+  s_9244c779316567::t_86361ae1d05599 3592-3595,3630-3633,3712-3715
+  s_9244c779316567::t_49340e04fea7bd 3418-3421,3514-3517
+  s_9244c779316567::t_1c7750af373d6d 3653-3656,4376
+apps/api/src/paypal/webhook.ts
+  s_9244c779316567::t_b9762e4ba3da76 67
+  s_9244c779316567::t_42730e23878628 102
+apps/api/src/router/paypal.router.ts
+  s_9244c779316567::t_b9762e4ba3da76 285-290
+  s_9244c779316567::t_a31daaf86918ec 449
+  s_9244c779316567::t_42730e23878628 176-179
+apps/web/components/invoice-paypal-drawer.tsx
+  s_9244c779316567::t_86de08af143c30 83
+packages/db/prisma/schema.prisma
+  s_9244c779316567::t_b9762e4ba3da76 884
+apps/web/components/paypal-checkout.tsx
+  s_9244c779316567::t_97c15aac4ef59e 57
+  s_9244c779316567::t_4841e297704149 115,117
+  s_9244c779316567::t_e12c77e33dc268 53-56,58-59,61,63-65
+  s_9244c779316567::t_1f2dbde40fdd8b 116
+  s_9244c779316567::t_a31daaf86918ec 338
+  s_9244c779316567::t_0e7df76089b477 184-195
+packages/db/src/paypal/reconciliation.ts
+  s_9244c779316567::t_42730e23878628 41,47,75,79-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "065c92ae997f615d56d3c0b6968c8f063dac0e96",
+  "prompts": {},
+  "sessions": {
+    "s_9244c779316567": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "a773051b-2fe4-41d5-bf6e-6ee196f14087",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
