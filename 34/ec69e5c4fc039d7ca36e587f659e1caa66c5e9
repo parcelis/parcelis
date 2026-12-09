@@ -1,0 +1,55 @@
+apps/api/src/router/paypal.router.ts
+  s_9244c779316567::t_7601f02768412b 94-95,97,113
+  s_9244c779316567::t_94f7aebeb31f36 327-328,333
+  s_9244c779316567::t_17d0ba2703bc75 342,498
+  s_9244c779316567::t_e42bea01c971c1 374-375,393,405,434,457,481-483,497
+  s_9244c779316567::t_7d70152cfd447f 484
+  s_9244c779316567::t_03fd30e40e7284 70,75
+  s_9244c779316567::t_887f4124c2158a 61,175,320,331,369,477,496
+  s_9244c779316567::t_fbcdef4283f311 322-324
+  s_9244c779316567::t_d53fc215f4d10f 384,389,403,451
+  s_9244c779316567::t_d172aa1114f68d 77
+packages/db/src/paypal/reconciliation.ts
+  s_9244c779316567::t_887f4124c2158a 19,43,67
+  s_9244c779316567::t_3317bb32739fb3 21,30,56
+  s_9244c779316567::t_3b675a4d41f3fa 32
+packages/db/src/paypal/ledger.ts
+  s_9244c779316567::t_887f4124c2158a 24,64,96,99,146,158,165-166,178,202,226,230,233,319,324,347,367
+  s_9244c779316567::t_5a7b265efc8b63 27,53,65,74-75,147,248,252,263,267,287,302
+  s_9244c779316567::t_eed4205dc163a9 283
+  s_9244c779316567::t_7d70152cfd447f 160,168,206
+  s_9244c779316567::t_1449d5c3bd60b3 224,228,256
+  s_9244c779316567::t_fe1aa716cc3b94 296,320
+apps/api/src/tests/invoices/paypal.integration.test.ts
+  s_9244c779316567::t_887f4124c2158a 289,359,420,435,444-445
+packages/db/prisma/schema.prisma
+  s_9244c779316567::t_03fd30e40e7284 787
+  s_9244c779316567::t_883ba148e46f43 857,891,896-897,900,905,908-911,921,923-924,927,930,935,940
+  s_9244c779316567::t_887f4124c2158a 818
+  s_9244c779316567::t_edb842158dce04 944
+apps/api/src/router/app.router.ts
+  s_9244c779316567::t_887f4124c2158a 3651
+packages/db/prisma/migrations/20261209040000_generalize_payment_gateways/migration.sql
+  s_9244c779316567::t_2b22bcb70cc8cb 18
+  s_9244c779316567::t_361bce55cd48fc 41-62
+  s_9244c779316567::t_462eb10561a0ef 1-17,19-40
+apps/api/src/paypal/webhook.ts
+  s_9244c779316567::t_887f4124c2158a 44,92
+  s_9244c779316567::t_22a984e3a76bca 47,94,113,129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "34ec69e5c4fc039d7ca36e587f659e1caa66c5e9",
+  "prompts": {},
+  "sessions": {
+    "s_9244c779316567": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "a773051b-2fe4-41d5-bf6e-6ee196f14087",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
