@@ -21,10 +21,10 @@ const invoiceInclude = {
 const orderInclude = {
   link: { include: { recipient: { include: { invoice: { include: invoiceInclude } } } } },
 } as const;
-type CheckoutOrder = Prisma.InvoicePayPalOrderGetPayload<{ include: typeof orderInclude }>;
+type CheckoutOrder = Prisma.InvoicePaymentAttemptGetPayload<{ include: typeof orderInclude }>;
 type Capture = ReturnType<typeof payPalCaptureSchema.parse>;
 type PayPalOrder = ReturnType<typeof payPalOrderSchema.parse>;
-type RecoverableOrder = Pick<CheckoutOrder, "id" | "linkId" | "merchantId" | "status">;
+type RecoverableOrder = Pick<CheckoutOrder, "id" | "linkId" | "gatewayAccountId" | "status" | "gatewayEnvironment">;
 
 async function serializable<T>(prisma: PrismaClient, work: (tx: Prisma.TransactionClient) => Promise<T>) {
   for (let attempt = 0; ; attempt += 1) {
@@ -50,7 +50,7 @@ export class PayPalCheckoutError extends Error {
 
 function verifyCapture(order: CheckoutOrder, capture: Capture, merchantId: string) {
   if (
-    order.merchantId !== merchantId ||
+    order.gatewayAccountId !== merchantId ||
     capture.amount.currency_code !== order.currencyCode ||
     centsFromPayPal(capture.amount.value) !== order.amountCents ||
     (order.captureId !== null && order.captureId !== capture.id)
@@ -61,8 +61,8 @@ function verifyCapture(order: CheckoutOrder, capture: Capture, merchantId: strin
 async function reserveInvoice(prisma: PrismaClient, orderId: string, linkId: string, config: PayPalConnection) {
   try {
     return await serializable(prisma, async (tx) => {
-      const order = await tx.invoicePayPalOrder.findFirst({
-        where: { id: orderId, linkId, environment: config.environment },
+      const order = await tx.invoicePaymentAttempt.findFirst({
+        where: { id: orderId, linkId, gatewayEnvironment: config.environment },
         include: orderInclude,
       });
       if (!order) throw new PayPalCheckoutError("NOT_FOUND", "Payment order not found.");
@@ -71,8 +71,8 @@ async function reserveInvoice(prisma: PrismaClient, orderId: string, linkId: str
       const merchant = await tx.payPalMerchant.findUnique({ where: { organizationId: invoice.organizationId } });
       if (
         !merchant?.ready ||
-        merchant.trackingId !== order.link.gatewayTrackingId ||
-        merchant.merchantId !== order.merchantId ||
+        merchant.trackingId !== order.link.gatewayAccountReference ||
+        merchant.merchantId !== order.gatewayAccountId ||
         merchant.environment !== config.environment
       ) {
         throw new PayPalCheckoutError(
@@ -93,10 +93,10 @@ async function reserveInvoice(prisma: PrismaClient, orderId: string, linkId: str
           "The invoice changed during checkout. Refresh the invoice and try again.",
         );
       }
-      await tx.invoicePayPalReservation.create({
+      await tx.invoicePaymentReservation.create({
         data: { invoiceId: invoice.id, balanceCents: invoice.balanceCents, orderId },
       });
-      return tx.invoicePayPalOrder.update({
+      return tx.invoicePaymentAttempt.update({
         where: { id: orderId },
         data: { status: "capturing", nextCheckAt: order.nextCheckAt ?? new Date() },
         include: orderInclude,
@@ -143,8 +143,8 @@ export async function applyCapture(
   merchantId: string,
 ) {
   return serializable(prisma, async (tx) => {
-    const order = await tx.invoicePayPalOrder.findFirst({
-      where: { id: orderId, environment: config.environment },
+    const order = await tx.invoicePaymentAttempt.findFirst({
+      where: { id: orderId, gatewayEnvironment: config.environment },
       include: orderInclude,
     });
     if (!order || order.status === "created") return null;
@@ -155,17 +155,17 @@ export async function applyCapture(
     if (order.status === "failed") return order.status;
 
     if (capture.status === "PENDING") {
-      await tx.invoicePayPalOrder.update({
+      await tx.invoicePaymentAttempt.update({
         where: { id: order.id },
-        data: { status: "pending", captureId: capture.id },
+        data: { status: "pending", gatewayStatus: capture.status, captureId: capture.id },
       });
       return "pending";
     }
     if (["DECLINED", "DENIED", "FAILED"].includes(capture.status)) {
-      await tx.invoicePayPalReservation.deleteMany({ where: { orderId } });
-      await tx.invoicePayPalOrder.update({
+      await tx.invoicePaymentReservation.deleteMany({ where: { orderId } });
+      await tx.invoicePaymentAttempt.update({
         where: { id: order.id },
-        data: { status: "failed", captureId: capture.id, nextCheckAt: null },
+        data: { status: "failed", gatewayStatus: capture.status, captureId: capture.id, nextCheckAt: null },
       });
       return "failed";
     }
@@ -175,7 +175,7 @@ export async function applyCapture(
     const paidOn = capture.create_time ? new Date(capture.create_time) : new Date();
     const balanceCents = invoice.balanceCents - order.amountCents;
     const paidInFull = balanceCents === 0;
-    await tx.invoicePayPalReservation.delete({ where: { orderId } });
+    await tx.invoicePaymentReservation.delete({ where: { orderId } });
     const payment = await tx.invoicePayment.create({
       data: {
         organizationId: invoice.organizationId,
@@ -199,10 +199,11 @@ export async function applyCapture(
         paymentMethod: paidInFull ? "paypal" : null,
       },
     });
-    await tx.invoicePayPalOrder.update({
+    await tx.invoicePaymentAttempt.update({
       where: { id: orderId },
       data: {
         status: ["PARTIALLY_REFUNDED", "REFUNDED"].includes(capture.status) ? "capturing" : "completed",
+        gatewayStatus: capture.status,
         captureId: capture.id,
         paymentId: payment.id,
         nextCheckAt: ["PARTIALLY_REFUNDED", "REFUNDED"].includes(capture.status) ? new Date(Date.now() + 30_000) : null,
@@ -220,16 +221,16 @@ export async function applyCapture(
   });
 }
 
-async function failUncapturedOrder(prisma: PrismaClient, orderId: string) {
+async function failUncapturedOrder(prisma: PrismaClient, orderId: string, gatewayStatus = "FAILED") {
   return serializable(prisma, async (tx) => {
-    const changed = await tx.invoicePayPalOrder.updateMany({
+    const changed = await tx.invoicePaymentAttempt.updateMany({
       where: { id: orderId, status: { in: ["created", "capturing", "pending"] } },
-      data: { status: "failed", nextCheckAt: null },
+      data: { status: "failed", gatewayStatus, nextCheckAt: null },
     });
-    if (changed.count) await tx.invoicePayPalReservation.deleteMany({ where: { orderId } });
+    if (changed.count) await tx.invoicePaymentReservation.deleteMany({ where: { orderId } });
     return changed.count
       ? "failed"
-      : (await tx.invoicePayPalOrder.findUniqueOrThrow({ where: { id: orderId } })).status;
+      : (await tx.invoicePaymentAttempt.findUniqueOrThrow({ where: { id: orderId } })).status;
   });
 }
 
@@ -244,26 +245,26 @@ function getOrderCapture(result: PayPalOrder, fallbackMerchantId?: string) {
 export async function reconcileOrder(
   prisma: PrismaClient,
   config: PayPalConnection,
-  order: { id: string; status: string; merchantId: string },
+  order: { id: string; status: string; gatewayAccountId: string },
   result: PayPalOrder,
 ) {
   if (result.id !== order.id) throw new Error("Unexpected PayPal order.");
-  const captured = getOrderCapture(result, order.merchantId);
+  const captured = getOrderCapture(result, order.gatewayAccountId);
   if (captured) {
     return (await applyCapture(prisma, config, order.id, captured.capture, captured.merchantId)) ?? order.status;
   }
-  if (result.status === "VOIDED") return failUncapturedOrder(prisma, order.id);
+  if (result.status === "VOIDED") return failUncapturedOrder(prisma, order.id, "VOIDED");
   return order.status;
 }
 
 async function captureApprovedOrder(prisma: PrismaClient, config: PayPalConnection, orderId: string, linkId: string) {
   const order = await reserveInvoice(prisma, orderId, linkId, config);
   if (order.status === "pending") {
-    return reconcileOrder(prisma, config, order, await getPayPalOrder(config, order.id, order.merchantId));
+    return reconcileOrder(prisma, config, order, await getPayPalOrder(config, order.id, order.gatewayAccountId));
   }
   if (order.status !== "capturing") return order.status;
   try {
-    const result = await capturePayPalOrder(config, order.id, order.merchantId);
+    const result = await capturePayPalOrder(config, order.id, order.gatewayAccountId);
     const status = await reconcileOrder(prisma, config, order, result);
     if (status !== "capturing") return status;
   } catch (error) {
@@ -279,11 +280,11 @@ async function captureApprovedOrder(prisma: PrismaClient, config: PayPalConnecti
       error.status === 422 &&
       ["INSTRUMENT_DECLINED", "PAYER_CANNOT_PAY", "ORDER_EXPIRED"].includes(error.issue ?? "")
     ) {
-      return failUncapturedOrder(prisma, order.id);
+      return failUncapturedOrder(prisma, order.id, error.issue ?? "FAILED");
     }
     // A timeout or an ambiguous response can follow a successful capture.
   }
-  const result = await getPayPalOrder(config, order.id, order.merchantId);
+  const result = await getPayPalOrder(config, order.id, order.gatewayAccountId);
   return reconcileOrder(prisma, config, order, result);
 }
 
@@ -292,13 +293,13 @@ export const payPalProcessingStatuses = ["capturing", "pending"];
 
 export async function recoverOrder(prisma: PrismaClient, config: PayPalConnection, order: RecoverableOrder) {
   if (!payPalUnresolvedStatuses.includes(order.status)) return order.status;
-  const result = await getPayPalOrder(config, order.id, order.merchantId).catch((error: unknown) => {
+  const result = await getPayPalOrder(config, order.id, order.gatewayAccountId).catch((error: unknown) => {
     if (order.status === "created" && error instanceof PayPalRequestError && error.status === 404) return null;
     throw error;
   });
   if (!result) return null;
   if (result.id !== order.id) throw new Error("Unexpected PayPal order.");
-  const captured = getOrderCapture(result, order.merchantId);
+  const captured = getOrderCapture(result, order.gatewayAccountId);
   if (!captured && result.status === "APPROVED" && order.status !== "pending") {
     return captureApprovedOrder(prisma, config, order.id, order.linkId);
   }
@@ -315,12 +316,12 @@ export async function applyAdjustment(
   adjustment: { id: string; currencyCode: string; amountCents: number; reversal: boolean },
 ) {
   return serializable(prisma, async (tx) => {
-    const order = await tx.invoicePayPalOrder.findFirst({
-      where: { captureId, environment },
+    const order = await tx.invoicePaymentAttempt.findFirst({
+      where: { captureId, gatewayEnvironment: environment },
       include: { ...orderInclude, payment: true },
     });
     if (!order?.payment) return false;
-    if (await tx.invoicePayPalAdjustment.findUnique({ where: { id: adjustment.id } })) return true;
+    if (await tx.invoicePaymentAdjustment.findUnique({ where: { id: adjustment.id } })) return true;
 
     const { invoice } = order.link.recipient;
     const payment = order.payment;
@@ -343,7 +344,7 @@ export async function applyAdjustment(
 
     const reason = adjustment.reversal ? "PayPal reversed the payment." : "PayPal refunded the payment.";
     const full = amountCents === payment.amountCents;
-    await tx.invoicePayPalAdjustment.create({ data: { id: adjustment.id, orderId: order.id, amountCents } });
+    await tx.invoicePaymentAdjustment.create({ data: { id: adjustment.id, orderId: order.id, amountCents } });
     await tx.invoicePayment.update({
       where: { id: payment.id },
       data: full
@@ -363,7 +364,7 @@ export async function applyAdjustment(
         ),
       },
     });
-    await tx.invoicePayPalOrder.update({
+    await tx.invoicePaymentAttempt.update({
       where: { id: order.id },
       data: { status: full ? "reversed" : "partially_refunded", nextCheckAt: null },
     });

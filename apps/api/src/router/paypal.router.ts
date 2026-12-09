@@ -58,7 +58,7 @@ function tokenHash(token: string) {
 }
 
 async function getLink(prisma: PrismaClient, token: string) {
-  const link = await prisma.invoicePayPalLink.findFirst({
+  const link = await prisma.invoicePaymentLink.findFirst({
     where: { id: tokenHash(token), expiresAt: { gt: new Date() } },
     include: {
       recipient: {
@@ -67,14 +67,14 @@ async function getLink(prisma: PrismaClient, token: string) {
             include: {
               organization: { select: { name: true, payPalMerchant: true } },
               lease: { select: { allowPartialPayments: true } },
-              payPalReservation: { select: { orderId: true } },
+              paymentReservation: { select: { orderId: true } },
             },
           },
         },
       },
-      orders: {
+      attempts: {
         where: { status: { not: "created" } },
-        select: { id: true, status: true, amountCents: true, captureId: true, environment: true },
+        select: { id: true, status: true, amountCents: true, captureId: true, gatewayEnvironment: true },
         orderBy: { createdAt: "desc" },
         take: 1,
       },
@@ -91,10 +91,10 @@ export const paypalRouter = router({
       where: { id: input.invoiceId, organizationId: ctx.organization.organizationId },
       select: {
         organization: { select: { payPalMerchant: { select: { ready: true, environment: true } } } },
-        payments: { where: { payPalOrder: { isNot: null } }, select: { id: true } },
-        payPalReservation: {
+        payments: { where: { paymentAttempt: { isNot: null } }, select: { id: true } },
+        paymentReservation: {
           select: {
-            order: {
+            attempt: {
               select: {
                 status: true,
                 amountCents: true,
@@ -110,7 +110,7 @@ export const paypalRouter = router({
       },
     });
     const merchant = invoice?.organization.payPalMerchant;
-    const order = invoice?.payPalReservation?.order;
+    const order = invoice?.paymentReservation?.attempt;
     return {
       enabled: Boolean(
         merchant?.ready &&
@@ -172,7 +172,7 @@ export const paypalRouter = router({
           previous.clientId !== next.clientId ||
           previous.partnerMerchantId !== next.partnerMerchantId
         ) {
-          const processing = await tx.invoicePayPalOrder.findFirst({
+          const processing = await tx.invoicePaymentAttempt.findFirst({
             where: {
               link: { organizationId },
               status: { in: [...payPalProcessingStatuses, "completed", "partially_refunded"] },
@@ -317,18 +317,20 @@ export const paypalRouter = router({
   recoverPayment: organizationAdmin.input(payPalInvoiceInput).mutation(async ({ ctx, input }) => {
     await requirePermission(ctx.prisma, ctx.user.role, "invoices", "edit");
     const config = await requirePayPalConfig(ctx.prisma, ctx.organization.organizationId);
-    const reservation = await ctx.prisma.invoicePayPalReservation.findFirst({
+    const reservation = await ctx.prisma.invoicePaymentReservation.findFirst({
       where: { invoiceId: input.invoiceId, invoice: { organizationId: ctx.organization.organizationId } },
-      select: { order: { select: { id: true, linkId: true, merchantId: true, status: true, environment: true } } },
+      select: {
+        attempt: { select: { id: true, linkId: true, gatewayAccountId: true, status: true, gatewayEnvironment: true } },
+      },
     });
     if (reservation) {
-      return reservation.order.environment === config.environment
-        ? recoverOrder(ctx.prisma, config, reservation.order).catch(checkoutError)
+      return reservation.attempt.gatewayEnvironment === config.environment
+        ? recoverOrder(ctx.prisma, config, reservation.attempt).catch(checkoutError)
         : null;
     }
-    const orders = await ctx.prisma.invoicePayPalOrder.findMany({
+    const orders = await ctx.prisma.invoicePaymentAttempt.findMany({
       where: {
-        environment: config.environment,
+        gatewayEnvironment: config.environment,
         status: "created",
         link: {
           invoiceId: input.invoiceId,
@@ -337,7 +339,7 @@ export const paypalRouter = router({
         },
       },
       orderBy: { createdAt: "desc" },
-      select: { id: true, linkId: true, merchantId: true, status: true },
+      select: { id: true, linkId: true, gatewayAccountId: true, gatewayEnvironment: true, status: true },
     });
     for (const order of orders) {
       const status = await recoverOrder(ctx.prisma, config, order).catch(checkoutError);
@@ -364,12 +366,13 @@ export const paypalRouter = router({
       throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This invoice cannot accept PayPal payments." });
     }
     const token = randomBytes(32).toString("base64url");
-    await ctx.prisma.invoicePayPalLink.create({
+    await ctx.prisma.invoicePaymentLink.create({
       data: {
         id: tokenHash(token),
         organizationId,
         ...input,
-        gatewayTrackingId: merchant.trackingId,
+        gateway: "paypal",
+        gatewayAccountReference: merchant.trackingId,
         expiresAt: new Date(Date.now() + linkLifetime),
       },
     });
@@ -378,16 +381,16 @@ export const paypalRouter = router({
   checkout: publicProcedure.input(payPalCheckoutInput).mutation(async ({ ctx, input }) => {
     const link = await getLink(ctx.prisma, input.token);
     const invoice = link.recipient.invoice;
-    const currentOrder = link.orders[0];
+    const currentOrder = link.attempts[0];
     const config = await getOrganizationPayPalConfig(ctx.prisma, link.organizationId);
     const merchant = invoice.organization.payPalMerchant;
     const payable =
       invoice.status !== "void" &&
-      !invoice.payPalReservation &&
+      !invoice.paymentReservation &&
       config &&
       merchant?.ready &&
       merchant.merchantId &&
-      merchant.trackingId === link.gatewayTrackingId &&
+      merchant.trackingId === link.gatewayAccountReference &&
       merchant.environment === config.environment &&
       payPalAmount(invoice.balanceCents, invoice.currencyCode);
     return {
@@ -397,9 +400,9 @@ export const paypalRouter = router({
       balanceCents: invoice.balanceCents,
       allowPartialPayments: invoice.lease.allowPartialPayments,
       invoiceStatus: invoice.status,
-      processing: Boolean(invoice.payPalReservation),
+      processing: Boolean(invoice.paymentReservation),
       order:
-        currentOrder && currentOrder.environment === config?.environment
+        currentOrder && currentOrder.gatewayEnvironment === config?.environment
           ? {
               id: currentOrder.id,
               status: currentOrder.status,
@@ -428,7 +431,7 @@ export const paypalRouter = router({
       !config.cards ||
       !merchant?.cardsEnabled ||
       !merchant.ready ||
-      merchant.trackingId !== link.gatewayTrackingId ||
+      merchant.trackingId !== link.gatewayAccountReference ||
       merchant.environment !== config.environment ||
       invoice.status === "void" ||
       !payPalAmount(invoice.balanceCents, invoice.currencyCode)
@@ -445,13 +448,13 @@ export const paypalRouter = router({
     const amount = payPalAmount(input.amountCents, invoice.currencyCode);
     if (
       invoice.status === "void" ||
-      invoice.payPalReservation ||
+      invoice.paymentReservation ||
       (input.invoiceBalanceCents !== undefined && input.invoiceBalanceCents !== invoice.balanceCents) ||
       input.amountCents > invoice.balanceCents ||
       !amount ||
       !merchant?.ready ||
       !merchant.merchantId ||
-      merchant.trackingId !== link.gatewayTrackingId ||
+      merchant.trackingId !== link.gatewayAccountReference ||
       merchant.environment !== config.environment ||
       (input.method === "card" && (!config.cards || !merchant.cardsEnabled)) ||
       (input.method === "venmo" && invoice.currencyCode !== "USD")
@@ -471,12 +474,14 @@ export const paypalRouter = router({
       merchantId: merchant.merchantId,
       method: input.method,
     });
-    await ctx.prisma.invoicePayPalOrder.create({
+    await ctx.prisma.invoicePaymentAttempt.create({
       data: {
         id: order.id,
         linkId: link.id,
-        environment: config.environment,
-        merchantId: merchant.merchantId,
+        gateway: "paypal",
+        gatewayEnvironment: config.environment,
+        gatewayAccountId: merchant.merchantId,
+        gatewayStatus: "CREATED",
         amountCents: input.amountCents,
         invoiceBalanceCents: invoice.balanceCents,
         currencyCode: invoice.currencyCode,
@@ -488,9 +493,9 @@ export const paypalRouter = router({
   confirm: publicProcedure.input(payPalCaptureInput).mutation(async ({ ctx, input }) => {
     const link = await getLink(ctx.prisma, input.token);
     const config = await requirePayPalConfig(ctx.prisma, link.organizationId);
-    const order = await ctx.prisma.invoicePayPalOrder.findFirst({
-      where: { id: input.orderId, linkId: link.id, environment: config.environment },
-      select: { id: true, linkId: true, merchantId: true, status: true },
+    const order = await ctx.prisma.invoicePaymentAttempt.findFirst({
+      where: { id: input.orderId, linkId: link.id, gatewayEnvironment: config.environment },
+      select: { id: true, linkId: true, gatewayAccountId: true, gatewayEnvironment: true, status: true },
     });
     if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Payment order not found." });
     const status = await recoverOrder(ctx.prisma, config, order).catch(checkoutError);

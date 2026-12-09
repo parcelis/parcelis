@@ -3648,7 +3648,7 @@ export const appRouter = router({
             if (payment.reversedAt) return { id: input.id };
             if (
               payment.paymentMethod === "paypal" &&
-              (await tx.invoicePayPalOrder.findUnique({ where: { paymentId: input.id }, select: { id: true } }))
+              (await tx.invoicePaymentAttempt.findUnique({ where: { paymentId: input.id }, select: { id: true } }))
             ) {
               throw new TRPCError({
                 code: "BAD_REQUEST",

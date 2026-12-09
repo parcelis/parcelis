@@ -286,7 +286,7 @@ test(
     assert.equal(orderLookups, 0);
     assert.equal(await staff.recoverPayment({ invoiceId: invoice.id }), null);
     assert.equal(captures, 0);
-    assert.equal(await prisma.invoicePayPalReservation.count({ where: { invoiceId: invoice.id } }), 0);
+    assert.equal(await prisma.invoicePaymentReservation.count({ where: { invoiceId: invoice.id } }), 0);
     orderApproved = true;
     assert.equal(await staff.recoverPayment({ invoiceId: invoice.id }), "completed");
     assert.deepEqual(await tenantCaller.confirm({ token, orderId }), { status: "completed" });
@@ -356,7 +356,7 @@ test(
     await prisma.lease.update({ where: { id: lease.id }, data: { allowPartialPayments: true } });
     orderApproved = false;
     const nextCheck = async () => {
-      const order = await prisma.invoicePayPalOrder.findUniqueOrThrow({ where: { id: orderId } });
+      const order = await prisma.invoicePaymentAttempt.findUniqueOrThrow({ where: { id: orderId } });
       assert.ok(order.nextCheckAt);
       return order.nextCheckAt;
     };
@@ -417,7 +417,7 @@ test(
     assert.equal(partial.invoiceStatus, "open");
     assert.equal(partial.order?.amountCents, 4_000);
     assert.ok(partial.checkout);
-    assert.equal((await prisma.invoicePayPalOrder.findUniqueOrThrow({ where: { id: orderId } })).nextCheckAt, null);
+    assert.equal((await prisma.invoicePaymentAttempt.findUniqueOrThrow({ where: { id: orderId } })).nextCheckAt, null);
 
     orderId = "ORDERVOID123";
     captureId = "CAPTUREVOID123";
@@ -432,7 +432,7 @@ test(
     });
     orderApproved = true;
     assert.deepEqual(await tenantCaller.confirm({ token: otherLink.token, orderId }), { status: "pending" });
-    const voidedOrder = await prisma.invoicePayPalOrder.findUniqueOrThrow({ where: { id: orderId } });
+    const voidedOrder = await prisma.invoicePaymentAttempt.findUniqueOrThrow({ where: { id: orderId } });
     assert.equal(
       await reconcileOrder(prisma, config, voidedOrder, {
         id: orderId,
@@ -441,8 +441,8 @@ test(
       }),
       "failed",
     );
-    assert.equal(await prisma.invoicePayPalReservation.findUnique({ where: { invoiceId: invoice.id } }), null);
-    assert.equal((await prisma.invoicePayPalOrder.findUniqueOrThrow({ where: { id: orderId } })).status, "failed");
+    assert.equal(await prisma.invoicePaymentReservation.findUnique({ where: { invoiceId: invoice.id } }), null);
+    assert.equal((await prisma.invoicePaymentAttempt.findUniqueOrThrow({ where: { id: orderId } })).status, "failed");
     assert.equal((await tenantCaller.checkout({ token: otherLink.token })).processing, false);
 
     orderId = "ORDER654321";

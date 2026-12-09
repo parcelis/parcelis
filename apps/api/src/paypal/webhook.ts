@@ -41,10 +41,10 @@ export async function handlePayPalWebhook(
   const linkScope = organizationId === undefined ? {} : { link: { organizationId } };
   const merchantScope = organizationId === undefined ? {} : { organizationId };
   if (event.event_type === "CHECKOUT.ORDER.APPROVED") {
-    const order = await prisma.invoicePayPalOrder.findFirst({
+    const order = await prisma.invoicePaymentAttempt.findFirst({
       where: {
         id: event.resource.id,
-        environment: config.environment,
+        gatewayEnvironment: config.environment,
         link: { ...linkScope.link, expiresAt: { gt: new Date() } },
       },
     });
@@ -89,9 +89,9 @@ export async function handlePayPalWebhook(
   const ids = resource.supplementary_data?.related_ids;
   const orderId = ids?.order_id ?? getReference(resource, "/v2/checkout/orders/");
   const captureId = ids?.capture_id ?? (refund ? getReference(resource, "/v2/payments/captures/") : event.resource.id);
-  const order = await prisma.invoicePayPalOrder.findFirst({
+  const order = await prisma.invoicePaymentAttempt.findFirst({
     where: {
-      environment: config.environment,
+      gatewayEnvironment: config.environment,
       ...linkScope,
       OR: [...(orderId ? [{ id: orderId }] : []), ...(captureId ? [{ captureId }] : [])],
     },
@@ -110,7 +110,7 @@ export async function handlePayPalWebhook(
     if (payload.success && payload.data.status === expectedState && payload.data.payee) {
       await applyCapture(prisma, config, order.id, payload.data, payload.data.payee.merchant_id);
     } else {
-      await reconcileOrder(prisma, config, order, await getPayPalOrder(config, order.id, order.merchantId));
+      await reconcileOrder(prisma, config, order, await getPayPalOrder(config, order.id, order.gatewayAccountId));
     }
     return;
   }
@@ -126,7 +126,7 @@ export async function handlePayPalWebhook(
     throw new Error("PayPal adjustment is missing matching capture details.");
   }
   if (!order.paymentId) {
-    await reconcileOrder(prisma, config, order, await getPayPalOrder(config, order.id, order.merchantId));
+    await reconcileOrder(prisma, config, order, await getPayPalOrder(config, order.id, order.gatewayAccountId));
   }
   if (
     !(await applyAdjustment(prisma, captureId, config.environment, {

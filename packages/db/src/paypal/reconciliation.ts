@@ -16,9 +16,9 @@ export async function reconcileDuePayPalOrders(
   connection: PayPalConnection | ResolveConnection,
   now = new Date(),
 ) {
-  const orders = await prisma.invoicePayPalOrder.findMany({
+  const orders = await prisma.invoicePaymentAttempt.findMany({
     where: {
-      ...(typeof connection === "function" ? {} : { environment: connection.environment }),
+      ...(typeof connection === "function" ? {} : { gatewayEnvironment: connection.environment }),
       status: { in: payPalUnresolvedStatuses },
       nextCheckAt: { lte: now },
     },
@@ -27,9 +27,9 @@ export async function reconcileDuePayPalOrders(
     select: {
       id: true,
       linkId: true,
-      merchantId: true,
+      gatewayAccountId: true,
       status: true,
-      environment: true,
+      gatewayEnvironment: true,
       checkAttempts: true,
       nextCheckAt: true,
       createdAt: true,
@@ -40,7 +40,7 @@ export async function reconcileDuePayPalOrders(
   const claimUntil = new Date(now.getTime() + claimDurationMs);
   const outcomes = await Promise.all(
     orders.map(async (order) => {
-      const claim = await prisma.invoicePayPalOrder.updateMany({
+      const claim = await prisma.invoicePaymentAttempt.updateMany({
         where: { id: order.id, nextCheckAt: order.nextCheckAt, status: order.status },
         data: { nextCheckAt: claimUntil },
       });
@@ -53,7 +53,7 @@ export async function reconcileDuePayPalOrders(
       if (!stop) {
         try {
           const config = typeof connection === "function" ? await connection(order.link.organizationId) : connection;
-          if (!config || order.environment !== config.environment) {
+          if (!config || order.gatewayEnvironment !== config.environment) {
             throw new Error("PayPal credentials for this order are unavailable.");
           }
           const status = await recoverOrder(prisma, config, order);
@@ -64,7 +64,7 @@ export async function reconcileDuePayPalOrders(
         }
       }
       const delay = age >= payPalReviewAgeMs ? 60 * 60_000 : (retryDelaysMs[order.checkAttempts] ?? 15 * 60_000);
-      await prisma.invoicePayPalOrder.updateMany({
+      await prisma.invoicePaymentAttempt.updateMany({
         where: {
           id: order.id,
           nextCheckAt: claimUntil,

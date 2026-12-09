@@ -784,7 +784,7 @@ model Invoice {
   paymentMethod  String?
   items          InvoiceItem[]
   payments       InvoicePayment[]   @relation("InvoicePaymentInvoice")
-  payPalReservation InvoicePayPalReservation?
+  paymentReservation InvoicePaymentReservation?
   recipients     InvoiceRecipient[]
   notes          Note[]
   lease          Lease              @relation("InvoiceLease", fields: [organizationId, leaseId, propertyId], references: [organizationId, id, propertyId], onDelete: Cascade)
@@ -815,7 +815,7 @@ model InvoiceRecipient {
   invoice        Invoice      @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
   tenant         Tenant       @relation("InvoiceRecipient", fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Cascade)
   payments       InvoicePayment[] @relation("InvoicePaymentRecipient")
-  payPalLinks    InvoicePayPalLink[]
+  payPalLinks    InvoicePaymentLink[]
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   createdAt      DateTime     @default(now())
 
@@ -854,7 +854,7 @@ model InvoicePayment {
   invoice       Invoice  @relation("InvoicePaymentInvoice", fields: [invoiceId], references: [id], onDelete: Restrict)
   recipient     InvoiceRecipient @relation("InvoicePaymentRecipient", fields: [organizationId, invoiceId, tenantId], references: [organizationId, invoiceId, tenantId], onDelete: Restrict)
   tenant        Tenant   @relation(fields: [tenantId], references: [id])
-  payPalOrder   InvoicePayPalOrder?
+  paymentAttempt InvoicePaymentAttempt?
   createdAt     DateTime @default(now())
 
   @@index([invoiceId, paidOn])
@@ -888,24 +888,27 @@ model PayPalMerchant {
   @@unique([environment, merchantId])
 }
 
-model InvoicePayPalLink {
+model InvoicePaymentLink {
   id             String           @id
   organizationId Int
   invoiceId      Int
   tenantId       Int
-  gatewayTrackingId String?
+  gateway        String           @default("paypal")
+  gatewayAccountReference String?
   expiresAt      DateTime
   recipient      InvoiceRecipient @relation(fields: [organizationId, invoiceId, tenantId], references: [organizationId, invoiceId, tenantId], onDelete: Cascade)
-  orders         InvoicePayPalOrder[]
+  attempts       InvoicePaymentAttempt[]
 
   @@index([organizationId, invoiceId, tenantId])
 }
 
-model InvoicePayPalOrder {
+model InvoicePaymentAttempt {
   id              String                   @id
   linkId          String
-  environment     String
-  merchantId      String
+  gateway         String                   @default("paypal")
+  gatewayEnvironment String
+  gatewayAccountId String
+  gatewayStatus   String                   @default("created")
   amountCents     Int
   invoiceBalanceCents Int?
   currencyCode    String
@@ -915,30 +918,30 @@ model InvoicePayPalOrder {
   createdAt       DateTime                 @default(now())
   nextCheckAt     DateTime?
   checkAttempts   Int                      @default(0)
-  link            InvoicePayPalLink        @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  link            InvoicePaymentLink        @relation(fields: [linkId], references: [id], onDelete: Cascade)
   payment         InvoicePayment?          @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  reservation     InvoicePayPalReservation?
-  adjustments     InvoicePayPalAdjustment[]
+  reservation     InvoicePaymentReservation?
+  adjustments     InvoicePaymentAdjustment[]
 
   @@index([linkId, createdAt])
-  @@index([environment, nextCheckAt])
+  @@index([gatewayEnvironment, nextCheckAt])
 }
 
-model InvoicePayPalReservation {
+model InvoicePaymentReservation {
   invoiceId    Int                @id
   balanceCents Int
   orderId      String             @unique
   invoice      Invoice            @relation(fields: [invoiceId, balanceCents], references: [id, balanceCents], onDelete: Restrict, onUpdate: Restrict)
-  order        InvoicePayPalOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  attempt      InvoicePaymentAttempt @relation(fields: [orderId], references: [id], onDelete: Restrict)
 
   @@unique([invoiceId, balanceCents])
 }
 
-model InvoicePayPalAdjustment {
+model InvoicePaymentAdjustment {
   id          String             @id
   orderId     String
   amountCents Int
-  order       InvoicePayPalOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  attempt     InvoicePaymentAttempt @relation(fields: [orderId], references: [id], onDelete: Restrict)
 
   @@index([orderId])
 }
