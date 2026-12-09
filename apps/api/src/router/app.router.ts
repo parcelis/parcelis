@@ -1,3 +1,4 @@
+import { changeUnitArchiveState, requireAvailableLeaseUnit } from "../units/unit-lifecycle";
 import { leaseOperationsRouter } from "./lease-operations.router";
 import {
   getReceivableStatus,
@@ -2795,9 +2796,7 @@ export const appRouter = router({
                 where: { id: input.propertyId, organizationId: ctx.organization.organizationId },
               });
 
-              await tx.unit.findFirstOrThrow({
-                where: { id: input.unitId, propertyId: input.propertyId },
-              });
+              await requireAvailableLeaseUnit(tx, { id: input.unitId, propertyId: input.propertyId });
 
               if (input.status !== LeaseStatus.draft) {
                 const existingLease = await tx.lease.findFirst({
@@ -4347,9 +4346,7 @@ export const appRouter = router({
           organizationId: ctx.organization.organizationId,
           subjectType:
             input.subjectType ??
-            (excludedSubjectTypes.length === 1
-              ? { not: excludedSubjectTypes[0] }
-              : { notIn: excludedSubjectTypes }),
+            (excludedSubjectTypes.length === 1 ? { not: excludedSubjectTypes[0] } : { notIn: excludedSubjectTypes }),
           subjectId: input.subjectId,
           propertyId: input.propertyId,
         },
@@ -4694,7 +4691,7 @@ export const appRouter = router({
               }
 
               await tx.property.findFirstOrThrow({ where: { id: input.propertyId, organizationId } });
-              await tx.unit.findFirstOrThrow({ where: { id: input.unitId, propertyId: input.propertyId } });
+              await requireAvailableLeaseUnit(tx, { id: input.unitId, propertyId: input.propertyId });
 
               const unitDraft = await tx.lease.findFirst({
                 where: { organizationId, unitId: input.unitId, status: LeaseStatus.draft, archivedAt: null },
@@ -5103,9 +5100,7 @@ export const appRouter = router({
                 await tx.invoiceCharge.findFirstOrThrow({ where: { id: parsed.data.rentChargeId, organizationId } });
               }
               if (parsed.data.unitId !== null) {
-                await tx.unit.findFirstOrThrow({
-                  where: { id: parsed.data.unitId, propertyId: parsed.data.propertyId! },
-                });
+                await requireAvailableLeaseUnit(tx, { id: parsed.data.unitId, propertyId: parsed.data.propertyId! });
               }
 
               if (data.tenantIds !== undefined) {
@@ -5298,9 +5293,7 @@ export const appRouter = router({
                 await tx.property.findFirstOrThrow({
                   where: { id: completeLease.propertyId, organizationId },
                 });
-                await tx.unit.findFirstOrThrow({
-                  where: { id: completeLease.unitId, propertyId: completeLease.propertyId },
-                });
+                await requireAvailableLeaseUnit(tx, { id: completeLease.unitId, propertyId: completeLease.propertyId });
                 const tenants = await tx.tenant.findMany({
                   where: { id: { in: completeLease.tenantIds }, organizationId },
                   select: { id: true },
@@ -5656,7 +5649,7 @@ export const appRouter = router({
                 const property = await tx.property.findFirstOrThrow({
                   where: { id: propertyId, organizationId: ctx.organization.organizationId },
                 });
-                await tx.unit.findFirstOrThrow({ where: { id: unitId, propertyId } });
+                await requireAvailableLeaseUnit(tx, { id: unitId, propertyId });
                 if (rentChargeId != null) {
                   await tx.invoiceCharge.findFirstOrThrow({
                     where: { id: rentChargeId, organizationId: ctx.organization.organizationId },
@@ -5835,6 +5828,7 @@ export const appRouter = router({
         const units = await ctx.prisma.unit.findMany({
           where: {
             property: { organizationId: ctx.organizationScope.organizationId },
+            ...(input.archived === "all" ? {} : { archivedAt: input.archived === "archived" ? { not: null } : null }),
             ...(input.propertyId ? { propertyId: input.propertyId } : {}),
           },
           orderBy: [{ propertyId: "asc" }, { createdAt: "asc" }],
@@ -5922,6 +5916,18 @@ export const appRouter = router({
 
         return serializeUnit(unit);
       }),
+    /** Archives a unit while preserving all existing obligations and history. */
+    archive: apiPermissionProcedure("units", "archive")
+      .input(unitByIdInputSchema)
+      .mutation(async ({ ctx, input }) =>
+        serializeUnit(await changeUnitArchiveState(ctx.prisma, ctx.organizationScope.organizationId, input.id, true)),
+      ),
+    /** Restores a unit to operational views and new lease selectors. */
+    reactivate: apiPermissionProcedure("units", "archive")
+      .input(unitByIdInputSchema)
+      .mutation(async ({ ctx, input }) =>
+        serializeUnit(await changeUnitArchiveState(ctx.prisma, ctx.organizationScope.organizationId, input.id, false)),
+      ),
     /** Deletes a unit without lease, maintenance, or note history. */
     delete: apiPermissionProcedure("units", "delete")
       .input(unitByIdInputSchema)
@@ -5949,7 +5955,7 @@ export const appRouter = router({
               if (lease || maintenanceTicket || note) {
                 throw new TRPCError({
                   code: "CONFLICT",
-                  message: "Units with history cannot be deleted. Retain the unit to preserve its records.",
+                  message: "Units with history cannot be deleted. Archive the unit to preserve its records.",
                 });
               }
 

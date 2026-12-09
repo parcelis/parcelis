@@ -54,6 +54,7 @@ import {
   type UnitDetailsFormState,
 } from "../../../../../../components/property-drawer";
 import { getPropertyFormState, getUnitFormStates } from "../../../../../../components/property-drawer-state";
+import { EntityLifecycleControls } from "../../../../../../components/entity-lifecycle-controls";
 import { LoadingState } from "../../../../../../components/loading-state";
 import { MaintenanceDrawer } from "../../../../../../components/maintenance-drawer";
 import { uploadMaintenanceImage } from "../../../../../../components/maintenance-image-upload";
@@ -142,6 +143,14 @@ export default function UnitDetailPage() {
       toast.success(entityUpdatedMessage("Unit", unitName));
     },
   });
+  async function refreshUnitData() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.properties.byId(propertyId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.properties.list }),
+      queryClient.invalidateQueries({ queryKey: ["units"] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.leases.all }),
+    ]);
+  }
   const deletePropertyImageMutation = useMutation({
     mutationFn: deletePropertyImage,
     onSuccess: async () => {
@@ -350,76 +359,105 @@ export default function UnitDetailPage() {
                     <Link href={getPropertyLink(propertyId)}>All Units</Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  {property?.units.map((propertyUnit) => (
-                    <DropdownMenuItem asChild key={propertyUnit.id}>
-                      <Link
-                        className={
-                          propertyUnit.id === unitId ? "bg-parcelis-porcelain text-parcelis-charcoal" : undefined
-                        }
-                        href={getUnitLink(propertyId, propertyUnit.id)}
-                      >
-                        Unit {propertyUnit.name}
-                      </Link>
-                    </DropdownMenuItem>
-                  ))}
+                  {property?.units
+                    .filter((propertyUnit) => !propertyUnit.archivedAt || propertyUnit.id === unitId)
+                    .map((propertyUnit) => (
+                      <DropdownMenuItem asChild key={propertyUnit.id}>
+                        <Link
+                          className={
+                            propertyUnit.id === unitId ? "bg-parcelis-porcelain text-parcelis-charcoal" : undefined
+                          }
+                          href={getUnitLink(propertyId, propertyUnit.id)}
+                        >
+                          Unit {propertyUnit.name}
+                          {propertyUnit.archivedAt ? " (archived)" : ""}
+                        </Link>
+                      </DropdownMenuItem>
+                    ))}
                 </DropdownMenuContent>
               </DropdownMenu>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
+              <EntityLifecycleControls
+                presentation="dropdown"
+                dropdownTrigger={
                   <Button className="rounded-l-none border-l-0 md:min-w-40" disabled={!unit} variant="secondary">
                     Actions
                     <ChevronDown className="h-4 w-4" />
                   </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="max-h-96 min-w-48 overflow-y-auto">
-                  <DropdownMenuItem
-                    className="md:hidden"
-                    disabled={!unit || !canEditUnit}
-                    onSelect={openEditUnitDrawer}
-                  >
-                    <PenLine className="h-4 w-4" />
-                    Edit Unit
-                  </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!unit} onSelect={() => setIsNotesDrawerOpen(true)}>
-                    <StickyNotePlusIcon />
-                    Add Notes
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={!unit || !canCreateMaintenance}
-                    onSelect={() => setIsMaintenanceDrawerOpen(true)}
-                  >
-                    <Wrench className="h-4 w-4" />
-                    Create Maintenance
-                  </DropdownMenuItem>
-                  {tenant ? (
-                    <DropdownMenuItem asChild>
-                      <Link href={getTenantInvoicesLink(tenant.id)}>
-                        <FileText className="h-4 w-4" />
-                        View Invoices
-                      </Link>
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem disabled>
+                }
+                archiveDescription="This hides the unit from operational views and new lease selections. Existing active or scheduled leases, invoices, maintenance, and notes are preserved. Archiving does not terminate leases."
+                reactivateDescription="This returns the unit to operational views and new lease selections. Existing lease obligations and history remain unchanged."
+                canArchive={
+                  hasPermission(currentUserQuery.data?.permissions, "units", "view") &&
+                  hasPermission(currentUserQuery.data?.permissions, "units", "archive")
+                }
+                canDelete={
+                  hasPermission(currentUserQuery.data?.permissions, "units", "view") &&
+                  hasPermission(currentUserQuery.data?.permissions, "units", "delete")
+                }
+                cancelDeleteLabel="Keep Unit"
+                deleteDescription="This permanently deletes a unit only when it has no lease, invoice, maintenance, or note history. Archive the unit to preserve its records."
+                entityLabel="unit"
+                isArchived={Boolean(unit?.archivedAt)}
+                isAvailable={Boolean(unit)}
+                onArchive={() => apiClient.units.archive.mutate({ id: unitId })}
+                onArchiveSuccess={async () => {
+                  await refreshUnitData();
+                  toast.success("Unit archived.");
+                }}
+                onReactivate={() => apiClient.units.reactivate.mutate({ id: unitId })}
+                onReactivateSuccess={async () => {
+                  await refreshUnitData();
+                  toast.success("Unit unarchived.");
+                }}
+                onDelete={() => apiClient.units.delete.mutate({ id: unitId })}
+                onDeleteSuccess={async () => {
+                  await refreshUnitData();
+                  router.push(getPropertyLink(propertyId));
+                }}
+              >
+                <DropdownMenuItem className="md:hidden" disabled={!unit || !canEditUnit} onSelect={openEditUnitDrawer}>
+                  <PenLine className="h-4 w-4" />
+                  Edit Unit
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!unit} onSelect={() => setIsNotesDrawerOpen(true)}>
+                  <StickyNotePlusIcon />
+                  Add Notes
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  disabled={!unit || !canCreateMaintenance}
+                  onSelect={() => setIsMaintenanceDrawerOpen(true)}
+                >
+                  <Wrench className="h-4 w-4" />
+                  Create Maintenance
+                </DropdownMenuItem>
+                {tenant ? (
+                  <DropdownMenuItem asChild>
+                    <Link href={getTenantInvoicesLink(tenant.id)}>
                       <FileText className="h-4 w-4" />
                       View Invoices
-                    </DropdownMenuItem>
-                  )}
-                  {lease ? (
-                    <DropdownMenuItem asChild>
-                      <Link href={getLeaseLink(lease.id)}>
-                        <FileText className="h-4 w-4" />
-                        View Lease
-                      </Link>
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem disabled>
+                    </Link>
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem disabled>
+                    <FileText className="h-4 w-4" />
+                    View Invoices
+                  </DropdownMenuItem>
+                )}
+                {lease ? (
+                  <DropdownMenuItem asChild>
+                    <Link href={getLeaseLink(lease.id)}>
                       <FileText className="h-4 w-4" />
                       View Lease
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                    </Link>
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem disabled>
+                    <FileText className="h-4 w-4" />
+                    View Lease
+                  </DropdownMenuItem>
+                )}
+              </EntityLifecycleControls>
             </div>
           </div>
         </header>
@@ -441,6 +479,11 @@ export default function UnitDetailPage() {
             </Card>
           ) : (
             <>
+              {unit.archivedAt ? (
+                <Alert className="mb-5" role="status">
+                  Archived unit. Existing leases and billing remain in effect. Unarchive it before creating a new lease.
+                </Alert>
+              ) : null}
               <section className="rounded-lg bg-parcelis-charcoal p-6 text-white">
                 <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0">
@@ -510,7 +553,7 @@ export default function UnitDetailPage() {
                 <Card>
                   <CardHeader className="flex items-center justify-between gap-3 sm:flex-row">
                     <h2 className="font-semibold text-parcelis-charcoal">Lease</h2>
-                    <Button size="sm" variant="secondary">
+                    <Button disabled={Boolean(unit.archivedAt)} size="sm" variant="secondary">
                       <Plus className="h-4 w-4" />
                       New Lease
                     </Button>

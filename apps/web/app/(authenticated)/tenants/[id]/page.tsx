@@ -501,7 +501,8 @@ export default function TenantDetailPage() {
                 <option value="">Select unit</option>
                 {(propertiesQuery.data ?? [])
                   .find((property) => property.id === Number(leaseForm.propertyId))
-                  ?.units.map((unit) => (
+                  ?.units.filter((unit) => !unit.archivedAt)
+                  .map((unit) => (
                     <option key={unit.id} value={unit.name}>
                       Unit {unit.name}
                     </option>

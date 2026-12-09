@@ -56,6 +56,8 @@ export const apiTokenAllowedProcedures = new Set([
   "units.create",
   "units.update",
   "units.delete",
+  "units.archive",
+  "units.reactivate",
 ]);
 export const authenticatedProcedure = t.procedure.use(({ ctx, next, path }) => {
   const principal = ctx.session ? { kind: "user" as const, userId: ctx.session.userId } : ctx.principal;
