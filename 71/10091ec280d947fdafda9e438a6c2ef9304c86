@@ -1,0 +1,58 @@
+packages/db/prisma/migrations/20261209214000_paypal_payment_method_toggles/migration.sql
+  s_9244c779316567::t_a4651f0522e8d3 1-5
+apps/api/src/paypal/client.ts
+  s_9244c779316567::t_5c587ccdc2f91b 18-26,43-46
+apps/api/src/tests/invoices/paypal.integration.test.ts
+  s_9244c779316567::t_a965a20485dde0 529-532
+packages/db/prisma/migrations/20261209202000_paypal_friendly_name/migration.sql
+  s_9244c779316567::t_d7d761ac750ed0 1-2
+packages/db/prisma/schema.prisma
+  s_9244c779316567::t_29ebcbddd5cd0b 875-878
+  s_9244c779316567::t_cde06350345bd6 867
+apps/web/components/paypal-gateway-drawer.tsx
+  s_9244c779316567::t_25608e900a38e5 123,125,223,256
+  s_9244c779316567::t_ed977f49112630 14,19,33,49-55,67-71,81-90,152-162,164-209,211,213-216,219-220
+  s_9244c779316567::t_8768a7d813bc7d 15
+  s_9244c779316567::t_2e5662bf871f5c 163,210,212,217-218
+  s_9244c779316567::t_aad4b2d9ec6b69 31-32,34-37
+  s_9244c779316567::t_c1e8b59b63fb90 48
+  s_9244c779316567::t_cd6308fc919585 65,127-131,133-137,142-151,222,225-253,255,258-270,273,275-280,284
+  s_9244c779316567::t_6cbbede927fbcd 124
+  s_9244c779316567::t_e8c3a12f6c616b 22,126,221,224,254,257,283
+packages/db/src/paypal/settings.ts
+  s_9244c779316567::t_f56a171c1dc7b8 7-16,56-58
+  s_9244c779316567::t_b0908deb1c8242 59
+  s_9244c779316567::t_b1ccd1fde8f2e9 67-70
+apps/web/components/gateway-settings-layout.tsx
+  s_9244c779316567::t_adbd8560dbe209 6-7,11,16-18
+  s_9244c779316567::t_5c3891c8e2dbfc 21,28,30-31,54-55,57,65
+  s_9244c779316567::t_672a60c6754621 1-5,8-10,12-15,19-20,22-27,29,32-53,56,58-64,66-68
+apps/web/components/paypal-checkout.tsx
+  s_9244c779316567::t_4507f34254dc8b 109-110,163-170,177,179,211-216,260,266,268
+apps/web/components/paypal-settings.tsx
+  s_9244c779316567::t_1ae167f65535fc 102,297-300
+apps/api/src/router/paypal.router.ts
+  s_9244c779316567::t_2a4edc9b0581ed 145-147,429-432,472
+  s_9244c779316567::t_95e1c1ceb3ac99 156,175,199
+  s_9244c779316567::t_c9e10eb5a81bd0 138,211,214,223
+  s_9244c779316567::t_6339c4110802f3 148
+packages/schemas/src/paypal.ts
+  s_9244c779316567::t_e64a34ece5f9a1 10
+  s_9244c779316567::t_3ab9ae53ed255d 18-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7110091ec280d947fdafda9e438a6c2ef9304c86",
+  "prompts": {},
+  "sessions": {
+    "s_9244c779316567": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "a773051b-2fe4-41d5-bf6e-6ee196f14087",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
