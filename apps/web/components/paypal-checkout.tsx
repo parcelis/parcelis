@@ -106,7 +106,8 @@ function PayPalMethods({
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
 
-  const { clientId, merchantId, attributionId, cardsEnabled, environment } = invoice.checkout;
+  const { clientId, merchantId, attributionId, cardsEnabled, payPalEnabled, venmoEnabled, creditEnabled, environment } =
+    invoice.checkout;
   const { currency, balanceCents } = invoice;
   useEffect(() => {
     let active = true;
@@ -159,15 +160,23 @@ function PayPalMethods({
       const clientToken = cardsEnabled ? await apiClient.paypal.cardToken.mutate({ token }).catch(() => null) : null;
       if (!active || !walletContainer) return;
       const url = new URL("https://www.paypal.com/sdk/js");
+      const walletEnabled = payPalEnabled || venmoEnabled || creditEnabled;
+      const disabledFunding = [
+        "paylater",
+        ...(cardsEnabled ? ["card"] : []),
+        ...(!creditEnabled ? ["credit", "card"] : []),
+        ...(!payPalEnabled ? ["paypal"] : []),
+        ...(!venmoEnabled || currency !== "USD" ? ["venmo"] : []),
+      ];
       url.search = new URLSearchParams({
         "client-id": clientId,
         "merchant-id": merchantId,
         currency,
         intent: "capture",
         components: clientToken ? "buttons,card-fields" : "buttons",
-        "disable-funding": currency === "USD" ? "card,credit,paylater" : "card,credit,paylater,venmo",
+        "disable-funding": Array.from(new Set(disabledFunding)).join(","),
       }).toString();
-      if (currency === "USD") {
+      if (venmoEnabled && currency === "USD") {
         url.searchParams.set("enable-funding", "venmo");
         if (environment === "sandbox") url.searchParams.set("buyer-country", "US");
       }
@@ -199,9 +208,12 @@ function PayPalMethods({
 
       const sdk = (window as unknown as Record<string, PayPalSdk | undefined>)[namespace];
       if (!sdk) throw new Error("PayPal checkout is unavailable.");
-      buttons = sdk.Buttons(createCallbacks("wallet"));
-      const walletEligible = buttons.isEligible();
-      if (walletEligible) await buttons.render(walletContainer);
+      let walletEligible = false;
+      if (walletEnabled) {
+        buttons = sdk.Buttons(createCallbacks("wallet"));
+        walletEligible = buttons.isEligible();
+        if (walletEligible) await buttons.render(walletContainer);
+      }
       if (!active) return;
 
       if (clientToken && sdk.CardFields && numberContainer && expiryContainer && cvvContainer) {
@@ -245,12 +257,15 @@ function PayPalMethods({
     attributionId,
     balanceCents,
     cardsEnabled,
+    creditEnabled,
     clientId,
     currency,
     environment,
     merchantId,
     namespace,
+    payPalEnabled,
     token,
+    venmoEnabled,
     version,
   ]);
 

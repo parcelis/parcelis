@@ -135,12 +135,17 @@ export const paypalRouter = router({
     const config = resolvePayPalSettings(saved);
     const origin = URL.parse(process.env.NEXTAUTH_URL ?? "")?.origin;
     return {
+      friendlyName: saved?.friendlyName ?? "",
       environment: saved?.environment ?? (config.environment === "live" ? "live" : "sandbox"),
       clientId: saved?.clientId ?? "",
       partnerMerchantId: saved?.partnerMerchantId ?? "",
       partnerAttributionId: saved?.partnerAttributionId ?? "",
       webhookId: saved?.webhookId ?? "",
       cardsEnabled: saved?.cardsEnabled ?? false,
+      payPalEnabled: saved?.payPalEnabled ?? true,
+      venmoEnabled: saved?.venmoEnabled ?? true,
+      creditEnabled: saved?.creditEnabled ?? true,
+      tokenizeEnabled: false,
       hasClientSecret: Boolean(saved?.clientSecretCipher) || hasPayPalSecretOverride(),
       webhookUrl: origin ? `${origin}/api/paypal/webhook?organizationId=${organizationId}` : null,
     };
@@ -148,6 +153,7 @@ export const paypalRouter = router({
   saveGatewaySettings: organizationAdmin.input(payPalGatewaySettingsInput).mutation(async ({ ctx, input }) => {
     const organizationId = ctx.organization.organizationId;
     const { clientSecret, ...fields } = input;
+    const sanitizedFields = { ...fields, tokenizeEnabled: false };
     let clientSecretCipher: string | undefined;
     if (clientSecret) {
       try {
@@ -166,7 +172,7 @@ export const paypalRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the PayPal client secret." });
         }
         const previous = resolvePayPalSettings(saved);
-        const next = resolvePayPalSettings(fields);
+        const next = resolvePayPalSettings(sanitizedFields);
         if (
           previous.environment !== next.environment ||
           previous.clientId !== next.clientId ||
@@ -190,7 +196,7 @@ export const paypalRouter = router({
             data: { archivedAt: new Date(), ready: false, cardsEnabled: false },
           });
         }
-        const values = { ...fields, ...(clientSecretCipher ? { clientSecretCipher } : {}) };
+        const values = { ...sanitizedFields, ...(clientSecretCipher ? { clientSecretCipher } : {}) };
         await tx.organizationPayPalSettings.upsert({
           where: { organizationId },
           update: values,
@@ -202,9 +208,10 @@ export const paypalRouter = router({
   }),
   settings: organizationAdmin.query(async ({ ctx }) => {
     const organizationId = ctx.organization.organizationId;
-    const [config, merchant] = await Promise.all([
+    const [config, merchant, saved] = await Promise.all([
       getOrganizationPayPalConfig(ctx.prisma, organizationId),
       ctx.prisma.payPalMerchant.findUnique({ where: { organizationId } }),
+      getOrganizationPayPalSettings(ctx.prisma, organizationId),
     ]);
     const current = merchant?.environment === config?.environment && !merchant?.archivedAt ? merchant : null;
     return {
@@ -213,6 +220,7 @@ export const paypalRouter = router({
       connected: Boolean(current?.ready),
       started: Boolean(merchant),
       cardsEnabled: Boolean(config?.cards && current?.cardsEnabled),
+      friendlyName: saved?.friendlyName ?? null,
       gatewayId: merchant?.trackingId ?? null,
       gatewayEnvironment: merchant?.environment ?? null,
       archived: Boolean(merchant?.archivedAt),
@@ -418,6 +426,10 @@ export const paypalRouter = router({
               merchantId: merchant.merchantId,
               environment: config.environment,
               cardsEnabled: config.cards && merchant.cardsEnabled,
+              payPalEnabled: config.payPalEnabled,
+              venmoEnabled: config.venmoEnabled && invoice.currencyCode === "USD",
+              creditEnabled: config.creditEnabled,
+              tokenizeEnabled: config.tokenizeEnabled,
             }
           : null,
     };
@@ -457,7 +469,7 @@ export const paypalRouter = router({
       merchant.trackingId !== link.gatewayAccountReference ||
       merchant.environment !== config.environment ||
       (input.method === "card" && (!config.cards || !merchant.cardsEnabled)) ||
-      (input.method === "venmo" && invoice.currencyCode !== "USD")
+      (input.method === "venmo" && (!config.venmoEnabled || invoice.currencyCode !== "USD"))
     ) {
       throw new TRPCError({
         code: "CONFLICT",

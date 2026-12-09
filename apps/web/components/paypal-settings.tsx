@@ -99,6 +99,7 @@ export function PayPalSettings({ organizationId }: { organizationId: number }) {
   }, [settings.data?.configured, refresh]);
 
   const account = settings.data;
+  const gatewayLabel = account?.friendlyName?.trim() || "PayPal";
   const environment = account?.environment;
   const gatewayEnvironment = account?.gatewayEnvironment;
   const canUseGateway = account?.configured && gatewayEnvironment === environment && !account.archived;
@@ -293,7 +294,10 @@ export function PayPalSettings({ organizationId }: { organizationId: number }) {
                   />
                 </TableCell>
                 <TableCell className="font-medium">
-                  PayPal
+                  {gatewayLabel}
+                  {gatewayLabel !== "PayPal" ? (
+                    <p className="mt-1 text-xs font-normal text-parcelis-gray">PayPal</p>
+                  ) : null}
                   {account.cardsEnabled ? (
                     <p className="mt-1 text-xs font-normal text-parcelis-gray">Card payments enabled</p>
                   ) : null}

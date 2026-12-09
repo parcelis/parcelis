@@ -864,6 +864,7 @@ model InvoicePayment {
 
 model OrganizationPayPalSettings {
   organizationId       Int          @id
+  friendlyName         String?
   environment          String
   clientId             String
   clientSecretCipher   String?
@@ -871,6 +872,10 @@ model OrganizationPayPalSettings {
   partnerAttributionId String
   webhookId            String
   cardsEnabled         Boolean      @default(false)
+  payPalEnabled        Boolean      @default(true)
+  venmoEnabled         Boolean      @default(true)
+  creditEnabled        Boolean      @default(true)
+  tokenizeEnabled      Boolean      @default(false)
   organization         Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 }
 

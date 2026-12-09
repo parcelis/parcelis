@@ -15,7 +15,15 @@ export { getPayPalOrder, PayPalRequestError } from "@parcelis/db/paypal";
 
 export function getPayPalConfig(settings?: Awaited<ReturnType<typeof getOrganizationPayPalSettings>>) {
   const connection = getPayPalConnection(settings);
-  const { partnerMerchantId: partnerId, webhookId, cardsEnabled: cards } = resolvePayPalSettings(settings);
+  const {
+    partnerMerchantId: partnerId,
+    webhookId,
+    cardsEnabled: cards,
+    payPalEnabled,
+    venmoEnabled,
+    creditEnabled,
+    tokenizeEnabled,
+  } = resolvePayPalSettings(settings);
   const publicUrl = URL.parse(process.env.NEXTAUTH_URL ?? "");
   if (
     !connection ||
@@ -32,6 +40,10 @@ export function getPayPalConfig(settings?: Awaited<ReturnType<typeof getOrganiza
     origin: publicUrl.origin,
     checkoutOrigin: connection.environment === "live" ? "https://www.paypal.com" : "https://www.sandbox.paypal.com",
     cards,
+    payPalEnabled,
+    venmoEnabled,
+    creditEnabled,
+    tokenizeEnabled,
   };
 }
 

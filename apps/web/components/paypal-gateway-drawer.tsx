@@ -2,7 +2,6 @@
 
 import {
   Button,
-  Checkbox,
   Drawer,
   DrawerClose,
   DrawerContent,
@@ -12,12 +11,15 @@ import {
   Input,
   Label,
   Select,
+  Switch,
+  cn,
 } from "@parcelis/ui";
 import { payPalGatewaySettingsInput } from "@parcelis/schemas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { FormEvent, ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { FaPaypal } from "react-icons/fa";
 import { apiClient } from "./api-client";
+import { GatewaySettingsSection, GatewaySettingsTabs } from "./gateway-settings-layout";
 import { LoadingState } from "./loading-state";
 
 const credentialFields = [
@@ -26,33 +28,13 @@ const credentialFields = [
   { name: "partnerAttributionId", label: "Partner attribution ID" },
 ] as const;
 
-function SettingsSection({
-  title,
-  description,
-  controlId,
-  children,
-}: {
-  title: string;
-  description?: string;
-  controlId?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="flex flex-col gap-4 py-5 first:pt-0 sm:flex-row sm:gap-8">
-      <div className="flex flex-col gap-1 sm:w-1/3">
-        {controlId ? (
-          <Label htmlFor={controlId} className="text-base font-semibold">
-            {title}
-          </Label>
-        ) : (
-          <h3 className="font-semibold text-parcelis-charcoal">{title}</h3>
-        )}
-        {description ? <p className="text-sm text-parcelis-gray">{description}</p> : null}
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-4">{children}</div>
-    </section>
-  );
-}
+const sectionTabs = [
+  { key: "connection", label: "Connection" },
+  { key: "settings", label: "Settings" },
+  { key: "credentials", label: "Credentials" },
+  { key: "webhooks", label: "Webhooks" },
+] as const;
+type SectionTab = (typeof sectionTabs)[number]["key"];
 
 export function PayPalGatewayDrawer({
   organizationId,
@@ -63,6 +45,14 @@ export function PayPalGatewayDrawer({
   isSetup: boolean;
   onClose: () => void;
 }) {
+  const [activeTab, setActiveTab] = useState<SectionTab>("connection");
+  const [methodSettings, setMethodSettings] = useState({
+    cardsEnabled: false,
+    payPalEnabled: true,
+    venmoEnabled: true,
+    creditEnabled: true,
+    tokenizeEnabled: false,
+  });
   const queryClient = useQueryClient();
   const settings = useQuery({
     queryKey: ["paypal", "gateway-settings", organizationId],
@@ -72,8 +62,13 @@ export function PayPalGatewayDrawer({
     mutationFn: (formData: FormData) => {
       const input = payPalGatewaySettingsInput.parse({
         ...Object.fromEntries(formData),
+        friendlyName: String(formData.get("friendlyName") ?? "").trim() || undefined,
         clientSecret: String(formData.get("clientSecret") ?? "").trim() || undefined,
-        cardsEnabled: formData.has("cardsEnabled"),
+        cardsEnabled: formData.get("cardsEnabled") === "true",
+        payPalEnabled: formData.get("payPalEnabled") === "true",
+        venmoEnabled: formData.get("venmoEnabled") === "true",
+        creditEnabled: formData.get("creditEnabled") === "true",
+        tokenizeEnabled: formData.get("tokenizeEnabled") === "true",
       });
       return apiClient.paypal.saveGatewaySettings.mutate(input);
     },
@@ -83,6 +78,16 @@ export function PayPalGatewayDrawer({
     },
   });
   const saved = settings.data;
+  useEffect(() => {
+    if (!saved) return;
+    setMethodSettings({
+      cardsEnabled: saved.cardsEnabled,
+      payPalEnabled: saved.payPalEnabled,
+      venmoEnabled: saved.venmoEnabled,
+      creditEnabled: saved.creditEnabled,
+      tokenizeEnabled: saved.tokenizeEnabled,
+    });
+  }, [saved]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,83 +120,168 @@ export function PayPalGatewayDrawer({
               </p>
             ) : null}
             {saved ? (
-              <fieldset disabled={save.isPending} className="divide-y divide-parcelis-border">
-                <SettingsSection
-                  title="Connection"
-                  description="Changing the PayPal app or mode requires reconnecting and issuing new payment links."
-                >
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="paypal-environment">Mode</Label>
-                    <Select id="paypal-environment" name="environment" defaultValue={saved.environment}>
-                      <option value="sandbox">Sandbox (test mode)</option>
-                      <option value="live">Live</option>
-                    </Select>
-                  </div>
-                </SettingsSection>
-                <SettingsSection title="Enable card payments" controlId="paypal-cards-enabled">
-                  <Checkbox id="paypal-cards-enabled" name="cardsEnabled" defaultChecked={saved.cardsEnabled} />
-                </SettingsSection>
-                <SettingsSection
-                  title="API credentials"
-                  description="Enter the PayPal platform credentials for this organization. Environment overrides take precedence when set."
-                >
-                  {credentialFields.map(({ name, label }) => (
-                    <div className="flex flex-col gap-2" key={name}>
-                      <Label htmlFor={`paypal-${name}`}>{label}</Label>
+              <fieldset disabled={save.isPending}>
+                <GatewaySettingsTabs tabs={sectionTabs} activeTab={activeTab} onChange={setActiveTab} />
+                <div className={cn("pt-4", activeTab === "connection" ? "block" : "hidden")}>
+                  <GatewaySettingsSection
+                    title="Connection"
+                    description="Set a friendly label for this gateway and choose the connection mode."
+                  >
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="paypal-friendly-name">Friendly name</Label>
                       <Input
-                        id={`paypal-${name}`}
-                        name={name}
-                        defaultValue={saved[name]}
-                        maxLength={512}
-                        required
+                        id="paypal-friendly-name"
+                        name="friendlyName"
+                        defaultValue={saved.friendlyName}
+                        maxLength={64}
+                        placeholder="PayPal"
                         autoComplete="off"
                         spellCheck={false}
                       />
                     </div>
-                  ))}
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="paypal-client-secret">Client secret</Label>
-                    <Input
-                      id="paypal-client-secret"
-                      name="clientSecret"
-                      type="password"
-                      required={!saved.hasClientSecret}
-                      maxLength={512}
-                      autoComplete="new-password"
-                    />
-                    {saved.hasClientSecret ? (
-                      <p className="text-sm text-parcelis-gray">Leave blank to keep the existing secret.</p>
-                    ) : null}
-                  </div>
-                </SettingsSection>
-                <SettingsSection
-                  title="Webhooks"
-                  description="Register the organization’s webhook URL in the PayPal app, then enter its webhook ID."
-                >
-                  {saved.webhookUrl ? (
                     <div className="flex flex-col gap-2">
-                      <Label htmlFor="paypal-webhook-url">Webhook URL</Label>
-                      <Input
-                        id="paypal-webhook-url"
-                        value={saved.webhookUrl}
-                        readOnly
-                        onFocus={(event) => event.currentTarget.select()}
+                      <Label htmlFor="paypal-environment">Mode</Label>
+                      <Select id="paypal-environment" name="environment" defaultValue={saved.environment}>
+                        <option value="sandbox">Sandbox (test mode)</option>
+                        <option value="live">Live</option>
+                      </Select>
+                    </div>
+                    <p className="text-sm text-parcelis-gray">
+                      Changing the PayPal app or mode requires reconnecting and issuing new payment links.
+                    </p>
+                  </GatewaySettingsSection>
+                </div>
+                <div className={cn("pt-4", activeTab === "settings" ? "block" : "hidden")}>
+                  <GatewaySettingsSection
+                    title="Payment methods"
+                    description="Choose which checkout methods are available for this PayPal connection."
+                  >
+                    <input type="hidden" name="cardsEnabled" value={String(methodSettings.cardsEnabled)} />
+                    <input type="hidden" name="payPalEnabled" value={String(methodSettings.payPalEnabled)} />
+                    <input type="hidden" name="venmoEnabled" value={String(methodSettings.venmoEnabled)} />
+                    <input type="hidden" name="creditEnabled" value={String(methodSettings.creditEnabled)} />
+                    <input type="hidden" name="tokenizeEnabled" value="false" />
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <Label htmlFor="paypal-method-paypal">PayPal</Label>
+                        <p className="text-sm text-parcelis-gray">Show wallet checkout with PayPal funding.</p>
+                      </div>
+                      <Switch
+                        id="paypal-method-paypal"
+                        checked={methodSettings.payPalEnabled}
+                        onCheckedChange={(checked) => setMethodSettings((current) => ({ ...current, payPalEnabled: checked }))}
                       />
                     </div>
-                  ) : null}
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="paypal-webhook-id">Webhook ID</Label>
-                    <Input
-                      id="paypal-webhook-id"
-                      name="webhookId"
-                      defaultValue={saved.webhookId}
-                      maxLength={512}
-                      required
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                  </div>
-                </SettingsSection>
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <Label htmlFor="paypal-method-venmo">Venmo</Label>
+                        <p className="text-sm text-parcelis-gray">Enable Venmo when the invoice currency is USD.</p>
+                      </div>
+                      <Switch
+                        id="paypal-method-venmo"
+                        checked={methodSettings.venmoEnabled}
+                        onCheckedChange={(checked) => setMethodSettings((current) => ({ ...current, venmoEnabled: checked }))}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <Label htmlFor="paypal-method-credit">Credit card (wallet)</Label>
+                        <p className="text-sm text-parcelis-gray">Allow credit card funding in the PayPal wallet button.</p>
+                      </div>
+                      <Switch
+                        id="paypal-method-credit"
+                        checked={methodSettings.creditEnabled}
+                        onCheckedChange={(checked) => setMethodSettings((current) => ({ ...current, creditEnabled: checked }))}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <Label htmlFor="paypal-method-advanced-cards">Advanced card payments</Label>
+                        <p className="text-sm text-parcelis-gray">Show PayPal advanced card fields at checkout.</p>
+                      </div>
+                      <Switch
+                        id="paypal-method-advanced-cards"
+                        checked={methodSettings.cardsEnabled}
+                        onCheckedChange={(checked) => setMethodSettings((current) => ({ ...current, cardsEnabled: checked }))}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <Label htmlFor="paypal-method-tokenize">Tokenize Payments</Label>
+                        <p className="text-sm text-parcelis-gray">
+                          Not available yet. This will stay disabled until tokenization support is implemented.
+                        </p>
+                      </div>
+                      <Switch
+                        id="paypal-method-tokenize"
+                        checked={false}
+                        disabled
+                      />
+                    </div>
+                  </GatewaySettingsSection>
+                </div>
+                <div className={cn("pt-4", activeTab === "credentials" ? "block" : "hidden")}>
+                  <GatewaySettingsSection
+                    title="API credentials"
+                    description="Enter the PayPal platform credentials for this organization. Environment overrides take precedence when set."
+                  >
+                    {credentialFields.map(({ name, label }) => (
+                      <div className="flex flex-col gap-2" key={name}>
+                        <Label htmlFor={`paypal-${name}`}>{label}</Label>
+                        <Input
+                          id={`paypal-${name}`}
+                          name={name}
+                          defaultValue={saved[name]}
+                          maxLength={512}
+                          autoComplete="off"
+                          spellCheck={false}
+                        />
+                      </div>
+                    ))}
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="paypal-client-secret">Client secret</Label>
+                      <Input
+                        id="paypal-client-secret"
+                        name="clientSecret"
+                        type="password"
+                        maxLength={512}
+                        autoComplete="new-password"
+                      />
+                      {saved.hasClientSecret ? (
+                        <p className="text-sm text-parcelis-gray">Leave blank to keep the existing secret.</p>
+                      ) : null}
+                    </div>
+                  </GatewaySettingsSection>
+                </div>
+                <div className={cn("pt-4", activeTab === "webhooks" ? "block" : "hidden")}>
+                  <GatewaySettingsSection
+                    title="Webhooks"
+                    description="Register the organization’s webhook URL in the PayPal app, then enter its webhook ID."
+                  >
+                    {saved.webhookUrl ? (
+                      <div className="flex flex-col gap-2">
+                        <Label htmlFor="paypal-webhook-url">Webhook URL</Label>
+                        <Input
+                          id="paypal-webhook-url"
+                          value={saved.webhookUrl}
+                          readOnly
+                          onFocus={(event) => event.currentTarget.select()}
+                        />
+                      </div>
+                    ) : null}
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="paypal-webhook-id">Webhook ID</Label>
+                      <Input
+                        id="paypal-webhook-id"
+                        name="webhookId"
+                        defaultValue={saved.webhookId}
+                        maxLength={512}
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                    </div>
+                  </GatewaySettingsSection>
+                </div>
               </fieldset>
             ) : null}
           </div>

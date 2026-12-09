@@ -4,7 +4,16 @@ import type { OrganizationPayPalSettings, PrismaClient } from "@prisma/client";
 type PayPalSettingsStore = Pick<PrismaClient, "organizationPayPalSettings">;
 type SavedPayPalSettings = Pick<
   OrganizationPayPalSettings,
-  "environment" | "clientId" | "partnerMerchantId" | "partnerAttributionId" | "webhookId" | "cardsEnabled"
+  | "environment"
+  | "clientId"
+  | "partnerMerchantId"
+  | "partnerAttributionId"
+  | "webhookId"
+  | "cardsEnabled"
+  | "payPalEnabled"
+  | "venmoEnabled"
+  | "creditEnabled"
+  | "tokenizeEnabled"
 >;
 
 const override = (name: string) => process.env[name]?.trim() || undefined;
@@ -44,6 +53,10 @@ export function resolvePayPalSettings(saved?: SavedPayPalSettings | null) {
     partnerAttributionId: override("PAYPAL_PARTNER_ATTRIBUTION_ID") ?? saved?.partnerAttributionId,
     webhookId: override("PAYPAL_WEBHOOK_ID") ?? saved?.webhookId,
     cardsEnabled: cardsOverride ? cardsOverride === "true" : (saved?.cardsEnabled ?? false),
+    payPalEnabled: saved?.payPalEnabled ?? true,
+    venmoEnabled: saved?.venmoEnabled ?? true,
+    creditEnabled: saved?.creditEnabled ?? true,
+    tokenizeEnabled: false,
   };
 }
 
@@ -51,7 +64,10 @@ export function hasPayPalSecretOverride() {
   return Boolean(override("PAYPAL_CLIENT_SECRET"));
 }
 
-export async function getOrganizationPayPalSettings(prisma: PayPalSettingsStore, organizationId: number) {
+export async function getOrganizationPayPalSettings(
+  prisma: PayPalSettingsStore,
+  organizationId: number,
+): Promise<OrganizationPayPalSettings | null> {
   return prisma.organizationPayPalSettings.findUnique({ where: { organizationId } });
 }
 

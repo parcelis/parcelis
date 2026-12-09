@@ -7,6 +7,7 @@ export const payPalConnectionReturnInput = z.object({
 export const payPalGatewayInput = z.object({ gatewayId: z.uuid() });
 const payPalCredential = z.string().trim().min(1).max(512);
 export const payPalGatewaySettingsInput = z.object({
+  friendlyName: z.string().trim().min(1).max(64).optional(),
   environment: z.enum(["sandbox", "live"]),
   clientId: payPalCredential,
   clientSecret: payPalCredential.optional(),
@@ -14,6 +15,10 @@ export const payPalGatewaySettingsInput = z.object({
   partnerAttributionId: payPalCredential,
   webhookId: payPalCredential,
   cardsEnabled: z.boolean(),
+  payPalEnabled: z.boolean(),
+  venmoEnabled: z.boolean(),
+  creditEnabled: z.boolean(),
+  tokenizeEnabled: z.boolean(),
 });
 export const payPalInvoiceInput = z.object({ invoiceId: z.number().int().positive() });
 export const payPalLinkInput = payPalInvoiceInput.extend({ tenantId: z.number().int().positive() });

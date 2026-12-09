@@ -526,6 +526,10 @@ test(
       partnerAttributionId: "organization-partner",
       webhookId: "organization-webhook",
       cardsEnabled: true,
+      payPalEnabled: true,
+      venmoEnabled: true,
+      creditEnabled: true,
+      tokenizeEnabled: false,
     };
     await assert.rejects(member.gatewaySettings(), denied("FORBIDDEN"));
     await assert.rejects(member.saveGatewaySettings(credentials), denied("FORBIDDEN"));
