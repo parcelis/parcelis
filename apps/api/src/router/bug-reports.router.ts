@@ -1,5 +1,5 @@
 import { bugReportDestination, bugReportFormSchema, userRoleValues } from "@parcelis/schemas";
-import { EmailConfigurationError, getOrganizationEmailConfig, sendEmail } from "@parcelis/email";
+import { EmailConfigurationError, getOrganizationEmailConfig, renderBugReportEmail, sendEmail } from "@parcelis/email";
 import { TRPCError } from "@trpc/server";
 import { consumeEmailSendRateLimit } from "../modules/login-rate-limit";
 import { organizationProcedure, router } from "./trpc";
@@ -36,21 +36,19 @@ export const bugReportsRouter = router({
           return { content, contentType: file.type, filename: `screenshot-${index + 1}.${extension}` };
         }),
       );
-      const text = [
-        "Parcelis bug report",
-        "",
-        input.description,
-        ...(input.pageUrl ? ["", `Page: ${input.pageUrl}`] : []),
-        ...(input.browserVersion ? ["", `Browser: ${input.browserVersion}`] : []),
-        ...(input.appVersion ? ["", `App version: ${input.appVersion}`] : []),
-      ].join("\n");
       try {
         const emailConfig = await getOrganizationEmailConfig(ctx.prisma, ctx.organization.organizationId);
+        const { html, text } = await renderBugReportEmail({
+          description: input.description,
+          pageUrl: input.pageUrl,
+          browserVersion: input.browserVersion,
+          appVersion: input.appVersion,
+        });
         await sendEmail({
           to: bugReportDestination,
           subject: "Parcelis bug report",
           text,
-          html: `<pre>${text.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!)}</pre>`,
+          html,
           attachments,
           emailConfig,
         });
