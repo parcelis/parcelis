@@ -65,7 +65,7 @@ import { hasPermission } from "../../../../components/property-access";
 import { EntityLifecycleControls } from "../../../../components/entity-lifecycle-controls";
 import { StickyNotePlusIcon } from "../../../../components/sticky-note-plus-icon";
 import { entityUpdatedMessage } from "../../../../components/toast-messages";
-import { getInvoiceLink, getPropertyLink, getTenantInvoicesLink } from "../../../../lib/entity-links";
+import { getInvoiceLink, getLeaseLink, getPropertyLink, getTenantInvoicesLink } from "../../../../lib/entity-links";
 import { formatLeaseEndDate } from "../../../../lib/format";
 
 function formatDate(date: Date | string | null, options?: { timeZone?: string }) {
@@ -944,6 +944,7 @@ export default function TenantDetailPage() {
                       <Table className="min-w-[680px] text-left">
                         <TableHeader className="bg-parcelis-porcelain text-xs uppercase text-parcelis-gray">
                           <TableRow className="border-0">
+                            <TableHead className="px-5 py-3 font-semibold">Lease</TableHead>
                             <TableHead className="px-5 py-3 font-semibold">Property</TableHead>
                             <TableHead className="px-5 py-3 font-semibold">Term</TableHead>
                             <TableHead className="px-5 py-3 font-semibold">Rent</TableHead>
@@ -953,6 +954,18 @@ export default function TenantDetailPage() {
                         <TableBody>
                           {tenant.leases.map((lease) => (
                             <TableRow className="border-t border-parcelis-border" key={lease.id}>
+                              <TableCell className="px-5 py-4">
+                                {canViewLeases ? (
+                                  <Link
+                                    className="font-semibold text-parcelis-charcoal hover:text-parcelis-green"
+                                    href={getLeaseLink(lease.id)}
+                                  >
+                                    Lease #{lease.id}
+                                  </Link>
+                                ) : (
+                                  <span className="font-semibold text-parcelis-charcoal">Lease #{lease.id}</span>
+                                )}
+                              </TableCell>
                               <TableCell className="px-5 py-4">
                                 {lease.property ? (
                                   <Link

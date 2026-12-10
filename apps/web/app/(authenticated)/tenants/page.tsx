@@ -60,7 +60,7 @@ import {
   entityUpdatedMessage,
 } from "../../../components/toast-messages";
 import { hasPermission } from "../../../components/property-access";
-import { getTenantLink } from "../../../lib/entity-links";
+import { getLeaseLink, getTenantLink } from "../../../lib/entity-links";
 
 type TenantFilters = {
   accountStatus: string;
@@ -657,8 +657,11 @@ export default function TenantsPage() {
                             {!canViewLeases ? (
                               "Unavailable"
                             ) : activeLease ? (
-                              <>
-                                <p className="font-medium text-parcelis-charcoal">
+                              <Link
+                                className="group block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-parcelis-green"
+                                href={getLeaseLink(activeLease.id)}
+                              >
+                                <p className="font-medium text-parcelis-charcoal group-hover:text-parcelis-green">
                                   {activeLease.property?.name ?? "Property not set"}
                                 </p>
                                 <p>
@@ -666,7 +669,7 @@ export default function TenantsPage() {
                                     ? "Unit not set"
                                     : `Unit ${activeLease.unitLabel}`}
                                 </p>
-                              </>
+                              </Link>
                             ) : (
                               "No current lease"
                             )}

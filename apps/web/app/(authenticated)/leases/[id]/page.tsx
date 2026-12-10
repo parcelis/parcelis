@@ -499,24 +499,46 @@ export default function LeaseDetailPage() {
                         className="rounded-md border border-parcelis-border transition hover:border-parcelis-green hover:bg-parcelis-porcelain"
                         key={tenant.id}
                       >
-                        <Link
-                          className="flex items-center gap-3 p-3"
-                          href={getTenantLink(tenant.id)}
-                          onClick={(event) => {
-                            event.preventDefault();
-                            setSelectedTenantId(tenant.id);
-                          }}
-                        >
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-parcelis-porcelain text-parcelis-green">
-                            <UserRound className="h-4 w-4" />
-                          </div>
-                          <span className="min-w-0 break-words font-semibold text-parcelis-charcoal">
-                            {tenant.firstName} {tenant.lastName}
-                          </span>
-                        </Link>
+                        <div className="flex items-center justify-between gap-2">
+                          {canViewTenants ? (
+                            <Link className="flex min-w-0 flex-1 items-center gap-3 p-3" href={getTenantLink(tenant.id)}>
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-parcelis-porcelain text-parcelis-green">
+                                <UserRound className="h-4 w-4" />
+                              </div>
+                              <span className="min-w-0 break-words font-semibold text-parcelis-charcoal">
+                                {tenant.firstName} {tenant.lastName}
+                              </span>
+                            </Link>
+                          ) : (
+                            <div className="flex min-w-0 flex-1 items-center gap-3 p-3">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-parcelis-porcelain text-parcelis-green">
+                                <UserRound className="h-4 w-4" />
+                              </div>
+                              <span className="min-w-0 break-words font-semibold text-parcelis-charcoal">
+                                {tenant.firstName} {tenant.lastName}
+                              </span>
+                            </div>
+                          )}
+                          {canViewTenants ? (
+                            <Button
+                              aria-label={`Preview ${tenant.firstName} ${tenant.lastName}`}
+                              className="mr-3 shrink-0"
+                              onClick={() => setSelectedTenantId(tenant.id)}
+                              size="sm"
+                              type="button"
+                              variant="secondary"
+                            >
+                              Preview
+                            </Button>
+                          ) : null}
+                        </div>
                         {leaseRecord.tenants.length > 1 ? (
                           <div className="px-3 pb-3">
-                            <LeaseTenantList currentTenantId={tenant.id} tenants={leaseRecord.tenants} />
+                            <LeaseTenantList
+                              canLink={canViewTenants}
+                              currentTenantId={tenant.id}
+                              tenants={leaseRecord.tenants}
+                            />
                           </div>
                         ) : null}
                       </article>
