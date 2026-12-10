@@ -521,7 +521,7 @@ importers:
         version: link:../db
       nodemailer:
         specifier: ^10.0.0
-        version: 10.6.3
+        version: 10.6.6
       react:
         specifier: ^19.2.8
         version: 19.3.1
@@ -4211,8 +4211,8 @@ packages:
     resolution: {integrity: sha512-qgSZT38oj+YV4qyFmdPQEGRFQRP1l8a0wccOECrcrdGl9KldZlCXrEz7uOviThiOWR1KyqiQYeLrf7M9xRi1bg==}
     engines: {node: '>=18'}
 
-  nodemailer@10.6.3:
-    resolution: {integrity: sha512-Dv3Q5hYfKOhVzrs6NeJDJm29wurE9pgoVLu7u/o7yvyRQxh1TFTVMPmBtgAZA7SS3SP2nC3RcwMf7vgxlyc21g==}
+  nodemailer@10.6.6:
+    resolution: {integrity: sha512-ExGtgSByaI7csV6iLLlyFGMRo8c9xvVR+p8zvnguI4/ndjIHpAiSlA3mK7G6GGzl6IkCUvdt2ibUnf4SBDOHoA==}
     engines: {node: '>=20.0.0'}
 
   normalize-svg-path@1.1.0:
@@ -9014,7 +9014,7 @@ snapshots:
 
   node-releases@2.0.67: {}
 
-  nodemailer@10.6.3: {}
+  nodemailer@10.6.6: {}
 
   normalize-svg-path@1.1.0:
     dependencies:
