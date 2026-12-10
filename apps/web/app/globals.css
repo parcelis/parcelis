@@ -1,11 +1,22 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@config "../tailwind.config.ts";
-@source "../../packages/ui/src";
+@source "../../../packages/ui/src";
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-parcelis-charcoal: var(--parcelis-charcoal);
+  --color-parcelis-green: var(--parcelis-green);
+  --color-parcelis-slate: var(--parcelis-slate);
+  --color-parcelis-gray: var(--parcelis-gray);
+  --color-parcelis-porcelain: var(--parcelis-porcelain);
+  --color-parcelis-white: var(--parcelis-white);
+  --color-parcelis-border: var(--parcelis-border);
+  --color-parcelis-green-hover: var(--parcelis-green-hover);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui;
+  --font-serif: Georgia, ui-serif, serif;
 }
 
 :root {
