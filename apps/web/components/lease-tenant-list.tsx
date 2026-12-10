@@ -7,7 +7,15 @@ type LeaseTenant = {
   lastName: string;
 };
 
-export function LeaseTenantList({ tenants, currentTenantId }: { tenants: LeaseTenant[]; currentTenantId?: number }) {
+export function LeaseTenantList({
+  tenants,
+  currentTenantId,
+  canLink = true,
+}: {
+  tenants: LeaseTenant[];
+  currentTenantId?: number;
+  canLink?: boolean;
+}) {
   if (tenants.length < 2) return null;
 
   const label = currentTenantId === undefined ? "Tenants" : "Co-tenants";
@@ -19,12 +27,18 @@ export function LeaseTenantList({ tenants, currentTenantId }: { tenants: LeaseTe
       <ul aria-label={label} className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
         {visibleTenants.map((tenant) => (
           <li className="min-w-0" key={tenant.id}>
-            <Link
-              className="break-words font-semibold text-parcelis-green hover:underline focus-visible:underline"
-              href={getTenantLink(tenant.id)}
-            >
-              {tenant.firstName} {tenant.lastName}
-            </Link>
+            {canLink ? (
+              <Link
+                className="break-words font-semibold text-parcelis-green hover:underline focus-visible:underline"
+                href={getTenantLink(tenant.id)}
+              >
+                {tenant.firstName} {tenant.lastName}
+              </Link>
+            ) : (
+              <span className="break-words font-semibold text-parcelis-charcoal">
+                {tenant.firstName} {tenant.lastName}
+              </span>
+            )}
           </li>
         ))}
       </ul>
