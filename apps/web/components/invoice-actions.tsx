@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { hasInvoicePaymentHistory } from "@parcelis/schemas";
 import { useMutation } from "@tanstack/react-query";
 import { usePdfiumEngine } from "@embedpdf/engines/react";
-import { Eye, Pencil, ReceiptText, StickyNote, Trash2 } from "lucide-react";
+import { ChevronDown, Eye, Loader2, Pencil, ReceiptText, StickyNote, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -15,10 +16,11 @@ import {
   Button,
   Dialog,
   DialogContent,
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "@parcelis/ui";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -101,8 +103,15 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
   const [isPdfPreviewOpen, setIsPdfPreviewOpen] = React.useState(false);
   const [isPdfViewerReady, setIsPdfViewerReady] = React.useState(false);
   const [isOpeningPdf, setIsOpeningPdf] = React.useState(false);
+  const [isMounted, setIsMounted] = React.useState(false);
   const isMountedRef = React.useRef(false);
   const pdfPreviewUrlRef = React.useRef<string | null>(null);
+  const mobileActionsTriggerRef = React.useRef<HTMLButtonElement>(null);
+  const openingOverlayFromMenuRef = React.useRef(false);
+  const desktopDeleteHintId = React.useId();
+  const mobileDeleteHintId = React.useId();
+  const paymentHistoryExplanation =
+    "Invoices with payment history cannot be deleted, even when all payments have been reversed.";
   const hasPayments = (invoice.payments ?? []).some((payment) => payment.reversedAt === null);
   const hasPaymentHistory = hasInvoicePaymentHistory(invoice, invoice.payments.length);
   const deleteInvoice = useMutation({
@@ -111,6 +120,7 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
   });
 
   React.useEffect(() => {
+    setIsMounted(true);
     isMountedRef.current = true;
 
     return () => {
@@ -118,6 +128,21 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
       if (pdfPreviewUrlRef.current) URL.revokeObjectURL(pdfPreviewUrlRef.current);
     };
   }, []);
+
+  function restoreMobileTriggerFocus() {
+    window.requestAnimationFrame(() => {
+      if (mobileActionsTriggerRef.current && mobileActionsTriggerRef.current.offsetParent !== null) {
+        mobileActionsTriggerRef.current.focus();
+      }
+    });
+  }
+
+  function handleOverlayOpenChange(setter: React.Dispatch<React.SetStateAction<boolean>>) {
+    return (nextOpen: boolean) => {
+      setter(nextOpen);
+      if (!nextOpen) restoreMobileTriggerFocus();
+    };
+  }
 
   function closePdfPreview() {
     if (pdfPreviewUrlRef.current) {
@@ -157,7 +182,102 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
   return (
     <>
       <div className="flex min-w-0 flex-col items-end gap-2 print:hidden">
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="md:hidden">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={mobileActionsTriggerRef}
+                aria-label="Invoice actions"
+                className="min-w-10"
+                disabled={isOpeningPdf}
+                variant="secondary"
+              >
+                {isOpeningPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {isOpeningPdf ? "Preparing..." : "Actions"}
+                {isOpeningPdf ? null : <ChevronDown className="h-4 w-4" />}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto"
+              onCloseAutoFocus={(event) => {
+                if (openingOverlayFromMenuRef.current) {
+                  event.preventDefault();
+                  openingOverlayFromMenuRef.current = false;
+                }
+              }}
+            >
+              <DropdownMenuItem disabled={isOpeningPdf} onSelect={() => void previewInvoicePdf()}>
+                <Eye className="h-4 w-4" />
+                {isOpeningPdf ? "Preparing..." : "Preview PDF"}
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled title="Coming soon">
+                Send reminder
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled title="Coming soon">
+                Waive late fee
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={invoice.balanceCents === 0}
+                onSelect={() => {
+                  openingOverlayFromMenuRef.current = true;
+                  setPaymentOpen(true);
+                }}
+              >
+                <ReceiptText className="h-4 w-4" />
+                {hasPayments ? "Add payment" : "Record payment"}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => {
+                  openingOverlayFromMenuRef.current = true;
+                  setNotesOpen(true);
+                }}
+              >
+                <StickyNote className="h-4 w-4" />
+                Add note
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => {
+                  openingOverlayFromMenuRef.current = true;
+                  setEditOpen(true);
+                }}
+              >
+                <Pencil className="h-4 w-4" />
+                Edit invoice
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {hasPaymentHistory ? (
+                <>
+                  <DropdownMenuItem
+                    aria-describedby={mobileDeleteHintId}
+                    aria-disabled="true"
+                    className="cursor-not-allowed text-red-700 opacity-50 focus:bg-red-50/70 focus:text-red-700 dark:text-red-400 dark:focus:bg-red-950/30 dark:focus:text-red-300"
+                    onSelect={(event) => event.preventDefault()}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Delete
+                  </DropdownMenuItem>
+                  <p className="px-2 py-1.5 text-xs text-parcelis-gray" id={mobileDeleteHintId}>
+                    {paymentHistoryExplanation}
+                  </p>
+                </>
+              ) : (
+                <DropdownMenuItem
+                  className="text-red-700 hover:bg-red-50 focus:bg-red-50 focus:text-red-700 dark:text-red-400 dark:hover:bg-red-950/40 dark:focus:bg-red-950/40 dark:focus:text-red-300"
+                  onSelect={() => {
+                    openingOverlayFromMenuRef.current = true;
+                    setDeleteOpen(true);
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
+        <div className="hidden flex-wrap justify-end gap-2 md:flex">
           <Button disabled={isOpeningPdf} size="sm" type="button" variant="secondary" onClick={previewInvoicePdf}>
             <Eye className="h-4 w-4" /> {isOpeningPdf ? "Preparing..." : "Preview PDF"}
           </Button>
@@ -180,24 +300,16 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
             <StickyNote className="h-4 w-4" /> Add note
           </Button>
           {hasPaymentHistory ? (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    aria-disabled="true"
-                    className="opacity-50 hover:bg-white dark:hover:bg-parcelis-slate"
-                    size="sm"
-                    type="button"
-                    variant="destructive"
-                  >
-                    <Trash2 className="h-4 w-4" /> Delete
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent align="end" className="max-w-72">
-                  Invoices with payment history cannot be deleted, even when all payments have been reversed.
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+            <Button
+              aria-describedby={desktopDeleteHintId}
+              aria-disabled="true"
+              className="cursor-not-allowed opacity-50 hover:bg-white dark:hover:bg-parcelis-slate"
+              size="sm"
+              type="button"
+              variant="destructive"
+            >
+              <Trash2 className="h-4 w-4" /> Delete
+            </Button>
           ) : (
             <Button size="sm" type="button" variant="destructive" onClick={() => setDeleteOpen(true)}>
               <Trash2 className="h-4 w-4" /> Delete
@@ -207,40 +319,62 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
             <Pencil className="h-4 w-4" /> Edit invoice
           </Button>
         </div>
+        {hasPaymentHistory ? (
+          <p className="hidden text-right text-xs text-parcelis-gray md:block" id={desktopDeleteHintId}>
+            {paymentHistoryExplanation}
+          </p>
+        ) : null}
       </div>
-      <RecordPaymentDrawer invoice={invoice} open={paymentOpen} onOpenChange={setPaymentOpen} />
-      <NotesDrawer
-        onOpenChange={setNotesOpen}
-        open={notesOpen}
-        subject={{ invoiceId: invoice.id }}
-        subjectLabel={`Invoice #${String(invoice.invoiceNumber).padStart(7, "0")}`}
-      />
-      <EditInvoiceDrawer invoice={invoice} open={editOpen} onOpenChange={setEditOpen} />
-      {isPdfViewerReady ? (
-        <InvoicePdfPreviewDialog open={isPdfPreviewOpen} preview={pdfPreview} onOpenChange={closePdfPreview} />
-      ) : null}
-      <AlertDialog onOpenChange={setDeleteOpen} open={deleteOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete invoice?</AlertDialogTitle>
-            <AlertDialogDescription>This permanently removes the invoice and its charge lines.</AlertDialogDescription>
-          </AlertDialogHeader>
-          {deleteInvoice.error ? <p className="text-sm text-red-700">{deleteInvoice.error.message}</p> : null}
-          <AlertDialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setDeleteOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              disabled={deleteInvoice.isPending || hasPaymentHistory}
-              type="button"
-              variant="destructive"
-              onClick={() => deleteInvoice.mutate()}
-            >
-              Delete invoice
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {isMounted
+        ? createPortal(
+            <>
+              <RecordPaymentDrawer
+                invoice={invoice}
+                open={paymentOpen}
+                onOpenChange={handleOverlayOpenChange(setPaymentOpen)}
+              />
+              <NotesDrawer
+                onOpenChange={handleOverlayOpenChange(setNotesOpen)}
+                open={notesOpen}
+                subject={{ invoiceId: invoice.id }}
+                subjectLabel={`Invoice #${String(invoice.invoiceNumber).padStart(7, "0")}`}
+              />
+              <EditInvoiceDrawer
+                invoice={invoice}
+                open={editOpen}
+                onOpenChange={handleOverlayOpenChange(setEditOpen)}
+              />
+              {isPdfViewerReady ? (
+                <InvoicePdfPreviewDialog open={isPdfPreviewOpen} preview={pdfPreview} onOpenChange={closePdfPreview} />
+              ) : null}
+              <AlertDialog onOpenChange={handleOverlayOpenChange(setDeleteOpen)} open={deleteOpen}>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete invoice?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This permanently removes the invoice and its charge lines.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  {deleteInvoice.error ? <p className="text-sm text-red-700">{deleteInvoice.error.message}</p> : null}
+                  <AlertDialogFooter>
+                    <Button type="button" variant="secondary" onClick={() => handleOverlayOpenChange(setDeleteOpen)(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      disabled={deleteInvoice.isPending || hasPaymentHistory}
+                      type="button"
+                      variant="destructive"
+                      onClick={() => deleteInvoice.mutate()}
+                    >
+                      Delete invoice
+                    </Button>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </>,
+            document.body,
+          )
+        : null}
     </>
   );
 }
