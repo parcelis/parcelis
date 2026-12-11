@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Drawer, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle, Label, Select } from "@parcelis/ui";
+import { Button, Drawer, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle, Input, Label, Select } from "@parcelis/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { apiClient } from "./api-client";
@@ -22,6 +22,7 @@ export function InvoicePayPalDrawer({
 }) {
   const [tenantId, setTenantId] = useState(recipients.length === 1 ? (recipients[0]?.tenant.id ?? null) : null);
   const [copyStatus, setCopyStatus] = useState("");
+  const [manualLink, setManualLink] = useState("");
   const queryClient = useQueryClient();
   const createLink = useMutation({
     mutationFn: (id: number) => apiClient.paypal.createLink.mutate({ invoiceId, tenantId: id }),
@@ -126,6 +127,12 @@ export function InvoicePayPalDrawer({
               {copyStatus}
             </p>
           ) : null}
+          {manualLink ? (
+            <Label className="flex flex-col gap-2">
+              Payment link
+              <Input value={manualLink} readOnly onFocus={(event) => event.currentTarget.select()} />
+            </Label>
+          ) : null}
         </div>
         <DrawerFooter className="flex flex-wrap justify-around gap-2">
           <Button className="min-w-40" variant="secondary" onClick={onClose}>
@@ -145,15 +152,16 @@ export function InvoicePayPalDrawer({
             <Button
               className="min-w-40"
               variant="secondary"
-              onClick={() => {
-                const copy = navigator.clipboard?.writeText(new URL(`/pay/${token}`, window.location.origin).href);
-                if (!copy) {
-                  setCopyStatus("Unable to copy the payment link. Try again.");
-                  return;
+              onClick={async () => {
+                const url = new URL(`/pay/${token}`, window.location.origin).href;
+                try {
+                  await navigator.clipboard.writeText(url);
+                  setCopyStatus("Payment link copied. The link expires in seven days.");
+                  setManualLink("");
+                } catch {
+                  setCopyStatus("Unable to copy automatically. Select and copy the payment link below.");
+                  setManualLink(url);
                 }
-                void copy
-                  .then(() => setCopyStatus("Payment link copied. The link expires in seven days."))
-                  .catch(() => setCopyStatus("Unable to copy the payment link. Try again."));
               }}
             >
               Copy payment link
