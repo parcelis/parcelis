@@ -1,0 +1,21 @@
+apps/api/src/paypal/webhook.ts
+  s_c1290187783145::t_f0e574fba672fa 44
+apps/api/src/tests/invoices/paypal.integration.test.ts
+  s_c1290187783145::t_6204835c403b6b 350-355
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0ea030488cdb5abadc70ac47a74fccc3b53d8fb5",
+  "prompts": {},
+  "sessions": {
+    "s_c1290187783145": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26351-f6ab-7d43-a60f-aaa483ffa6c8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
