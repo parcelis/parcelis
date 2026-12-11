@@ -134,8 +134,11 @@ test("short mobile viewport keeps invoice actions menu scrollable", async ({ con
 
   await page.getByRole("button", { name: "Invoice actions" }).click();
   const deleteItem = page.getByRole("menuitem", { name: "Delete" });
+  const menu = page.getByRole("menu");
+  await expect.poll(() => menu.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   await deleteItem.scrollIntoViewIfNeeded();
-  await expect(deleteItem).toBeVisible();
+  await expect.poll(() => menu.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(deleteItem).toBeInViewport();
 });
 
 test("desktop invoice header retains individual action buttons", async ({ context, page }) => {
@@ -151,4 +154,83 @@ test("desktop invoice header retains individual action buttons", async ({ contex
   await expect(page.getByRole("button", { name: "Add note" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Delete" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit invoice" })).toBeVisible();
+});
+
+for (const fails of [true, false]) {
+  test(`mobile PDF action restores focus after ${fails ? "failure" : "preview close"}`, async ({ context, page }) => {
+    await page.setViewportSize({ width: 375, height: 844 });
+    await mockInvoiceQueries(context);
+    let finishRequest!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finishRequest = resolve;
+    });
+    await context.route("**/trpc/invoices.pdf**", async (route) => {
+      await pending;
+      if (fails) {
+        await route.abort();
+      } else {
+        await route.fulfill({
+          json: {
+            result: {
+              data: {
+                fileName: "invoice.pdf",
+                contentBase64: Buffer.from("%PDF-1.4\n%%EOF").toString("base64"),
+              },
+            },
+          },
+        });
+      }
+    });
+    await page.goto("/income/invoices/901");
+    const trigger = page.getByRole("button", { name: "Invoice actions" });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(trigger).toBeDisabled();
+    finishRequest();
+    if (fails) {
+      await expect(page.getByText("Unable to prepare the invoice PDF. Please try again.")).toBeVisible();
+    } else {
+      const preview = page.getByRole("dialog", { name: "Invoice PDF preview" });
+      await expect(preview).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(preview).toBeHidden();
+    }
+    await expect(trigger).toBeEnabled();
+    await expect(trigger).toBeFocused();
+  });
+}
+
+test("delete dialog retains focus during pending and error updates", async ({ context, page }) => {
+  await page.setViewportSize({ width: 375, height: 844 });
+  await mockInvoiceQueries(context);
+  let finishRequest!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finishRequest = resolve;
+  });
+  await context.route("**/trpc/invoices.delete**", async (route) => {
+    await pending;
+    await route.abort();
+  });
+  await page.goto("/income/invoices/901");
+  const trigger = page.getByRole("button", { name: "Invoice actions" });
+  await trigger.click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.evaluate(() => {
+    document.addEventListener("focusin", (event) => {
+      if (event.target instanceof Element && !event.target.closest('[role="alertdialog"]')) {
+        document.documentElement.dataset.focusEscapedDeleteDialog = "true";
+      }
+    });
+  });
+  await dialog.getByRole("button", { name: "Delete invoice", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Delete invoice", exact: true })).toBeDisabled();
+  finishRequest();
+  await expect(dialog.getByRole("button", { name: "Delete invoice", exact: true })).toBeEnabled();
+  await expect(page.locator("html")).not.toHaveAttribute("data-focus-escaped-delete-dialog", "true");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(trigger).toBeFocused();
 });

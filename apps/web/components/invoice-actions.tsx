@@ -129,13 +129,21 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
     };
   }, []);
 
-  function restoreMobileTriggerFocus() {
+  const restoreMobileTriggerFocus = React.useCallback(() => {
     window.requestAnimationFrame(() => {
       if (mobileActionsTriggerRef.current && mobileActionsTriggerRef.current.offsetParent !== null) {
         mobileActionsTriggerRef.current.focus();
       }
     });
-  }
+  }, []);
+
+  const handleDeleteOpenChange = React.useCallback(
+    (nextOpen: boolean) => {
+      setDeleteOpen(nextOpen);
+      if (!nextOpen) restoreMobileTriggerFocus();
+    },
+    [restoreMobileTriggerFocus],
+  );
 
   function handleOverlayOpenChange(setter: React.Dispatch<React.SetStateAction<boolean>>) {
     return (nextOpen: boolean) => {
@@ -151,6 +159,7 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
     }
     setIsPdfPreviewOpen(false);
     setPdfPreview(null);
+    restoreMobileTriggerFocus();
   }
 
   async function previewInvoicePdf() {
@@ -173,7 +182,10 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
       setIsPdfViewerReady(true);
       setIsPdfPreviewOpen(true);
     } catch {
-      if (isMountedRef.current) toast.error("Unable to prepare the invoice PDF. Please try again.");
+      if (isMountedRef.current) {
+        toast.error("Unable to prepare the invoice PDF. Please try again.");
+        restoreMobileTriggerFocus();
+      }
     } finally {
       if (isMountedRef.current) setIsOpeningPdf(false);
     }
@@ -207,7 +219,13 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
                 }
               }}
             >
-              <DropdownMenuItem disabled={isOpeningPdf} onSelect={() => void previewInvoicePdf()}>
+              <DropdownMenuItem
+                disabled={isOpeningPdf}
+                onSelect={() => {
+                  openingOverlayFromMenuRef.current = true;
+                  void previewInvoicePdf();
+                }}
+              >
                 <Eye className="h-4 w-4" />
                 {isOpeningPdf ? "Preparing..." : "Preview PDF"}
               </DropdownMenuItem>
@@ -347,7 +365,7 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
               {isPdfViewerReady ? (
                 <InvoicePdfPreviewDialog open={isPdfPreviewOpen} preview={pdfPreview} onOpenChange={closePdfPreview} />
               ) : null}
-              <AlertDialog onOpenChange={handleOverlayOpenChange(setDeleteOpen)} open={deleteOpen}>
+              <AlertDialog onOpenChange={handleDeleteOpenChange} open={deleteOpen}>
                 <AlertDialogContent>
                   <AlertDialogHeader>
                     <AlertDialogTitle>Delete invoice?</AlertDialogTitle>
@@ -357,7 +375,7 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
                   </AlertDialogHeader>
                   {deleteInvoice.error ? <p className="text-sm text-red-700">{deleteInvoice.error.message}</p> : null}
                   <AlertDialogFooter>
-                    <Button type="button" variant="secondary" onClick={() => handleOverlayOpenChange(setDeleteOpen)(false)}>
+                    <Button type="button" variant="secondary" onClick={() => handleDeleteOpenChange(false)}>
                       Cancel
                     </Button>
                     <Button
