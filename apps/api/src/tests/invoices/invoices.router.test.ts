@@ -577,6 +577,23 @@ test("invoice reads scope overdue synchronization to the active organization", a
   }
 });
 
+test("invoice details load payment history without querying PayPal orders", async () => {
+  const payments = [{ id: 12, paymentMethod: "paypal" }];
+  const caller = createCaller({
+    invoice: {
+      updateMany: async () => ({ count: 0 }),
+      findFirst: async (query: Prisma.InvoiceFindFirstArgs) => {
+        assert.deepEqual(query.where, { id: 4, organizationId: 7 });
+        const paymentInclude = query.include?.payments;
+        assert.ok(paymentInclude && typeof paymentInclude === "object");
+        assert.deepEqual(paymentInclude.include, { tenant: { select: { id: true, firstName: true, lastName: true } } });
+        return { id: 4, payments, lease: { unit: { name: "1A" } } };
+      },
+    },
+  });
+  assert.deepEqual((await caller.invoices.byId({ id: 4 }))?.payments, payments);
+});
+
 test("invoice directory uses organization-scoped recipients without filtering historical leases", async () => {
   for (const tenantId of [undefined, 12]) {
     const rows = [

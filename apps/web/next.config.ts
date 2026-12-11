@@ -11,9 +11,28 @@ const nextConfig: NextConfig = {
   skipTrailingSlashRedirect: true,
   experimental: { proxyClientMaxBodySize: "17mb" },
   transpilePackages: ["@parcelis/ui", "@parcelis/schemas"],
+  async headers() {
+    return [
+      {
+        source: "/pay/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+        ],
+      },
+    ];
+  },
   async redirects() {
     return [
       ...documentationRedirects,
+      {
+        source: "/o/:organizationSlug/settings/invoicing",
+        has: [{ type: "query", key: "paypal", value: "return" }],
+        destination: "/o/:organizationSlug/settings/invoicing/connected-accounts",
+        permanent: false,
+      },
       {
         source: "/settings/organization",
         destination: "/settings/organization/general",
@@ -66,6 +85,10 @@ const nextConfig: NextConfig = {
       {
         source: "/trpc/:path*",
         destination: `${apiUrl}/trpc/:path*`,
+      },
+      {
+        source: "/api/paypal/webhook",
+        destination: `${apiUrl}/api/paypal/webhook`,
       },
       {
         source: "/admin/jobs",

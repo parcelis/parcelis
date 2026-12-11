@@ -1,0 +1,5 @@
+ALTER TABLE "OrganizationPayPalSettings"
+ADD COLUMN "payPalEnabled" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN "venmoEnabled" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN "creditEnabled" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN "tokenizeEnabled" BOOLEAN NOT NULL DEFAULT false;

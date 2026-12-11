@@ -1,5 +1,11 @@
 import { PrismaClient, PrismaPg } from "@parcelis/db";
 import {
+  getOrganizationPayPalSettings,
+  getPayPalConnection,
+  payPalCheckIntervalMs,
+  reconcileDuePayPalOrders,
+} from "@parcelis/db/paypal";
+import {
   createQueueRegistry,
   getRedisConnectionOptions,
   leaseActivationJobName,
@@ -125,9 +131,45 @@ const webhookWorker = new Worker(
 );
 webhookWorker.on("error", () => console.error("[parcelis] Webhook worker error."));
 
-const workers = [notificationEmailWorker, leaseActivationWorker, webhookWorker];
+const payPalReconciliationJobName = "paypal.reconcile";
+const billingWorker = new Worker(
+  queueNames.billingNotifications,
+  async (job) => {
+    if (job.name === healthJobName) return { ok: true };
+    if (job.name !== payPalReconciliationJobName) throw new UnrecoverableError("Unsupported billing job.");
+    const result = await reconcileDuePayPalOrders(prisma, async (organizationId) =>
+      getPayPalConnection(await getOrganizationPayPalSettings(prisma, organizationId)),
+    );
+    if (result.failed) console.warn(`[parcelis] PayPal reconciliation will retry ${result.failed} orders.`);
+    return result;
+  },
+  { connection: redisConnection },
+);
+billingWorker.on("error", () => console.error("[parcelis] Billing worker error."));
+billingWorker.on("failed", () => console.error("[parcelis] Billing job failed."));
+const workers = [notificationEmailWorker, leaseActivationWorker, webhookWorker, billingWorker];
 await Promise.all(queues.map((queue) => queue.waitUntilReady()));
 await Promise.all(workers.map((worker) => worker.waitUntilReady()));
+let billingSchedulerTimer: NodeJS.Timeout | undefined;
+const registerBillingScheduler = async () => {
+  await queueRegistry.billingNotifications.upsertJobScheduler(
+    payPalReconciliationJobName,
+    { every: payPalCheckIntervalMs },
+    { name: payPalReconciliationJobName, data: {}, opts: { removeOnComplete: 100, removeOnFail: 100 } },
+  );
+  if (billingSchedulerTimer) {
+    clearInterval(billingSchedulerTimer);
+    billingSchedulerTimer = undefined;
+  }
+};
+void registerBillingScheduler().catch((error) => {
+  console.error("[parcelis] PayPal billing scheduler registration failed.", error);
+  billingSchedulerTimer = setInterval(() => {
+    void registerBillingScheduler().catch((retryError) =>
+      console.error("[parcelis] PayPal billing scheduler retry failed.", retryError),
+    );
+  }, payPalCheckIntervalMs);
+});
 
 console.info(`[parcelis] Worker connected to Redis for ${queues.length} queues.`);
 const redis = await queueRegistry.accountNotifications.getBackend().client;
@@ -164,6 +206,7 @@ async function shutdown(signal: NodeJS.Signals) {
 
   isShuttingDown = true;
   clearInterval(heartbeatTimer);
+  if (billingSchedulerTimer) clearInterval(billingSchedulerTimer);
   console.info(`[parcelis] Worker received ${signal}; stopping outbox dispatch and closing connections.`);
   const deadline = setTimeout(() => {
     console.error("[parcelis] Worker shutdown timed out; outstanding claims will expire.");

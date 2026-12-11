@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { hasInvoicePaymentHistory } from "@parcelis/schemas";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { usePdfiumEngine } from "@embedpdf/engines/react";
 import { Eye, Pencil, ReceiptText, StickyNote, Trash2 } from "lucide-react";
 import {
@@ -20,13 +20,15 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@parcelis/ui";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { apiClient } from "./api-client";
+import { apiClient, queryKeys } from "./api-client";
 import { EditInvoiceDrawer } from "./edit-invoice-drawer";
 import { InvoicePdfViewer } from "./invoice-pdf-viewer";
+import { InvoicePayPalDrawer } from "./invoice-paypal-drawer";
 import { NotesDrawer } from "./notes-drawer";
 import { RecordPaymentDrawer } from "./record-payment-drawer";
+import { hasPermission } from "./property-access";
 
 export type InvoiceActionInvoice = {
   id: number;
@@ -93,7 +95,9 @@ function InvoicePdfPreviewDialog({
 
 export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [paymentOpen, setPaymentOpen] = React.useState(false);
+  const [payPalOpen, setPayPalOpen] = React.useState(false);
   const [notesOpen, setNotesOpen] = React.useState(false);
   const [editOpen, setEditOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
@@ -105,6 +109,16 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
   const pdfPreviewUrlRef = React.useRef<string | null>(null);
   const hasPayments = (invoice.payments ?? []).some((payment) => payment.reversedAt === null);
   const hasPaymentHistory = hasInvoicePaymentHistory(invoice, invoice.payments.length);
+  const currentUser = useQuery({ queryKey: queryKeys.auth.me, queryFn: () => apiClient.auth.me.query() });
+  const canPay = useQuery({
+    queryKey: ["paypal", "availability", pathname, invoice.id, invoice.balanceCents],
+    queryFn: () => apiClient.paypal.invoiceAvailability.query({ invoiceId: invoice.id }),
+    enabled:
+      invoice.status !== "void" &&
+      invoice.balanceCents > 0 &&
+      invoice.recipients.length > 0 &&
+      hasPermission(currentUser.data?.permissions, "invoices", "edit"),
+  });
   const deleteInvoice = useMutation({
     mutationFn: () => apiClient.invoices.delete.mutate({ id: invoice.id }),
     onSuccess: () => router.push("/income"),
@@ -167,6 +181,20 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
           <Button disabled size="sm" title="Coming soon" type="button" variant="secondary">
             Waive late fee
           </Button>
+          {canPay.data && invoice.status !== "void" && invoice.balanceCents > 0 ? (
+            <Button size="sm" type="button" onClick={() => setPayPalOpen(true)}>
+              Make a Payment
+            </Button>
+          ) : null}
+          {!canPay.data &&
+          invoice.status !== "void" &&
+          invoice.balanceCents > 0 &&
+          invoice.recipients.length > 0 &&
+          hasPermission(currentUser.data?.permissions, "invoices", "edit") ? (
+            <Button size="sm" type="button" variant="secondary" onClick={() => setPayPalOpen(true)}>
+              Check PayPal status
+            </Button>
+          ) : null}
           <Button
             disabled={invoice.balanceCents === 0}
             size="sm"
@@ -209,6 +237,14 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
         </div>
       </div>
       <RecordPaymentDrawer invoice={invoice} open={paymentOpen} onOpenChange={setPaymentOpen} />
+      {payPalOpen ? (
+        <InvoicePayPalDrawer
+          key={invoice.id}
+          invoiceId={invoice.id}
+          recipients={invoice.recipients}
+          onClose={() => setPayPalOpen(false)}
+        />
+      ) : null}
       <NotesDrawer
         onOpenChange={setNotesOpen}
         open={notesOpen}

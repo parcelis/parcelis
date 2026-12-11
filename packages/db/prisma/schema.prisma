@@ -242,6 +242,8 @@ model Organization {
   webhookDeliveries     WebhookDelivery[]
   defaultUsers          User[]                   @relation("UserDefaultOrganization")
   emailSettings         OrganizationEmailSettings?
+  payPalMerchant        PayPalMerchant?
+  payPalSettings        OrganizationPayPalSettings?
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @updatedAt
 }
@@ -782,6 +784,7 @@ model Invoice {
   paymentMethod  String?
   items          InvoiceItem[]
   payments       InvoicePayment[]   @relation("InvoicePaymentInvoice")
+  paymentReservation InvoicePaymentReservation?
   recipients     InvoiceRecipient[]
   notes          Note[]
   lease          Lease              @relation("InvoiceLease", fields: [organizationId, leaseId, propertyId], references: [organizationId, id, propertyId], onDelete: Cascade)
@@ -797,6 +800,7 @@ model Invoice {
   @@unique([organizationId, leaseId, sourceKey])
   @@unique([organizationId, id])
   @@unique([id, tenantId])
+  @@unique([id, balanceCents])
   @@index([leaseId])
   @@index([propertyId])
   @@index([tenantId])
@@ -811,6 +815,7 @@ model InvoiceRecipient {
   invoice        Invoice      @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
   tenant         Tenant       @relation("InvoiceRecipient", fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Cascade)
   payments       InvoicePayment[] @relation("InvoicePaymentRecipient")
+  payPalLinks    InvoicePaymentLink[]
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   createdAt      DateTime     @default(now())
 
@@ -849,11 +854,101 @@ model InvoicePayment {
   invoice       Invoice  @relation("InvoicePaymentInvoice", fields: [invoiceId], references: [id], onDelete: Restrict)
   recipient     InvoiceRecipient @relation("InvoicePaymentRecipient", fields: [organizationId, invoiceId, tenantId], references: [organizationId, invoiceId, tenantId], onDelete: Restrict)
   tenant        Tenant   @relation(fields: [tenantId], references: [id])
+  paymentAttempt InvoicePaymentAttempt?
   createdAt     DateTime @default(now())
 
   @@index([invoiceId, paidOn])
   @@index([tenantId])
   @@index([organizationId])
+}
+
+model OrganizationPayPalSettings {
+  organizationId       Int          @id
+  friendlyName         String?
+  environment          String
+  clientId             String
+  clientSecretCipher   String?
+  partnerMerchantId    String
+  partnerAttributionId String
+  webhookId            String
+  cardsEnabled         Boolean      @default(false)
+  payPalEnabled        Boolean      @default(true)
+  venmoEnabled         Boolean      @default(true)
+  creditEnabled        Boolean      @default(true)
+  tokenizeEnabled      Boolean      @default(false)
+  organization         Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model PayPalMerchant {
+  organizationId Int          @id
+  environment    String
+  trackingId     String       @unique
+  merchantId     String?
+  ready          Boolean      @default(false)
+  cardsEnabled   Boolean      @default(false)
+  revision       Int          @default(0)
+  archivedAt     DateTime?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([environment, merchantId])
+}
+
+model InvoicePaymentLink {
+  id             String           @id
+  organizationId Int
+  invoiceId      Int
+  tenantId       Int
+  gateway        String           @default("paypal")
+  gatewayAccountReference String?
+  expiresAt      DateTime
+  recipient      InvoiceRecipient @relation(fields: [organizationId, invoiceId, tenantId], references: [organizationId, invoiceId, tenantId], onDelete: Cascade)
+  attempts       InvoicePaymentAttempt[]
+
+  @@index([organizationId, invoiceId, tenantId])
+}
+
+model InvoicePaymentAttempt {
+  id              String                   @id
+  linkId          String
+  gateway         String                   @default("paypal")
+  gatewayEnvironment String
+  gatewayAccountId String
+  gatewayStatus   String                   @default("created")
+  amountCents     Int
+  invoiceBalanceCents Int?
+  currencyCode    String
+  status          String                   @default("created")
+  captureId       String?                  @unique
+  paymentId       Int?                     @unique
+  createdAt       DateTime                 @default(now())
+  nextCheckAt     DateTime?
+  checkAttempts   Int                      @default(0)
+  link            InvoicePaymentLink        @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  payment         InvoicePayment?          @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  reservation     InvoicePaymentReservation?
+  adjustments     InvoicePaymentAdjustment[]
+
+  @@index([linkId, createdAt])
+  @@index([gatewayEnvironment, nextCheckAt])
+}
+
+model InvoicePaymentReservation {
+  invoiceId    Int                @id
+  balanceCents Int
+  orderId      String             @unique
+  invoice      Invoice            @relation(fields: [invoiceId, balanceCents], references: [id, balanceCents], onDelete: Restrict, onUpdate: Restrict)
+  attempt      InvoicePaymentAttempt @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([invoiceId, balanceCents])
+}
+
+model InvoicePaymentAdjustment {
+  id          String             @id
+  orderId     String
+  amountCents Int
+  attempt     InvoicePaymentAttempt @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
 }
 
 model MaintenanceTicket {

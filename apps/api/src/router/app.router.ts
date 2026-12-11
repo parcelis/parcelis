@@ -156,6 +156,7 @@ import { authRouter } from "./auth.router";
 import { installationLicenseRouter } from "./installation-license.router";
 import { bugReportsRouter } from "./bug-reports.router";
 import { webhookSettingsRouter } from "./webhook-settings.router";
+import { paypalRouter } from "./paypal.router";
 import { getActivityActor } from "../modules/activity-actor";
 import { requireAdministrator, requireOrganizationAdministrator } from "../modules/authorization";
 import {
@@ -914,6 +915,7 @@ async function assertNonAdministratorUser(prisma: PrismaClient | Prisma.Transact
 
 export const appRouter = router({
   webhookSettings: webhookSettingsRouter,
+  paypal: paypalRouter,
   bugReports: bugReportsRouter,
   auth: authRouter,
   installationLicense: installationLicenseRouter,
@@ -3413,7 +3415,10 @@ export const appRouter = router({
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          (error.code === "P2034" || error.code === "P2003")
+        ) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "This invoice changed while recording the payment. Please try again.",
@@ -3506,7 +3511,10 @@ export const appRouter = router({
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          (error.code === "P2034" || error.code === "P2003")
+        ) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "This invoice changed while recording payments. Please try again.",
@@ -3581,7 +3589,10 @@ export const appRouter = router({
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          (error.code === "P2034" || error.code === "P2003")
+        ) {
           throw new TRPCError({ code: "CONFLICT", message: "This invoice changed while saving. Please try again." });
         }
         throw error;
@@ -3616,7 +3627,10 @@ export const appRouter = router({
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          (error.code === "P2034" || error.code === "P2003")
+        ) {
           throw new TRPCError({ code: "CONFLICT", message: "This invoice changed while deleting. Please try again." });
         }
         throw error;
@@ -3629,9 +3643,18 @@ export const appRouter = router({
           async (tx) => {
             const payment = await tx.invoicePayment.findFirstOrThrow({
               where: { id: input.id, organizationId: ctx.organization.organizationId },
-              select: { invoiceId: true, amountCents: true, reversedAt: true },
+              select: { invoiceId: true, amountCents: true, reversedAt: true, paymentMethod: true },
             });
             if (payment.reversedAt) return { id: input.id };
+            if (
+              payment.paymentMethod === "paypal" &&
+              (await tx.invoicePaymentAttempt.findUnique({ where: { paymentId: input.id }, select: { id: true } }))
+            ) {
+              throw new TRPCError({
+                code: "BAD_REQUEST",
+                message: "Refund this payment from the receiving PayPal account.",
+              });
+            }
             const invoice = await tx.invoice.findFirstOrThrow({
               where: { id: payment.invoiceId, organizationId: ctx.organization.organizationId },
               select: { amountCents: true, balanceCents: true, dueOn: true, status: true },
@@ -3686,7 +3709,10 @@ export const appRouter = router({
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          (error.code === "P2034" || error.code === "P2003")
+        ) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "This invoice changed while reversing the payment. Please try again.",
@@ -4347,9 +4373,7 @@ export const appRouter = router({
           organizationId: ctx.organization.organizationId,
           subjectType:
             input.subjectType ??
-            (excludedSubjectTypes.length === 1
-              ? { not: excludedSubjectTypes[0] }
-              : { notIn: excludedSubjectTypes }),
+            (excludedSubjectTypes.length === 1 ? { not: excludedSubjectTypes[0] } : { notIn: excludedSubjectTypes }),
           subjectId: input.subjectId,
           propertyId: input.propertyId,
         },
