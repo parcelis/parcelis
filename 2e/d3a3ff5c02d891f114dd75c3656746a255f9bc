@@ -1,0 +1,34 @@
+apps/api/src/tests/invoices/paypal.integration.test.ts
+  s_c1290187783145::t_d76bae9bdd9f22 191,210,226-227,287-309
+  s_c1290187783145::t_650270b47cfd82 310
+apps/api/src/paypal/webhook.ts
+  s_c1290187783145::t_4c4853f9f4f082 65-68,71-76
+apps/api/src/app/api/paypal/webhook/route.ts
+  s_c1290187783145::t_f9a7cd233b402c 18,21-23
+packages/db/src/paypal/settings.ts
+  s_c1290187783145::t_c37ff8010e1cd2 21-32,63,76,86-89,91,93
+packages/db/src/paypal/client.ts
+  s_c1290187783145::t_c37ff8010e1cd2 3,8-15,20
+.env.example
+  s_c1290187783145::t_c37ff8010e1cd2 71
+.env.production.example
+  s_c1290187783145::t_c37ff8010e1cd2 68
+packages/db/src/tests/paypal-connection.test.ts
+  s_c1290187783145::t_0d4f229877fa38 1-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2ed3a3ff5c02d891f114dd75c3656746a255f9bc",
+  "prompts": {},
+  "sessions": {
+    "s_c1290187783145": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26351-f6ab-7d43-a60f-aaa483ffa6c8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
