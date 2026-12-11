@@ -381,7 +381,9 @@ export function PayPalCheckout({
   const { order, checkout, balanceCents, currency, allowPartialPayments } = invoice;
   const wholeUnits = payPalUsesWholeUnits(currency);
   const paymentAmount =
-    allowPartialPayments && customAmount ? customAmount.value : (balanceCents / 100).toFixed(wholeUnits ? 0 : 2);
+    allowPartialPayments && customAmount?.balanceCents === balanceCents
+      ? customAmount.value
+      : (balanceCents / 100).toFixed(wholeUnits ? 0 : 2);
   const amountCents = centsFromPayPal(paymentAmount.trim().replace(/^\./, "0."));
   const validAmount =
     amountCents !== null && amountCents > 0 && amountCents <= balanceCents && (!wholeUnits || amountCents % 100 === 0);
