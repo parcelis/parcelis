@@ -53,6 +53,11 @@ export const payPalCaptureSchema = z.object({
   amount: money,
   create_time: z.iso.datetime({ offset: true }).optional(),
 });
+const payPalRefundSchema = z.object({
+  id: z.string().optional(),
+  status: z.string().optional(),
+  amount: money.optional(),
+});
 export const payPalOrderSchema = z.object({
   id: z.string(),
   status: z.string(),
@@ -60,7 +65,9 @@ export const payPalOrderSchema = z.object({
     .array(
       z.object({
         payee: z.object({ merchant_id: z.string() }).optional(),
-        payments: z.object({ captures: z.array(payPalCaptureSchema).optional() }).optional(),
+        payments: z
+          .object({ captures: z.array(payPalCaptureSchema).optional(), refunds: z.array(payPalRefundSchema).optional() })
+          .optional(),
       }),
     )
     .optional(),

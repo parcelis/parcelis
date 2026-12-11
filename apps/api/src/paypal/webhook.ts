@@ -140,7 +140,7 @@ export async function handlePayPalWebhook(
   }
   if (
     !(await applyAdjustment(prisma, order.id, captureId, config.environment, {
-      id: refund ? `refund:${adjustment.id}` : `reversal:${captureId}`,
+      id: refund || adjustment.id !== captureId ? `refund:${adjustment.id}` : `reversal:${captureId}`,
       currencyCode: adjustment.amount?.currency_code ?? order.currencyCode,
       amountCents,
       reversal,

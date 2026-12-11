@@ -579,6 +579,37 @@ test(
     assert.equal((await prisma.invoicePaymentAttempt.findUniqueOrThrow({ where: { id: orderId } })).status, "failed");
     assert.equal((await tenantCaller.checkout({ token: otherLink.token })).processing, false);
 
+    orderId = "ORDERREFUNDED123";
+    captureId = "CAPTUREREFUNDED123";
+    remoteCaptureStatus = undefined;
+    await tenantCaller.createOrder({ token: otherLink.token, amountCents: 1_000, method: "wallet" });
+    assert.deepEqual(await tenantCaller.confirm({ token: otherLink.token, orderId }), { status: "pending" });
+    const refundedOrder = await prisma.invoicePaymentAttempt.findUniqueOrThrow({ where: { id: orderId } });
+    const recoveredRefund = { id: "REFUNDFROMORDER123", status: "COMPLETED", amount: money };
+    assert.equal(
+      await reconcileOrder(prisma, config, refundedOrder, {
+        id: orderId,
+        status: "COMPLETED",
+        purchase_units: [
+          {
+            payee: { merchant_id: merchantId },
+            payments: {
+              captures: [{ id: captureId, status: "REFUNDED", amount: money }],
+              refunds: [recoveredRefund],
+            },
+          },
+        ],
+      }),
+      "reversed",
+    );
+    await handlePayPalWebhook(prisma, config, {
+      id: "recovered-refund-webhook",
+      event_type: "PAYMENT.CAPTURE.REFUNDED",
+      resource: { ...recoveredRefund, supplementary_data: { related_ids: { capture_id: captureId } } },
+    });
+    assert.equal(await prisma.invoicePaymentAdjustment.count({ where: { orderId } }), 1);
+    assert.equal((await tenantCaller.checkout({ token: otherLink.token })).balanceCents, 6_500);
+
     orderId = "ORDER654321";
     captureId = "CAPTURE654321";
     remoteCaptureStatus = undefined;
@@ -649,7 +680,7 @@ test(
     await staff.delete({ gatewayId: replacement.gatewayId });
     assert.equal((await staff.settings()).gatewayId, null);
     assert.equal((await tenantCaller.checkout({ token: newLink.token })).checkout, null);
-    assert.equal(await prisma.invoicePayment.count({ where: { invoiceId: invoice.id } }), 3);
+    assert.equal(await prisma.invoicePayment.count({ where: { invoiceId: invoice.id } }), 4);
 
     await assert.rejects(member.gatewaySettings(), denied("FORBIDDEN"));
     await assert.rejects(member.saveGatewaySettings(credentials), denied("FORBIDDEN"));

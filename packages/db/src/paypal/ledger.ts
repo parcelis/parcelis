@@ -25,6 +25,7 @@ type CheckoutOrder = Prisma.InvoicePaymentAttemptGetPayload<{ include: typeof or
 type Capture = ReturnType<typeof payPalCaptureSchema.parse>;
 type PayPalOrder = ReturnType<typeof payPalOrderSchema.parse>;
 type RecoverableOrder = Pick<CheckoutOrder, "id" | "linkId" | "gatewayAccountId" | "status" | "gatewayEnvironment">;
+const refundedCaptureStatuses = ["PARTIALLY_REFUNDED", "REFUNDED"];
 
 async function serializable<T>(prisma: PrismaClient, work: (tx: Prisma.TransactionClient) => Promise<T>) {
   for (let attempt = 0; ; attempt += 1) {
@@ -150,7 +151,7 @@ export async function applyCapture(
     if (!order || order.status === "created") return null;
     verifyCapture(order, capture, merchantId);
     if (order.paymentId) {
-      return ["PARTIALLY_REFUNDED", "REFUNDED"].includes(capture.status) ? "capturing" : order.status;
+      return refundedCaptureStatuses.includes(capture.status) && order.status !== "reversed" ? "capturing" : order.status;
     }
     if (order.status === "failed") return order.status;
 
@@ -199,14 +200,15 @@ export async function applyCapture(
         paymentMethod: paidInFull ? "paypal" : null,
       },
     });
+    const refunded = refundedCaptureStatuses.includes(capture.status);
     await tx.invoicePaymentAttempt.update({
       where: { id: orderId },
       data: {
-        status: ["PARTIALLY_REFUNDED", "REFUNDED"].includes(capture.status) ? "capturing" : "completed",
+        status: refunded ? "capturing" : "completed",
         gatewayStatus: capture.status,
         captureId: capture.id,
         paymentId: payment.id,
-        nextCheckAt: ["PARTIALLY_REFUNDED", "REFUNDED"].includes(capture.status) ? new Date(Date.now() + 30_000) : null,
+        nextCheckAt: refunded ? new Date(Date.now() + 30_000) : null,
       },
     });
     await updateInvoiceActivity(tx, invoice, "invoice.payment_recorded", {
@@ -217,7 +219,7 @@ export async function applyCapture(
       tenantId,
       captureId: capture.id,
     });
-    return ["PARTIALLY_REFUNDED", "REFUNDED"].includes(capture.status) ? "capturing" : "completed";
+    return refunded ? "capturing" : "completed";
   });
 }
 
@@ -239,7 +241,7 @@ function getOrderCapture(result: PayPalOrder, fallbackMerchantId?: string) {
   const captures = unit?.payments?.captures;
   const capture = captures?.length === 1 ? captures[0] : undefined;
   const merchantId = unit?.payee?.merchant_id ?? fallbackMerchantId;
-  return capture && merchantId ? { capture, merchantId } : null;
+  return capture && merchantId ? { capture, merchantId, refunds: unit?.payments?.refunds ?? [] } : null;
 }
 
 export async function reconcileOrder(
@@ -251,7 +253,42 @@ export async function reconcileOrder(
   if (result.id !== order.id) throw new Error("Unexpected PayPal order.");
   const captured = getOrderCapture(result, order.gatewayAccountId);
   if (captured) {
-    return (await applyCapture(prisma, config, order.id, captured.capture, captured.merchantId)) ?? order.status;
+    const { capture, merchantId, refunds } = captured;
+    const status = (await applyCapture(prisma, config, order.id, capture, merchantId)) ?? order.status;
+    if (status !== "capturing" || !refundedCaptureStatuses.includes(capture.status)) return status;
+
+    const completedRefunds = new Map<string, number>();
+    const currencyCode = capture.amount.currency_code;
+    for (const refund of refunds) {
+      if (refund.status !== "COMPLETED" || !refund.id || refund.amount?.currency_code !== currencyCode) continue;
+      const amountCents = centsFromPayPal(refund.amount.value);
+      if (amountCents && amountCents > 0) completedRefunds.set(refund.id, amountCents);
+    }
+    const capturedAmount = centsFromPayPal(capture.amount.value);
+    const refundTotal = [...completedRefunds.values()].reduce((total, amount) => total + amount, 0);
+    if (
+      !refundTotal ||
+      capturedAmount === null ||
+      refundTotal > capturedAmount ||
+      (capture.status === "REFUNDED" && refundTotal !== capturedAmount)
+    ) {
+      return status;
+    }
+
+    for (const [id, amountCents] of completedRefunds) {
+      const applied = await applyAdjustment(prisma, order.id, capture.id, config.environment, {
+        id: `refund:${id}`,
+        currencyCode,
+        amountCents,
+        reversal: false,
+      });
+      if (!applied) return status;
+    }
+    const updated = await prisma.invoicePaymentAttempt.findUniqueOrThrow({
+      where: { id: order.id },
+      select: { status: true },
+    });
+    return updated.status;
   }
   if (result.status === "VOIDED") return failUncapturedOrder(prisma, order.id, "VOIDED");
   return order.status;
