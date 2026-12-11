@@ -1,0 +1,19 @@
+.env.production.example
+  s_e70a8659af73ab::t_708390020779c4 65-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4da38d5990e25e1e75808955ddda7cb47b4ab1e9",
+  "prompts": {},
+  "sessions": {
+    "s_e70a8659af73ab": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2657b-b434-7681-a23f-bc2f4a3cb09e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
