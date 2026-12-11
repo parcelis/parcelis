@@ -1,0 +1,24 @@
+apps/web/components/invoice-detail-view.tsx
+  s_c1290187783145::t_9e7e88fb42c925 242-247
+  s_c1290187783145::t_ac4065767441e9 233,603
+apps/api/src/router/paypal.router.ts
+  s_c1290187783145::t_ac4065767441e9 105,131
+apps/api/src/tests/invoices/paypal.integration.test.ts
+  s_c1290187783145::t_ac4065767441e9 414-416,418,437
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c9dabe95d291c97656106b237733906080f03fe9",
+  "prompts": {},
+  "sessions": {
+    "s_c1290187783145": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26351-f6ab-7d43-a60f-aaa483ffa6c8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
