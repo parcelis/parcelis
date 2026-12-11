@@ -497,8 +497,12 @@ export const unitByIdInputSchema = z.object({
   id: idSchema,
 });
 
+export const unitArchiveFilterSchema = z.enum(["active", "archived", "all"]);
+export type UnitArchiveFilter = z.infer<typeof unitArchiveFilterSchema>;
+
 export const listUnitsInputSchema = z.object({
   propertyId: idSchema.optional(),
+  archived: unitArchiveFilterSchema.default("active"),
 });
 
 const propertyNoteSubjectSchema = z.object({ propertyId: idSchema }).strict();
@@ -788,13 +792,11 @@ export const leaseEditInputSchema = leaseOperationInputSchema.extend({
   continueMonthToMonthAfterEnd: z.boolean(),
   allowPartialPayments: z.boolean(),
 });
-const requiredLeaseOperationDateSchema = z
-  .union([z.date(), z.iso.date(), z.iso.datetime()])
-  .transform((value) => {
-    const date = new Date(value);
-    date.setUTCHours(0, 0, 0, 0);
-    return date;
-  });
+const requiredLeaseOperationDateSchema = z.union([z.date(), z.iso.date(), z.iso.datetime()]).transform((value) => {
+  const date = new Date(value);
+  date.setUTCHours(0, 0, 0, 0);
+  return date;
+});
 
 export const leaseRenewInputSchema = leaseOperationInputSchema.extend({
   startsOn: requiredLeaseOperationDateSchema,

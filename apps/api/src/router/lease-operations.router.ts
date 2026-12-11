@@ -1,3 +1,4 @@
+import { requireAvailableLeaseUnit } from "../units/unit-lifecycle";
 import { ActivitySubjectType, Prisma } from "@parcelis/db";
 import { getCalendarDate } from "@parcelis/jobs";
 import {
@@ -189,6 +190,14 @@ export const leaseOperationsRouter = router({
               code: "BAD_REQUEST",
               message: "The renewal must start after the existing lease ends.",
             });
+          if (lease.unitId === null || lease.propertyId === null) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "A renewal requires a property and unit." });
+          }
+          await requireAvailableLeaseUnit(tx, {
+            id: lease.unitId,
+            propertyId: lease.propertyId,
+            property: { organizationId },
+          });
           const unitDraft = await tx.lease.findFirst({
             where: { organizationId, unitId: lease.unitId, status: "draft", archivedAt: null },
             select: { id: true },

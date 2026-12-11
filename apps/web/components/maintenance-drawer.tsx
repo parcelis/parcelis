@@ -299,18 +299,25 @@ export function MaintenanceDrawer({
                       </PopoverTrigger>
                       <PopoverContent align="end" className="w-72">
                         <div className="grid max-h-64 gap-2 overflow-y-auto">
-                          {property?.units.map((unit) => (
-                            <label
-                              className="flex items-center gap-2 text-sm text-parcelis-charcoal dark:text-white"
-                              key={unit.id}
-                            >
-                              <Checkbox
-                                checked={form.unitIds.includes(unit.id)}
-                                onCheckedChange={() => toggleUnit(unit.id)}
-                              />
-                              Unit {unit.name}
-                            </label>
-                          ))}
+                          {property?.units
+                            .filter(
+                              (unit) =>
+                                !unit.archivedAt ||
+                                form.unitIds.includes(unit.id) ||
+                                initialValues?.unitIds?.includes(unit.id),
+                            )
+                            .map((unit) => (
+                              <label
+                                className="flex items-center gap-2 text-sm text-parcelis-charcoal dark:text-white"
+                                key={unit.id}
+                              >
+                                <Checkbox
+                                  checked={form.unitIds.includes(unit.id)}
+                                  onCheckedChange={() => toggleUnit(unit.id)}
+                                />
+                                Unit {unit.name}
+                              </label>
+                            ))}
                         </div>
                       </PopoverContent>
                     </Popover>
