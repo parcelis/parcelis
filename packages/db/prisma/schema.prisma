@@ -537,6 +537,7 @@ model Tenant {
   @@unique([organizationId, id])
   @@unique([organizationId, email])
   @@index([organizationId])
+  @@index([rentAgainChangedById])
 }
 
 model Landlord {

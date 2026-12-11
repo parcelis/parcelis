@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { PrismaClient, PrismaPg } from "@parcelis/db";
+import { Prisma, PrismaClient, PrismaPg } from "@parcelis/db";
 import { createIsolatedTestSchema } from "../../../../../scripts/outbox-test-database.mjs";
+import { TRPCError } from "@trpc/server";
 import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
 
@@ -43,10 +44,10 @@ test(
       const user = await prisma.user.create({
         data: { name: "Staff author", email: "staff@example.test", passwordHash: "unused", role: "administrator" },
       });
-      const callerFor = (organizationId = organization.id) =>
+      const callerFor = (organizationId = organization.id, client: unknown = prisma, author = user) =>
         appRouter.createCaller({
-          prisma,
-          session: { user: { id: user.id, name: user.name, role: "administrator" } },
+          prisma: client,
+          session: { user: { id: author.id, name: author.name, role: "administrator" } },
           organization: { organizationId, organization: { timeZone: "UTC" } },
         } as unknown as Context);
       const caller = callerFor();
@@ -82,6 +83,72 @@ test(
       assert.equal(await callerFor(other.id).tenants.byId({ id: tenant.id }), null);
       assert.deepEqual(await callerFor(other.id).tenants.list(), []);
       assert.equal((await prisma.tenant.findUniqueOrThrow({ where: { id: tenant.id } })).rentAgain, "REVIEW");
+      const raceTenant = await caller.tenants.create({ ...details, email: "concurrent@example.test" });
+      const otherAuthor = await prisma.user.create({
+        data: { name: "Other staff", email: "other-staff@example.test", passwordHash: "unused", role: "administrator" },
+      });
+      let releaseReads!: () => void;
+      let rejectReads!: (error: Error) => void;
+      const bothRead = new Promise<void>((resolve, reject) => {
+        releaseReads = resolve;
+        rejectReads = reject;
+      });
+      const timer = setTimeout(() => rejectReads(new Error("Concurrent tenant reads did not overlap")), 5000);
+      let reads = 0;
+      const synchronized = prisma.$extends({
+        query: {
+          tenant: {
+            async findFirstOrThrow({ args, query }) {
+              const row = await query(args);
+              if (++reads === 2) releaseReads();
+              await bothRead;
+              return row;
+            },
+          },
+        },
+      });
+      try {
+        const outcomes = await Promise.allSettled([
+          callerFor(organization.id, synchronized).tenants.update({
+            id: raceTenant.id,
+            ...details,
+            email: raceTenant.email,
+            rentAgain: "YES",
+            rentAgainReason: "First assessment",
+          }),
+          callerFor(organization.id, synchronized, otherAuthor).tenants.update({
+            id: raceTenant.id,
+            ...details,
+            email: raceTenant.email,
+            rentAgain: "NO",
+            rentAgainReason: "Second assessment",
+          }),
+        ]);
+        const succeeded = outcomes.filter((outcome) => outcome.status === "fulfilled");
+        const failed = outcomes.filter((outcome) => outcome.status === "rejected");
+        assert.equal(succeeded.length, 1);
+        assert.equal(failed.length, 1);
+        const failure = failed[0];
+        const success = succeeded[0];
+        assert.ok(failure);
+        assert.ok(success);
+        assert.ok(failure.reason instanceof TRPCError);
+        assert.equal(failure.reason.code, "CONFLICT");
+        assert.match(failure.reason.message, /refresh and try again/);
+        const saved = await prisma.tenant.findUniqueOrThrow({ where: { id: raceTenant.id } });
+        const winner = success.value;
+        assert.equal(saved.rentAgain, winner.rentAgain);
+        assert.equal(saved.rentAgainReason, winner.rentAgainReason);
+        assert.equal(saved.rentAgainChangedById, winner.rentAgainChangedById);
+        assert.equal(saved.rentAgainChangedByName, winner.rentAgainChangedByName);
+        assert.deepEqual(saved.rentAgainChangedAt, winner.rentAgainChangedAt);
+        const expectedAuthor = saved.rentAgain === "YES" ? user : otherAuthor;
+        assert.equal(saved.rentAgainChangedById, expectedAuthor.id);
+        assert.equal(saved.rentAgainChangedByName, expectedAuthor.name);
+        assert.equal(saved.rentAgainReason, saved.rentAgain === "YES" ? "First assessment" : "Second assessment");
+      } finally {
+        clearTimeout(timer);
+      }
       await prisma.user.delete({ where: { id: user.id } });
       const retained = await prisma.tenant.findUniqueOrThrow({ where: { id: tenant.id } });
       assert.equal(retained.rentAgainChangedById, null);
@@ -114,27 +181,25 @@ test(
       await prisma.$executeRawUnsafe('CREATE TABLE "User" ("id" INTEGER PRIMARY KEY)');
       await prisma.$executeRawUnsafe('CREATE TABLE "Tenant" ("id" INTEGER PRIMARY KEY, "firstName" TEXT NOT NULL)');
       await prisma.$executeRawUnsafe('INSERT INTO "Tenant" ("id", "firstName") VALUES (1, \'Existing tenant\')');
-      const migration = await readFile(
-        new URL(
-          "../../../../../packages/db/prisma/migrations/20261211000000_add_tenant_rent_again/migration.sql",
-          import.meta.url,
-        ),
-        "utf8",
-      );
-      for (const statement of migration.split(";").filter((statement) => statement.trim()))
-        await prisma.$executeRawUnsafe(statement);
-      const rows =
-        await prisma.$queryRawUnsafe<
-          Array<{
-            id: number;
-            firstName: string;
-            rentAgain: string | null;
-            rentAgainReason: string | null;
-            rentAgainChangedAt: Date | null;
-            rentAgainChangedById: number | null;
-            rentAgainChangedByName: string | null;
-          }>
-        >('SELECT * FROM "Tenant"');
+      for (const name of ["20261211000000_add_tenant_rent_again", "20261211010000_enforce_tenant_rent_again_reason"]) {
+        const migration = await readFile(
+          new URL(`../../../../../packages/db/prisma/migrations/${name}/migration.sql`, import.meta.url),
+          "utf8",
+        );
+        for (const statement of migration.split(";").filter((statement) => statement.trim()))
+          await prisma.$executeRawUnsafe(statement);
+      }
+      const rows = await prisma.$queryRawUnsafe<
+        Array<{
+          id: number;
+          firstName: string;
+          rentAgain: string | null;
+          rentAgainReason: string | null;
+          rentAgainChangedAt: Date | null;
+          rentAgainChangedById: number | null;
+          rentAgainChangedByName: string | null;
+        }>
+      >('SELECT * FROM "Tenant"');
       assert.deepEqual(rows, [
         {
           id: 1,
@@ -146,6 +211,28 @@ test(
           rentAgainChangedByName: null,
         },
       ]);
+      const indexes = await prisma.$queryRawUnsafe<Array<{ indexname: string }>>(
+        `SELECT indexname FROM pg_indexes WHERE schemaname = $1 AND tablename = 'Tenant'`,
+        schema,
+      );
+      assert.ok(indexes.some((index) => index.indexname === "Tenant_rentAgainChangedById_idx"));
+      for (const reason of [null, "", " ", "\t\n\r\v\f", "\u00a0\u1680\u2003\u2028\u202f\u205f\u3000\ufeff"]) {
+        await assert.rejects(
+          prisma.$executeRawUnsafe(
+            `UPDATE "Tenant" SET "rentAgain" = 'REVIEW', "rentAgainReason" = $1 WHERE "id" = 1`,
+            reason,
+          ),
+          (error: unknown) => {
+            assert.ok(error instanceof Prisma.PrismaClientKnownRequestError);
+            assert.match(error.message, /Tenant_review_requires_reason/);
+            return true;
+          },
+        );
+      }
+      await prisma.$executeRawUnsafe(
+        `UPDATE "Tenant" SET "rentAgain" = 'REVIEW', "rentAgainReason" = 'Valid reason' WHERE "id" = 1`,
+      );
+      await prisma.$executeRawUnsafe(`UPDATE "Tenant" SET "rentAgain" = NULL, "rentAgainReason" = NULL WHERE "id" = 1`);
     } finally {
       await prisma?.$disconnect();
       try {

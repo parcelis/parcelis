@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma } from "@parcelis/db";
+import { TRPCError } from "@trpc/server";
 import { updateTenantInputSchema, rentAgainValues } from "@parcelis/schemas";
 import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
@@ -15,7 +16,7 @@ const details = {
 function harness({ denied = false, denyView = false, foreign = false, conflict = false } = {}) {
   const stored = {
     id: 42,
-    organizationId: 7,
+    organizationId: foreign ? 8 : 7,
     ...details,
     imageObjectKey: null,
     archivedAt: null,
@@ -30,9 +31,9 @@ function harness({ denied = false, denyView = false, foreign = false, conflict =
     rentAgainChangedAt: null as Date | null,
   };
   let writes = 0;
+  let lookupWhere: Record<string, unknown> | undefined;
   const checkScope = (where: Record<string, unknown>) => {
-    assert.equal(where.organizationId, 7);
-    if (foreign)
+    if (where.organizationId !== undefined && where.organizationId !== stored.organizationId)
       throw new Prisma.PrismaClientKnownRequestError("Not found", {
         code: "P2025",
         clientVersion: Prisma.prismaVersion.client,
@@ -45,6 +46,7 @@ function harness({ denied = false, denyView = false, foreign = false, conflict =
     },
     tenant: {
       findFirstOrThrow: async ({ where }: { where: Record<string, unknown> }) => {
+        lookupWhere = where;
         checkScope(where);
         return { ...stored };
       },
@@ -81,7 +83,7 @@ function harness({ denied = false, denyView = false, foreign = false, conflict =
     session: { user: { id: 3, name: "Staff member", role: denied || denyView ? "property_manager" : "administrator" } },
     organization: { organizationId: 7, organization: { timeZone: "UTC" } },
   } as unknown as Context);
-  return { caller, stored, writes: () => writes };
+  return { caller, stored, writes: () => writes, lookupWhere: () => lookupWhere };
 }
 
 for (const rentAgain of rentAgainValues) {
@@ -167,8 +169,14 @@ test("tenant view permission gates assessment reads", async () => {
 });
 
 test("a tenant outside the organization cannot be changed", async () => {
-  const { caller, writes } = harness({ foreign: true });
-  await assert.rejects(caller.tenants.update({ id: 42, ...details, rentAgain: "NO" }));
+  const { caller, writes, lookupWhere } = harness({ foreign: true });
+  await assert.rejects(caller.tenants.update({ id: 42, ...details, rentAgain: "NO" }), (error: unknown) => {
+    assert.ok(error instanceof TRPCError);
+    assert.ok(error.cause instanceof Prisma.PrismaClientKnownRequestError);
+    assert.equal(error.cause.code, "P2025");
+    return true;
+  });
+  assert.deepEqual(lookupWhere(), { id: 42, organizationId: 7 });
   assert.equal(writes(), 0);
 });
 
