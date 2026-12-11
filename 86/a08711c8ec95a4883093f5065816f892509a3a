@@ -1,0 +1,27 @@
+apps/api/src/paypal/webhook.ts
+  s_c1290187783145::t_f4bcdabea1b7ec 143
+packages/schemas/src/paypal.ts
+  s_c1290187783145::t_f4bcdabea1b7ec 56-60,68-70
+packages/db/src/paypal/ledger.ts
+  s_c1290187783145::t_f4bcdabea1b7ec 28,154,203,207,211,222,244,256-273,277-278,280-283,286
+  s_c1290187783145::t_3b0f0a0d4bcbb6 274-276,279,284-285,287-291
+apps/api/src/tests/invoices/paypal.integration.test.ts
+  s_c1290187783145::t_3b0f0a0d4bcbb6 593-599,601
+  s_c1290187783145::t_04b56abda65158 582-592,600,602-612,683
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "86a08711c8ec95a4883093f5065816f892509a3a",
+  "prompts": {},
+  "sessions": {
+    "s_c1290187783145": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26351-f6ab-7d43-a60f-aaa483ffa6c8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
