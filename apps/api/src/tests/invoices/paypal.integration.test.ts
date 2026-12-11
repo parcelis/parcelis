@@ -163,6 +163,17 @@ test(
         organization: { organizationId: organization.id, organization, role },
       } as unknown as Context);
     const staff = authCaller(organization, "administrator");
+    async function assertModeChangeBlocked(message: RegExp) {
+      delete process.env.PAYPAL_ENVIRONMENT;
+      try {
+        await assert.rejects(staff.saveGatewaySettings({ ...credentials, environment: "live" }), {
+          code: "CONFLICT",
+          message,
+        });
+      } finally {
+        process.env.PAYPAL_ENVIRONMENT = configVariables.PAYPAL_ENVIRONMENT;
+      }
+    }
     const otherAdmin = authCaller(other, "administrator");
     const tenantCaller = paypalRouter.createCaller({ prisma, session: null, organization: null } as unknown as Context);
     const denied = (code: string) => (error: unknown) => error instanceof TRPCError && error.code === code;
@@ -347,6 +358,7 @@ test(
     await assert.rejects(tenantCaller.createOrder({ token, amountCents: 10_000, method: "wallet" }), denied("CONFLICT"));
     await staff.saveGatewaySettings({ ...credentials, payPalEnabled: false });
     await tenantCaller.createOrder({ token, amountCents: 10_000, method: "wallet" });
+    await assertModeChangeBlocked(/open PayPal orders/);
     await handlePayPalWebhook(prisma, config, {
       id: "approval-without-order",
       event_type: "CHECKOUT.ORDER.APPROVED",
@@ -402,6 +414,7 @@ test(
     orderApproved = true;
     assert.equal(await staff.recoverPayment({ invoiceId: invoice.id }), "completed");
     assert.deepEqual(await tenantCaller.confirm({ token, orderId }), { status: "completed" });
+    await assertModeChangeBlocked(/historical payments with a remaining captured balance/);
     await staff.saveGatewaySettings(credentials);
 
     const completion = {

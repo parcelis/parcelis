@@ -209,17 +209,36 @@ export const paypalRouter = router({
           previous.clientId !== next.clientId ||
           previous.partnerMerchantId !== next.partnerMerchantId
         ) {
-          const processing = await tx.invoicePaymentAttempt.findFirst({
+          const activeOrder = await tx.invoicePaymentAttempt.findFirst({
             where: {
+              gateway: "paypal",
               link: { organizationId },
-              status: { in: [...payPalProcessingStatuses, "completed", "partially_refunded"] },
+              OR: [
+                { status: { in: payPalProcessingStatuses } },
+                { status: "created", link: { expiresAt: { gt: new Date() } } },
+              ],
             },
             select: { id: true },
           });
-          if (processing) {
+          if (activeOrder) {
             throw new TRPCError({
               code: "CONFLICT",
-              message: "Wait for payments in progress to settle before changing your PayPal app or mode.",
+              message: "Wait for open PayPal orders to settle or expire before changing your app or mode.",
+            });
+          }
+          const refundablePayment = await tx.invoicePaymentAttempt.findFirst({
+            where: {
+              gateway: "paypal",
+              link: { organizationId },
+              status: { in: ["completed", "partially_refunded"] },
+              payment: { is: { reversedAt: null } },
+            },
+            select: { id: true },
+          });
+          if (refundablePayment) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "Keep this PayPal app and mode for historical payments with a remaining captured balance.",
             });
           }
           await tx.payPalMerchant.updateMany({
@@ -511,27 +530,51 @@ export const paypalRouter = router({
     if (!invoice.lease.allowPartialPayments && input.amountCents !== invoice.balanceCents) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "This lease requires the invoice to be paid in full." });
     }
+    const merchantId = merchant.merchantId;
     const order = await createPayPalOrder(config, {
       amount,
       currencyCode: invoice.currencyCode,
       invoiceNumber: formatInvoiceNumber(invoice.invoiceNumber),
-      merchantId: merchant.merchantId,
+      merchantId,
       method: input.method,
     });
-    await ctx.prisma.invoicePaymentAttempt.create({
-      data: {
-        id: order.id,
-        linkId: link.id,
-        gateway: "paypal",
-        gatewayEnvironment: config.environment,
-        gatewayAccountId: merchant.merchantId,
-        gatewayStatus: "CREATED",
-        amountCents: input.amountCents,
-        invoiceBalanceCents: invoice.balanceCents,
-        currencyCode: invoice.currencyCode,
-        nextCheckAt: new Date(Date.now() + payPalCheckIntervalMs),
+    await ctx.prisma.$transaction(
+      async (tx) => {
+        const currentMerchant = await tx.payPalMerchant.findFirst({
+          where: {
+            organizationId: link.organizationId,
+            trackingId: merchant.trackingId,
+            merchantId,
+            revision: merchant.revision,
+            environment: config.environment,
+            ready: true,
+            archivedAt: null,
+          },
+          select: { organizationId: true },
+        });
+        if (!currentMerchant) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "The PayPal connection changed. Refresh the invoice and try again.",
+          });
+        }
+        await tx.invoicePaymentAttempt.create({
+          data: {
+            id: order.id,
+            linkId: link.id,
+            gateway: "paypal",
+            gatewayEnvironment: config.environment,
+            gatewayAccountId: merchantId,
+            gatewayStatus: "CREATED",
+            amountCents: input.amountCents,
+            invoiceBalanceCents: invoice.balanceCents,
+            currencyCode: invoice.currencyCode,
+            nextCheckAt: new Date(Date.now() + payPalCheckIntervalMs),
+          },
+        });
       },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
     return { orderId: order.id };
   }),
   confirm: publicProcedure.input(payPalCaptureInput).mutation(async ({ ctx, input }) => {
