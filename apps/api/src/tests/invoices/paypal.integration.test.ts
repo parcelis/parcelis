@@ -347,6 +347,12 @@ test(
     await assert.rejects(tenantCaller.createOrder({ token, amountCents: 10_000, method: "wallet" }), denied("CONFLICT"));
     await staff.saveGatewaySettings({ ...credentials, payPalEnabled: false });
     await tenantCaller.createOrder({ token, amountCents: 10_000, method: "wallet" });
+    await handlePayPalWebhook(prisma, config, {
+      id: "approval-without-order",
+      event_type: "CHECKOUT.ORDER.APPROVED",
+      resource: {},
+    });
+    assert.equal(orderLookups, 0);
     orderApproved = true;
     declineCapture = true;
     await assert.rejects(tenantCaller.confirm({ token, orderId }), denied("CONFLICT"));

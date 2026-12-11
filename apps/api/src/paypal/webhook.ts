@@ -41,6 +41,7 @@ export async function handlePayPalWebhook(
   const linkScope = organizationId === undefined ? {} : { link: { organizationId } };
   const merchantScope = organizationId === undefined ? {} : { organizationId };
   if (event.event_type === "CHECKOUT.ORDER.APPROVED") {
+    if (!event.resource.id) return;
     const order = await prisma.invoicePaymentAttempt.findFirst({
       where: {
         id: event.resource.id,
