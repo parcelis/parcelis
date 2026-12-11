@@ -18,6 +18,7 @@ export async function reconcileDuePayPalOrders(
 ) {
   const orders = await prisma.invoicePaymentAttempt.findMany({
     where: {
+      gateway: "paypal",
       ...(typeof connection === "function" ? {} : { gatewayEnvironment: connection.environment }),
       status: { in: payPalUnresolvedStatuses },
       nextCheckAt: { lte: now },
