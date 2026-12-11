@@ -110,6 +110,11 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
   const hasPayments = (invoice.payments ?? []).some((payment) => payment.reversedAt === null);
   const hasPaymentHistory = hasInvoicePaymentHistory(invoice, invoice.payments.length);
   const currentUser = useQuery({ queryKey: queryKeys.auth.me, queryFn: () => apiClient.auth.me.query() });
+  const organization = useQuery({
+    queryKey: [...queryKeys.organizations.active, pathname],
+    queryFn: () => apiClient.organizations.active.query(),
+  });
+  const canRecover = organization.data?.role === "administrator" || organization.data?.role === "owner";
   const canPay = useQuery({
     queryKey: ["paypal", "availability", pathname, invoice.id, invoice.balanceCents],
     queryFn: () => apiClient.paypal.invoiceAvailability.query({ invoiceId: invoice.id }),
@@ -186,7 +191,8 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
               Make a Payment
             </Button>
           ) : null}
-          {!canPay.data &&
+          {canPay.data === false &&
+          canRecover &&
           invoice.status !== "void" &&
           invoice.balanceCents > 0 &&
           invoice.recipients.length > 0 &&
@@ -242,6 +248,8 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
           key={invoice.id}
           invoiceId={invoice.id}
           recipients={invoice.recipients}
+          canRecover={canRecover}
+          statusOnly={canPay.data === false}
           onClose={() => setPayPalOpen(false)}
         />
       ) : null}

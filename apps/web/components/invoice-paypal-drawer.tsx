@@ -1,31 +1,28 @@
 "use client";
 
 import { Button, Drawer, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle, Label, Select } from "@parcelis/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { usePathname } from "next/navigation";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
-import { apiClient, queryKeys } from "./api-client";
+import { apiClient } from "./api-client";
 import { LoadingState } from "./loading-state";
 import { PayPalCheckout, usePayPalCheckout } from "./paypal-checkout";
 
 export function InvoicePayPalDrawer({
   invoiceId,
   recipients,
+  canRecover,
+  statusOnly,
   onClose,
 }: {
   invoiceId: number;
   recipients: Array<{ tenant: { id: number; firstName: string; lastName: string } }>;
+  canRecover: boolean;
+  statusOnly: boolean;
   onClose: () => void;
 }) {
   const [tenantId, setTenantId] = useState(recipients.length === 1 ? (recipients[0]?.tenant.id ?? null) : null);
   const [copyStatus, setCopyStatus] = useState("");
   const queryClient = useQueryClient();
-  const pathname = usePathname();
-  const organization = useQuery({
-    queryKey: [...queryKeys.organizations.active, pathname],
-    queryFn: () => apiClient.organizations.active.query(),
-  });
-  const canRecover = organization.data?.role === "administrator" || organization.data?.role === "owner";
   const createLink = useMutation({
     mutationFn: (id: number) => apiClient.paypal.createLink.mutate({ invoiceId, tenantId: id }),
   });
@@ -52,6 +49,7 @@ export function InvoicePayPalDrawer({
           ? "PayPal is processing the payment."
           : "No PayPal payment is ready to record."
     : null;
+  const title = statusOnly ? "Check PayPal status" : "Make a Payment";
 
   return (
     <Drawer
@@ -60,15 +58,17 @@ export function InvoicePayPalDrawer({
         if (!open) onClose();
       }}
     >
-      <DrawerContent aria-label="Make a Payment">
+      <DrawerContent aria-label={title}>
         <DrawerHeader>
-          <DrawerTitle>Make a Payment</DrawerTitle>
+          <DrawerTitle>{title}</DrawerTitle>
           <p className="text-sm text-parcelis-gray">
-            Open PayPal checkout or share a secure payment link with a tenant.
+            {statusOnly
+              ? "Check for an existing PayPal payment on this invoice."
+              : "Open PayPal checkout or share a secure payment link with a tenant."}
           </p>
         </DrawerHeader>
         <div className="flex flex-col gap-4 overflow-y-auto px-6 py-2">
-          {!token ? (
+          {!token && !statusOnly ? (
             <form
               className="flex flex-col gap-3"
               onSubmit={(event) => {
