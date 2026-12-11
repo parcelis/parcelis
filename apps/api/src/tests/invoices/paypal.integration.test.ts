@@ -355,6 +355,30 @@ test(
     assert.equal(await staff.recoverPayment({ invoiceId: invoice.id }), null);
     assert.equal(captures, 0);
     assert.equal(await prisma.invoicePaymentReservation.count({ where: { invoiceId: invoice.id } }), 0);
+
+    const reversal = {
+      id: "reversal-event",
+      event_type: "PAYMENT.CAPTURE.REVERSED",
+      resource_type: "refund",
+      resource: {
+        id: "REVERSAL123456",
+        links: [{ rel: "up", href: `https://api-m.sandbox.paypal.com/v2/payments/captures/${captureId}` }],
+      },
+    };
+    await assert.rejects(
+      handlePayPalWebhook(prisma, config, reversal, organization.id),
+      /reversal capture is not available/,
+    );
+    await assert.rejects(
+      handlePayPalWebhook(
+        prisma,
+        config,
+        { ...reversal, resource_type: "capture", resource: { id: captureId } },
+        organization.id,
+      ),
+      /reversal capture is not available/,
+    );
+    await handlePayPalWebhook(prisma, config, { ...reversal, resource: { id: reversal.resource.id } });
     orderApproved = true;
     assert.equal(await staff.recoverPayment({ invoiceId: invoice.id }), "completed");
     assert.deepEqual(await tenantCaller.confirm({ token, orderId }), { status: "completed" });
@@ -394,11 +418,9 @@ test(
     await handlePayPalWebhook(prisma, config, refund, organization.id);
     await handlePayPalWebhook(prisma, config, { ...refund, id: "duplicate-refund-event" });
     assert.equal((await tenantCaller.checkout({ token })).balanceCents, 2_500);
-    await handlePayPalWebhook(prisma, config, {
-      id: "reversal-event",
-      event_type: "PAYMENT.CAPTURE.REVERSED",
-      resource: { id: captureId },
-    });
+    await assert.rejects(handlePayPalWebhook(prisma, config, reversal, other.id), /reversal capture is not available/);
+    assert.equal((await tenantCaller.checkout({ token })).balanceCents, 2_500);
+    await handlePayPalWebhook(prisma, config, reversal, organization.id);
     assert.equal((await tenantCaller.checkout({ token })).balanceCents, 10_000);
     assert.ok((await prisma.invoicePayment.findFirstOrThrow({ where: { invoiceId: invoice.id } })).reversedAt);
 

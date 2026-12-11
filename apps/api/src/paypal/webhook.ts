@@ -93,7 +93,10 @@ export async function handlePayPalWebhook(
   const resource = references.parse(event.resource);
   const ids = resource.supplementary_data?.related_ids;
   const orderId = ids?.order_id ?? getReference(resource, "/v2/checkout/orders/");
-  const captureId = ids?.capture_id ?? (refund ? getReference(resource, "/v2/payments/captures/") : event.resource.id);
+  const captureId =
+    ids?.capture_id ??
+    getReference(resource, "/v2/payments/captures/") ??
+    (refund || (reversal && event.resource_type === "refund") ? null : event.resource.id);
   const order = await prisma.invoicePaymentAttempt.findFirst({
     where: {
       gatewayEnvironment: config.environment,
@@ -102,9 +105,10 @@ export async function handlePayPalWebhook(
     },
   });
   if (!order) {
-    // A refund can arrive before the capture-completed notification identifies the capture.
-    if (refund && captureId) throw new Error("PayPal refund capture is not available yet.");
-    if (reversal && orderId && captureId) throw new Error("PayPal reversal capture is not available yet.");
+    // An adjustment can arrive before the capture-completed notification identifies the capture.
+    if ((refund || reversal) && captureId) {
+      throw new Error(`PayPal ${refund ? "refund" : "reversal"} capture is not available yet.`);
+    }
     return;
   }
 
@@ -134,7 +138,7 @@ export async function handlePayPalWebhook(
     await reconcileOrder(prisma, config, order, await getPayPalOrder(config, order.id, order.gatewayAccountId));
   }
   if (
-    !(await applyAdjustment(prisma, captureId, config.environment, {
+    !(await applyAdjustment(prisma, order.id, captureId, config.environment, {
       id: refund ? `refund:${adjustment.id}` : `reversal:${captureId}`,
       currencyCode: adjustment.amount?.currency_code ?? order.currencyCode,
       amountCents,

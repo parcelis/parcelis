@@ -311,13 +311,14 @@ export async function recoverOrder(prisma: PrismaClient, config: PayPalConnectio
 
 export async function applyAdjustment(
   prisma: PrismaClient,
+  orderId: string,
   captureId: string,
   environment: string,
   adjustment: { id: string; currencyCode: string; amountCents: number; reversal: boolean },
 ) {
   return serializable(prisma, async (tx) => {
     const order = await tx.invoicePaymentAttempt.findFirst({
-      where: { captureId, gatewayEnvironment: environment },
+      where: { id: orderId, captureId, gatewayEnvironment: environment },
       include: { ...orderInclude, payment: true },
     });
     if (!order?.payment) return false;
