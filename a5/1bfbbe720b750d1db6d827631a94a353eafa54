@@ -1,0 +1,21 @@
+packages/db/src/paypal/ledger.ts
+  s_c1290187783145::t_7d96833f7d296f 349-352,360-361,375-379
+apps/api/src/tests/invoices/paypal.integration.test.ts
+  s_c1290187783145::t_7d96833f7d296f 534,551-568,586,589-590,605,625
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a51bfbbe720b750d1db6d827631a94a353eafa54",
+  "prompts": {},
+  "sessions": {
+    "s_c1290187783145": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26351-f6ab-7d43-a60f-aaa483ffa6c8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
