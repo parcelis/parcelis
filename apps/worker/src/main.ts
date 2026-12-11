@@ -3,6 +3,7 @@ import {
   getOrganizationPayPalSettings,
   getPayPalConnection,
   payPalCheckIntervalMs,
+  PayPalConfigurationError,
   reconcileDuePayPalOrders,
 } from "@parcelis/db/paypal";
 import {
@@ -137,9 +138,16 @@ const billingWorker = new Worker(
   async (job) => {
     if (job.name === healthJobName) return { ok: true };
     if (job.name !== payPalReconciliationJobName) throw new UnrecoverableError("Unsupported billing job.");
-    const result = await reconcileDuePayPalOrders(prisma, async (organizationId) =>
-      getPayPalConnection(await getOrganizationPayPalSettings(prisma, organizationId)),
-    );
+    const configurationErrors = new Set<string>();
+    const result = await reconcileDuePayPalOrders(prisma, async (organizationId) => {
+      try {
+        return getPayPalConnection(await getOrganizationPayPalSettings(prisma, organizationId));
+      } catch (error) {
+        if (error instanceof PayPalConfigurationError) configurationErrors.add(error.message);
+        throw error;
+      }
+    });
+    for (const message of configurationErrors) console.error(`[parcelis] ${message}`);
     if (result.failed) console.warn(`[parcelis] PayPal reconciliation will retry ${result.failed} orders.`);
     return result;
   },

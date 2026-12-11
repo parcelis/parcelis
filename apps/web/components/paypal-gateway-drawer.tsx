@@ -81,6 +81,7 @@ export function PayPalGatewayDrawer({
       onClose();
     },
   });
+  const error = settings.error?.message ?? save.error?.message ?? saved?.clientSecretError;
 
   function panelProps(tab: SectionTab) {
     return {
@@ -126,9 +127,9 @@ export function PayPalGatewayDrawer({
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
           <div className="flex-1 overflow-y-auto px-4 py-6 md:px-6">
             {settings.isPending ? <LoadingState label="Loading gateway settings…" /> : null}
-            {settings.error || save.error ? (
+            {error ? (
               <p className="mb-4 text-sm text-red-700" role="alert">
-                {(settings.error ?? save.error)?.message}
+                {error}
               </p>
             ) : null}
             {saved && methodSettings ? (

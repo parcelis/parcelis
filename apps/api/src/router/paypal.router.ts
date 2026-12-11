@@ -3,12 +3,13 @@ import { Prisma, type PrismaClient } from "@parcelis/db";
 import {
   encryptPayPalSecret,
   getOrganizationPayPalSettings,
-  hasPayPalSecretOverride,
   payPalCheckIntervalMs,
   PayPalCheckoutError,
+  PayPalConfigurationError,
   payPalProcessingStatuses,
   payPalReviewAgeMs,
   recoverOrder,
+  resolvePayPalCredentials,
   resolvePayPalSettings,
 } from "@parcelis/db/paypal";
 import {
@@ -145,6 +146,14 @@ export const paypalRouter = router({
     const saved = await getOrganizationPayPalSettings(ctx.prisma, organizationId);
     const config = resolvePayPalSettings(saved);
     const origin = URL.parse(process.env.NEXTAUTH_URL ?? "")?.origin;
+    let hasClientSecret = false;
+    let clientSecretError: string | null = null;
+    try {
+      hasClientSecret = Boolean(resolvePayPalCredentials(saved));
+    } catch (error) {
+      if (!(error instanceof PayPalConfigurationError)) throw error;
+      clientSecretError = error.message;
+    }
     return {
       friendlyName: saved?.friendlyName ?? "",
       environment: saved?.environment ?? (config.environment === "live" ? "live" : "sandbox"),
@@ -157,7 +166,8 @@ export const paypalRouter = router({
       venmoEnabled: saved?.venmoEnabled ?? true,
       creditEnabled: saved?.creditEnabled ?? true,
       tokenizeEnabled: false,
-      hasClientSecret: Boolean(saved?.clientSecretCipher) || hasPayPalSecretOverride(),
+      hasClientSecret,
+      clientSecretError,
       webhookUrl: origin ? `${origin}/api/paypal/webhook?organizationId=${organizationId}` : null,
     };
   }),
@@ -179,7 +189,7 @@ export const paypalRouter = router({
     await ctx.prisma.$transaction(
       async (tx) => {
         const saved = await getOrganizationPayPalSettings(tx, organizationId);
-        if (!clientSecretCipher && !saved?.clientSecretCipher && !hasPayPalSecretOverride()) {
+        if (!clientSecretCipher && !resolvePayPalCredentials(saved)) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the PayPal client secret." });
         }
         const previous = resolvePayPalSettings(saved);

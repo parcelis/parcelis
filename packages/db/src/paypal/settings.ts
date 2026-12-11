@@ -72,10 +72,6 @@ export function resolvePayPalSettings(saved?: SavedPayPalSettings | null) {
   };
 }
 
-export function hasPayPalSecretOverride() {
-  return Boolean(getPayPalCredentialOverride());
-}
-
 export async function getOrganizationPayPalSettings(
   prisma: PayPalSettingsStore,
   organizationId: number,
@@ -90,6 +86,8 @@ export function resolvePayPalCredentials(saved?: OrganizationPayPalSettings | nu
   try {
     return { clientId: saved.clientId, secret: decryptPayPalSecret(saved.organizationId, saved.clientSecretCipher) };
   } catch {
-    return null;
+    throw new PayPalConfigurationError(
+      "The saved PayPal client secret could not be read. Check PAYPAL_SETTINGS_ENCRYPTION_KEY or save a replacement secret.",
+    );
   }
 }

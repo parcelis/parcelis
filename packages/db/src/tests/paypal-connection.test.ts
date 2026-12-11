@@ -41,6 +41,10 @@ test("PayPal resolves the client ID and secret from the same source", (t) => {
   assert.equal(savedConnection?.clientId, "saved-client");
   assert.equal(savedConnection?.secret, "saved-fixture-secret");
   assert.equal(getPayPalConnection(), null);
+  assert.throws(
+    () => getPayPalConnection({ ...saved, clientSecretCipher: "invalid-ciphertext" }),
+    PayPalConfigurationError,
+  );
 
   process.env.PAYPAL_CLIENT_ID = "override-client";
   assert.throws(() => getPayPalConnection(saved), PayPalConfigurationError);
