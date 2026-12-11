@@ -1306,6 +1306,11 @@ export const tenantByIdInputSchema = z.object({
   id: idSchema,
 });
 
+export const tenantImageResultSchema = z.object({
+  id: idSchema,
+  imageObjectKey: z.string().nullable(),
+});
+
 export const tenantImageUploadInputSchema = z.object({
   id: idSchema,
   contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]),

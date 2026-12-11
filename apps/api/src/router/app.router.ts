@@ -56,6 +56,7 @@ import {
   propertyStatusInputSchema,
   tenantByIdInputSchema,
   tenantImageUploadCompleteInputSchema,
+  tenantImageResultSchema,
   tenantImageUploadInputSchema,
   tenantNotesInputSchema,
   updateEmergencyContactInputSchema,
@@ -2558,6 +2559,7 @@ export const appRouter = router({
     /** Records a successfully uploaded tenant image and removes the previous object. */
     completeImageUpload: apiPermissionProcedure("tenants", "edit")
       .input(tenantImageUploadCompleteInputSchema)
+      .output(tenantImageResultSchema)
       .mutation(async ({ ctx, input }) => {
         const expectedObjectKeyPrefix = `organizations/${ctx.organizationScope.organizationId}/tenants/${input.id}/images/`;
         if (!input.objectKey.startsWith(expectedObjectKeyPrefix)) {
@@ -2571,6 +2573,7 @@ export const appRouter = router({
         const tenant = await ctx.prisma.tenant.update({
           where: { id: input.id },
           data: { imageObjectKey: input.objectKey },
+          select: { id: true, imageObjectKey: true },
         });
 
         if (currentTenant.imageObjectKey && currentTenant.imageObjectKey !== input.objectKey) {
@@ -2582,6 +2585,7 @@ export const appRouter = router({
     /** Removes the current tenant image reference and its MinIO object. */
     deleteImage: apiPermissionProcedure("tenants", "edit")
       .input(tenantByIdInputSchema)
+      .output(tenantImageResultSchema)
       .mutation(async ({ ctx, input }) => {
         const currentTenant = await ctx.prisma.tenant.findFirstOrThrow({
           where: { id: input.id, organizationId: ctx.organizationScope.organizationId },
@@ -2590,6 +2594,7 @@ export const appRouter = router({
         const tenant = await ctx.prisma.tenant.update({
           where: { id: input.id },
           data: { imageObjectKey: null },
+          select: { id: true, imageObjectKey: true },
         });
 
         if (currentTenant.imageObjectKey) {
