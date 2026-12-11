@@ -185,7 +185,6 @@ for (const fails of [true, false]) {
     const trigger = page.getByRole("button", { name: "Invoice actions" });
     await trigger.focus();
     await page.keyboard.press("Enter");
-    await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await expect(trigger).toBeDisabled();
     finishRequest();
