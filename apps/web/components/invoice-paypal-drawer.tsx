@@ -141,8 +141,12 @@ export function InvoicePayPalDrawer({
               className="min-w-40"
               variant="secondary"
               onClick={() => {
-                void navigator.clipboard
-                  .writeText(new URL(`/pay/${token}`, window.location.origin).href)
+                const copy = navigator.clipboard?.writeText(new URL(`/pay/${token}`, window.location.origin).href);
+                if (!copy) {
+                  setCopyStatus("Unable to copy the payment link. Try again.");
+                  return;
+                }
+                void copy
                   .then(() => setCopyStatus("Payment link copied. The link expires in seven days."))
                   .catch(() => setCopyStatus("Unable to copy the payment link. Try again."));
               }}
