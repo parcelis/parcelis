@@ -1,0 +1,27 @@
+apps/api/src/router/paypal.router.ts
+  s_c1290187783145::t_6666fe2c88621a 8,12,149-156,169-170,192
+apps/web/components/paypal-gateway-drawer.tsx
+  s_c1290187783145::t_6666fe2c88621a 84,130,132
+packages/db/src/paypal/settings.ts
+  s_c1290187783145::t_6666fe2c88621a 89-91
+packages/db/src/tests/paypal-connection.test.ts
+  s_c1290187783145::t_6666fe2c88621a 44-47
+apps/worker/src/main.ts
+  s_c1290187783145::t_6666fe2c88621a 6,141-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d494d06b786e90ae3491264c0919521f51c05eb",
+  "prompts": {},
+  "sessions": {
+    "s_c1290187783145": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26351-f6ab-7d43-a60f-aaa483ffa6c8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
