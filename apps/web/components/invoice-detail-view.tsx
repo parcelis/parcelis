@@ -230,7 +230,9 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
     queryFn: () => apiClient.paypal.paymentActivity.query({ invoiceId }),
     enabled: Boolean(invoice),
     refetchInterval: (query) =>
-      query.state.data?.pending || query.state.data?.managedPayments.some((payment) => !payment.reversedAt)
+      query.state.data?.enabled ||
+      query.state.data?.pending ||
+      query.state.data?.managedPayments.some((payment) => !payment.reversedAt)
         ? 10_000
         : false,
   });
