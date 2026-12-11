@@ -143,7 +143,13 @@ export const paypalRouter = router({
   }),
   gatewaySettings: organizationAdmin.query(async ({ ctx }) => {
     const organizationId = ctx.organization.organizationId;
-    const saved = await getOrganizationPayPalSettings(ctx.prisma, organizationId);
+    const [saved, merchant] = await Promise.all([
+      getOrganizationPayPalSettings(ctx.prisma, organizationId),
+      ctx.prisma.payPalMerchant.findUnique({
+        where: { organizationId },
+        select: { ready: true, cardsEnabled: true, environment: true, archivedAt: true },
+      }),
+    ]);
     const config = resolvePayPalSettings(saved);
     const origin = URL.parse(process.env.NEXTAUTH_URL ?? "")?.origin;
     let hasClientSecret = false;
@@ -162,6 +168,10 @@ export const paypalRouter = router({
       partnerAttributionId: saved?.partnerAttributionId ?? "",
       webhookId: saved?.webhookId ?? "",
       cardsEnabled: saved?.cardsEnabled ?? false,
+      cardProcessingApproved:
+        merchant?.ready && !merchant.archivedAt && merchant.environment === config.environment
+          ? merchant.cardsEnabled
+          : null,
       payPalEnabled: saved?.payPalEnabled ?? true,
       venmoEnabled: saved?.venmoEnabled ?? true,
       creditEnabled: saved?.creditEnabled ?? true,

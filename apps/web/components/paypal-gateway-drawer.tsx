@@ -211,11 +211,16 @@ export function PayPalGatewayDrawer({
                     <div className="flex items-center justify-between gap-4">
                       <div className="space-y-1">
                         <Label htmlFor="paypal-method-advanced-cards">Advanced card payments</Label>
-                        <p className="text-sm text-parcelis-gray">Show PayPal advanced card fields at checkout.</p>
+                        <p className="text-sm text-parcelis-gray">
+                          {saved.cardProcessingApproved === false
+                            ? "PayPal has not approved advanced cards for this account. Refresh the account status after PayPal approves it."
+                            : "Show PayPal advanced card fields at checkout."}
+                        </p>
                       </div>
                       <Switch
                         id="paypal-method-advanced-cards"
                         checked={methodSettings.cardsEnabled}
+                        disabled={!methodSettings.cardsEnabled && saved.cardProcessingApproved === false}
                         onCheckedChange={(checked) => editMethod("cardsEnabled", checked)}
                       />
                     </div>
