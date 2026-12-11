@@ -284,10 +284,16 @@ export const leaseOperationsRouter = router({
               status: { not: "void" },
               periodStartsOn: { gt: input.endsOn },
             },
-            include: { _count: { select: { payments: true } } },
+            include: {
+              _count: { select: { payments: true } },
+              paymentReservation: { select: { orderId: true } },
+            },
           });
           if (futureInvoices.length > 0) {
             await requirePermission(tx, ctx.user.role, "invoices", "edit");
+          }
+          if (futureInvoices.some((invoice) => invoice.paymentReservation)) {
+            throw new TRPCError({ code: "CONFLICT", message: "A future invoice has a PayPal payment in progress." });
           }
           if (
             futureInvoices.some(
