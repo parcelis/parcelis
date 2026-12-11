@@ -269,6 +269,7 @@ async function captureApprovedOrder(prisma: PrismaClient, config: PayPalConnecti
     if (status !== "capturing") return status;
   } catch (error) {
     if (error instanceof PayPalRequestError && error.status === 422 && error.issue === "INSTRUMENT_DECLINED") {
+      await failUncapturedOrder(prisma, orderId, error.issue);
       throw new PayPalCheckoutError(
         "CONFLICT",
         "PayPal declined this funding source. Choose another funding source and try again.",
@@ -278,7 +279,7 @@ async function captureApprovedOrder(prisma: PrismaClient, config: PayPalConnecti
     if (
       error instanceof PayPalRequestError &&
       error.status === 422 &&
-      ["INSTRUMENT_DECLINED", "PAYER_CANNOT_PAY", "ORDER_EXPIRED"].includes(error.issue ?? "")
+      ["PAYER_CANNOT_PAY", "ORDER_EXPIRED"].includes(error.issue ?? "")
     ) {
       return failUncapturedOrder(prisma, order.id, error.issue ?? "FAILED");
     }

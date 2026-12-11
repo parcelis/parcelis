@@ -181,6 +181,7 @@ test(
     let money = { currency_code: "USD", value: "100.00" };
     const capture = { id: captureId, status: "COMPLETED", amount: money };
     let orderApproved = false;
+    let declineCapture = false;
     let captureStatus = "COMPLETED";
     let remoteCaptureStatus: string | undefined;
     let expectedFunding = "paypal";
@@ -256,6 +257,9 @@ test(
         await assert.rejects(prisma.invoice.update({ where: { id: invoice.id }, data: { balanceCents: 5_000 } }), {
           code: "P2003",
         });
+        if (declineCapture) {
+          return Response.json({ details: [{ issue: "INSTRUMENT_DECLINED" }] }, { status: 422 });
+        }
         captures += 1;
         remoteCaptureStatus = captureStatus;
         return Response.json({
@@ -342,6 +346,16 @@ test(
     await staff.saveGatewaySettings({ ...credentials, payPalEnabled: false, creditEnabled: false });
     await assert.rejects(tenantCaller.createOrder({ token, amountCents: 10_000, method: "wallet" }), denied("CONFLICT"));
     await staff.saveGatewaySettings({ ...credentials, payPalEnabled: false });
+    await tenantCaller.createOrder({ token, amountCents: 10_000, method: "wallet" });
+    orderApproved = true;
+    declineCapture = true;
+    await assert.rejects(tenantCaller.confirm({ token, orderId }), denied("CONFLICT"));
+    assert.equal((await prisma.invoicePaymentAttempt.findUniqueOrThrow({ where: { id: orderId } })).status, "failed");
+    assert.equal(await prisma.invoicePaymentReservation.count({ where: { invoiceId: invoice.id } }), 0);
+    orderId = "ORDERRETRY123";
+    orderApproved = false;
+    declineCapture = false;
+    orderLookups = 0;
     await tenantCaller.createOrder({ token, amountCents: 10_000, method: "wallet" });
     await staff.saveGatewaySettings(noPaymentMethods);
     await assert.rejects(tenantCaller.confirm({ token: otherLink.token, orderId }), denied("NOT_FOUND"));
