@@ -179,8 +179,8 @@ function PayPalMethods({
       const venmoAvailable = venmoEnabled && currency === "USD";
       const disabledFunding = [
         "paylater",
+        "credit",
         ...(cardsEnabled || !creditEnabled ? ["card"] : []),
-        ...(!creditEnabled ? ["credit"] : []),
         ...(!venmoAvailable ? ["venmo"] : []),
       ];
       const components = ["buttons"];
@@ -230,7 +230,6 @@ function PayPalMethods({
         ? [undefined]
         : [
             ...(venmoAvailable ? ["venmo"] : []),
-            ...(creditEnabled ? ["credit"] : []),
             ...(creditEnabled && !cardsEnabled ? ["card"] : []),
           ];
       for (const fundingSource of fundingSources) {
