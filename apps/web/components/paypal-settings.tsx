@@ -117,7 +117,8 @@ export function PayPalSettings({ organizationId }: { organizationId: number }) {
   const activeFilterCount = Object.values(appliedFilters).filter(Boolean).length;
   const gatewayId = account?.gatewayId;
   const hasActiveGateway = Boolean(gatewayId && canUseGateway);
-  const onboardingUrl = account?.connected ? undefined : connect.data?.url;
+  const onboardingUrl =
+    canUseGateway && !account?.connected && gatewayId === connect.data?.gatewayId ? connect.data?.url : undefined;
   const showAccount = Boolean(gatewayId) && matchesFilters;
   const error = settings.error ?? connect.error ?? refreshError;
   const deleting = pendingAction?.action === "delete";

@@ -303,7 +303,7 @@ export const paypalRouter = router({
             data: { ...connection, ready: false, cardsEnabled: false, merchantId: null, archivedAt: null },
           })
         : await ctx.prisma.payPalMerchant.create({ data: { organizationId, ...connection } }));
-    return { url: await createReferral(config, merchant.trackingId, returnPath) };
+    return { gatewayId: merchant.trackingId, url: await createReferral(config, merchant.trackingId, returnPath) };
   }),
   archive: organizationAdmin.input(payPalGatewayInput).mutation(async ({ ctx, input }) => {
     await ctx.prisma.payPalMerchant.updateMany({
