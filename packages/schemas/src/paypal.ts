@@ -7,7 +7,7 @@ export const payPalConnectionReturnInput = z.object({
 export const payPalGatewayInput = z.object({ gatewayId: z.uuid() });
 const payPalCredential = z.string().trim().min(1).max(512);
 export const payPalGatewaySettingsInput = z.object({
-  friendlyName: z.string().trim().min(1).max(64).optional(),
+  friendlyName: z.string().trim().min(1).max(64).nullish(),
   environment: z.enum(["sandbox", "live"]),
   clientId: payPalCredential,
   clientSecret: payPalCredential.optional(),

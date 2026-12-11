@@ -468,6 +468,7 @@ export const paypalRouter = router({
       !merchant.merchantId ||
       merchant.trackingId !== link.gatewayAccountReference ||
       merchant.environment !== config.environment ||
+      (input.method === "wallet" && !config.payPalEnabled && !config.creditEnabled) ||
       (input.method === "card" && (!config.cards || !merchant.cardsEnabled)) ||
       (input.method === "venmo" && (!config.venmoEnabled || invoice.currencyCode !== "USD"))
     ) {

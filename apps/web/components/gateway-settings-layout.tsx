@@ -9,21 +9,30 @@ export type GatewaySettingsTab<T extends string = string> = {
 };
 
 export function GatewaySettingsTabs<T extends string>({
+  id,
   tabs,
   activeTab,
   onChange,
 }: {
+  id: string;
   tabs: readonly GatewaySettingsTab<T>[];
   activeTab: T;
   onChange: (tab: T) => void;
 }) {
   return (
-    <div className="flex w-full items-center gap-2 border-b border-parcelis-border px-0 py-0 sm:justify-start">
+    <div
+      role="group"
+      aria-label="Gateway settings sections"
+      className="flex w-full items-center gap-2 border-b border-parcelis-border px-0 py-0 sm:justify-start"
+    >
       {tabs.map((tab) => (
         <Button
           key={tab.key}
+          id={`${id}-${tab.key}-button`}
           type="button"
           variant="ghost"
+          aria-pressed={activeTab === tab.key}
+          aria-controls={`${id}-${tab.key}`}
           className={cn(
             "rounded-none border-x-0 border-t-0 border-b-2 px-2 py-2 text-base hover:bg-transparent",
             activeTab === tab.key

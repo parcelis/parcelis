@@ -31,6 +31,7 @@ test("PayPal settings report an empty gateway when there is no configuration", a
     connected: false,
     started: false,
     cardsEnabled: false,
+    friendlyName: null,
     gatewayId: null,
     gatewayEnvironment: null,
     archived: false,
@@ -135,6 +136,19 @@ test(
       }
     });
     const config = getPayPalConfig()!;
+    const credentials = {
+      environment: "sandbox" as const,
+      clientId: "organization-client",
+      clientSecret: "organization-secret",
+      partnerMerchantId: "organization-merchant",
+      partnerAttributionId: "organization-partner",
+      webhookId: "organization-webhook",
+      cardsEnabled: true,
+      payPalEnabled: true,
+      venmoEnabled: true,
+      creditEnabled: true,
+      tokenizeEnabled: false,
+    };
     const authCaller = (organization: { id: number; slug: string }, role: string) =>
       paypalRouter.createCaller({
         prisma,
@@ -263,7 +277,10 @@ test(
     await prisma.invoice.update({ where: { id: invoice.id }, data: { currencyCode: "EUR" } });
     await assert.rejects(tenantCaller.createOrder({ token, amountCents: 10_000, method: "venmo" }), denied("CONFLICT"));
     await prisma.invoice.update({ where: { id: invoice.id }, data: { currencyCode: "USD" } });
-    await assert.rejects(tenantCaller.createOrder({ token, amountCents: 9_900, method: "wallet" }), denied("CONFLICT"));
+    await assert.rejects(
+      tenantCaller.createOrder({ token, amountCents: 9_900, invoiceBalanceCents: 9_900, method: "wallet" }),
+      denied("CONFLICT"),
+    );
     await assert.rejects(
       tenantCaller.createOrder({ token, amountCents: 10_001, invoiceBalanceCents: 10_000, method: "wallet" }),
       denied("CONFLICT"),
@@ -275,7 +292,11 @@ test(
       denied("BAD_REQUEST"),
     );
     await prisma.lease.update({ where: { id: lease.id }, data: { allowPartialPayments: true } });
+    await staff.saveGatewaySettings({ ...credentials, payPalEnabled: false, creditEnabled: false });
+    await assert.rejects(tenantCaller.createOrder({ token, amountCents: 10_000, method: "wallet" }), denied("CONFLICT"));
+    await staff.saveGatewaySettings({ ...credentials, payPalEnabled: false });
     await tenantCaller.createOrder({ token, amountCents: 10_000, method: "wallet" });
+    await staff.saveGatewaySettings(credentials);
     await assert.rejects(tenantCaller.confirm({ token: otherLink.token, orderId }), denied("NOT_FOUND"));
     await assert.rejects(tenantCaller.recoverPayment({ invoiceId: invoice.id }), denied("UNAUTHORIZED"));
     await assert.rejects(
@@ -347,6 +368,7 @@ test(
       invoiceBalanceCents: 10_000,
       method: "venmo",
     });
+    expectedFunding = "paypal";
     orderApproved = true;
     await prisma.invoice.update({ where: { id: invoice.id }, data: { balanceCents: 9_999 } });
     await assert.rejects(tenantCaller.confirm({ token: otherLink.token, orderId }), denied("CONFLICT"));
@@ -450,7 +472,6 @@ test(
     remoteCaptureStatus = undefined;
     captureStatus = "COMPLETED";
     money = { currency_code: "USD", value: "60.00" };
-    expectedFunding = "paypal";
     await tenantCaller.createOrder({
       token: otherLink.token,
       amountCents: 6_000,
@@ -518,22 +539,9 @@ test(
     assert.equal((await tenantCaller.checkout({ token: newLink.token })).checkout, null);
     assert.equal(await prisma.invoicePayment.count({ where: { invoiceId: invoice.id } }), 3);
 
-    const credentials = {
-      environment: "sandbox" as const,
-      clientId: "organization-client",
-      clientSecret: "organization-secret",
-      partnerMerchantId: "organization-merchant",
-      partnerAttributionId: "organization-partner",
-      webhookId: "organization-webhook",
-      cardsEnabled: true,
-      payPalEnabled: true,
-      venmoEnabled: true,
-      creditEnabled: true,
-      tokenizeEnabled: false,
-    };
     await assert.rejects(member.gatewaySettings(), denied("FORBIDDEN"));
     await assert.rejects(member.saveGatewaySettings(credentials), denied("FORBIDDEN"));
-    await staff.saveGatewaySettings(credentials);
+    await staff.saveGatewaySettings({ ...credentials, friendlyName: "Rent payments" });
     const saved = await prisma.organizationPayPalSettings.findUniqueOrThrow({
       where: { organizationId: organization.id },
     });
@@ -562,5 +570,8 @@ test(
     assert.equal(await getOrganizationPayPalConfig(prisma, other.id), null);
     await staff.saveGatewaySettings({ ...credentials, clientSecret: undefined, webhookId: "new-webhook-id" });
     assert.equal((await getOrganizationPayPalConfig(prisma, organization.id))?.secret, credentials.clientSecret);
+    assert.equal((await staff.settings()).friendlyName, "Rent payments");
+    await staff.saveGatewaySettings({ ...credentials, clientSecret: undefined, friendlyName: null });
+    assert.equal((await staff.settings()).friendlyName, null);
   },
 );

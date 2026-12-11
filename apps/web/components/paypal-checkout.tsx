@@ -30,7 +30,7 @@ type PayPalCardFields = {
   submit: () => Promise<void>;
 };
 type PayPalSdk = {
-  Buttons: (options: PayPalCallbacks) => PayPalButtons;
+  Buttons: (options: PayPalCallbacks & { fundingSource?: string }) => PayPalButtons;
   CardFields?: (options: PayPalCallbacks) => PayPalCardFields;
 };
 
@@ -112,7 +112,7 @@ function PayPalMethods({
   useEffect(() => {
     let active = true;
     let script: HTMLScriptElement | undefined;
-    let buttons: PayPalButtons | undefined;
+    const buttons: PayPalButtons[] = [];
     cardForm.current = null;
     setReady(false);
     setCardsReady(false);
@@ -160,23 +160,25 @@ function PayPalMethods({
       const clientToken = cardsEnabled ? await apiClient.paypal.cardToken.mutate({ token }).catch(() => null) : null;
       if (!active || !walletContainer) return;
       const url = new URL("https://www.paypal.com/sdk/js");
-      const walletEnabled = payPalEnabled || venmoEnabled || creditEnabled;
+      const venmoAvailable = venmoEnabled && currency === "USD";
       const disabledFunding = [
         "paylater",
-        ...(cardsEnabled ? ["card"] : []),
-        ...(!creditEnabled ? ["credit", "card"] : []),
-        ...(!payPalEnabled ? ["paypal"] : []),
-        ...(!venmoEnabled || currency !== "USD" ? ["venmo"] : []),
+        ...(cardsEnabled || !creditEnabled ? ["card"] : []),
+        ...(!creditEnabled ? ["credit"] : []),
+        ...(!venmoAvailable ? ["venmo"] : []),
       ];
+      const components = ["buttons"];
+      if (!payPalEnabled) components.push("funding-eligibility");
+      if (clientToken) components.push("card-fields");
       url.search = new URLSearchParams({
         "client-id": clientId,
         "merchant-id": merchantId,
         currency,
         intent: "capture",
-        components: clientToken ? "buttons,card-fields" : "buttons",
-        "disable-funding": Array.from(new Set(disabledFunding)).join(","),
+        components: components.join(","),
+        "disable-funding": disabledFunding.join(","),
       }).toString();
-      if (venmoEnabled && currency === "USD") {
+      if (venmoAvailable) {
         url.searchParams.set("enable-funding", "venmo");
         if (environment === "sandbox") url.searchParams.set("buyer-country", "US");
       }
@@ -208,11 +210,21 @@ function PayPalMethods({
 
       const sdk = (window as unknown as Record<string, PayPalSdk | undefined>)[namespace];
       if (!sdk) throw new Error("PayPal checkout is unavailable.");
-      let walletEligible = false;
-      if (walletEnabled) {
-        buttons = sdk.Buttons(createCallbacks("wallet"));
-        walletEligible = buttons.isEligible();
-        if (walletEligible) await buttons.render(walletContainer);
+      const fundingSources = payPalEnabled
+        ? [undefined]
+        : [
+            ...(venmoAvailable ? ["venmo"] : []),
+            ...(creditEnabled ? ["credit"] : []),
+            ...(creditEnabled && !cardsEnabled ? ["card"] : []),
+          ];
+      for (const fundingSource of fundingSources) {
+        if (!active) return;
+        const button = sdk.Buttons({ ...createCallbacks("wallet"), ...(fundingSource ? { fundingSource } : {}) });
+        if (!button.isEligible()) continue;
+        const container = document.createElement("div");
+        walletContainer.appendChild(container);
+        buttons.push(button);
+        await button.render(container);
       }
       if (!active) return;
 
@@ -230,12 +242,12 @@ function PayPalMethods({
               setCardsReady(true);
             }
           } catch {
-            if (!walletEligible) throw new Error("Unable to load the card form.");
+            if (!buttons.length) throw new Error("Unable to load the card form.");
           }
         }
       }
       if (!active) return;
-      if (!walletEligible && !cardForm.current) throw new Error("No payment method is available.");
+      if (!buttons.length && !cardForm.current) throw new Error("No payment method is available.");
       setReady(true);
     }
 
@@ -244,7 +256,7 @@ function PayPalMethods({
     });
     return () => {
       active = false;
-      void buttons?.close().catch(() => {});
+      for (const button of buttons) void button.close().catch(() => {});
       walletContainer?.replaceChildren();
       numberContainer?.replaceChildren();
       expiryContainer?.replaceChildren();
@@ -272,7 +284,7 @@ function PayPalMethods({
   return (
     <div className="flex flex-col gap-3">
       {!ready && !error ? <LoadingState label="Loading payment options…" /> : null}
-      <div ref={wallet} className="scheme-light" />
+      <div ref={wallet} className="flex flex-col gap-2 scheme-light" />
       <form
         className={cardsReady ? "flex flex-col gap-3" : "h-0 overflow-hidden"}
         aria-hidden={!cardsReady}
@@ -380,11 +392,25 @@ export function PayPalCheckout({
     if (order?.status === "completed") onPaid?.();
   }, [onPaid, order?.id, order?.status]);
 
+  const shouldPoll = Boolean(pending || checkout || invoice.processing) && !confirming;
   useEffect(() => {
-    if ((!pending && !checkout && !invoice.processing) || confirming) return;
-    const timer = window.setTimeout(() => void refresh(), 5000);
-    return () => window.clearTimeout(timer);
-  }, [checkout, confirming, invoice, pending, refresh]);
+    if (!shouldPoll) return;
+    let active = true;
+    let timer: number;
+
+    function schedulePoll() {
+      timer = window.setTimeout(async () => {
+        await refresh();
+        if (active) schedulePoll();
+      }, 5000);
+    }
+
+    schedulePoll();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [refresh, shouldPoll]);
 
   return (
     <div className="flex flex-col gap-4">

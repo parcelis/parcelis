@@ -12,11 +12,10 @@ import {
   Label,
   Select,
   Switch,
-  cn,
 } from "@parcelis/ui";
 import { payPalGatewaySettingsInput } from "@parcelis/schemas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { FaPaypal } from "react-icons/fa";
 import { apiClient } from "./api-client";
 import { GatewaySettingsSection, GatewaySettingsTabs } from "./gateway-settings-layout";
@@ -35,6 +34,12 @@ const sectionTabs = [
   { key: "webhooks", label: "Webhooks" },
 ] as const;
 type SectionTab = (typeof sectionTabs)[number]["key"];
+type MethodEdits = Partial<
+  Pick<
+    Awaited<ReturnType<typeof apiClient.paypal.gatewaySettings.query>>,
+    "cardsEnabled" | "payPalEnabled" | "venmoEnabled" | "creditEnabled"
+  >
+>;
 
 export function PayPalGatewayDrawer({
   organizationId,
@@ -46,23 +51,22 @@ export function PayPalGatewayDrawer({
   onClose: () => void;
 }) {
   const [activeTab, setActiveTab] = useState<SectionTab>("connection");
-  const [methodSettings, setMethodSettings] = useState({
-    cardsEnabled: false,
-    payPalEnabled: true,
-    venmoEnabled: true,
-    creditEnabled: true,
-    tokenizeEnabled: false,
-  });
+  const sectionsId = useId();
+  const [methodEdits, setMethodEdits] = useState<MethodEdits>({});
+  const [friendlyNameEdit, setFriendlyNameEdit] = useState<string>();
   const queryClient = useQueryClient();
   const settings = useQuery({
     queryKey: ["paypal", "gateway-settings", organizationId],
     queryFn: () => apiClient.paypal.gatewaySettings.query(),
   });
+  const saved = settings.data;
+  const methodSettings = saved && { ...saved, ...methodEdits };
   const save = useMutation({
     mutationFn: (formData: FormData) => {
+      const friendlyName = String(formData.get("friendlyName") ?? "").trim();
       const input = payPalGatewaySettingsInput.parse({
         ...Object.fromEntries(formData),
-        friendlyName: String(formData.get("friendlyName") ?? "").trim() || undefined,
+        friendlyName: friendlyName === saved?.friendlyName ? undefined : friendlyName || null,
         clientSecret: String(formData.get("clientSecret") ?? "").trim() || undefined,
         cardsEnabled: formData.get("cardsEnabled") === "true",
         payPalEnabled: formData.get("payPalEnabled") === "true",
@@ -77,17 +81,25 @@ export function PayPalGatewayDrawer({
       onClose();
     },
   });
-  const saved = settings.data;
-  useEffect(() => {
-    if (!saved) return;
-    setMethodSettings({
-      cardsEnabled: saved.cardsEnabled,
-      payPalEnabled: saved.payPalEnabled,
-      venmoEnabled: saved.venmoEnabled,
-      creditEnabled: saved.creditEnabled,
-      tokenizeEnabled: saved.tokenizeEnabled,
+
+  function panelProps(tab: SectionTab) {
+    return {
+      id: `${sectionsId}-${tab}`,
+      role: "region",
+      "aria-labelledby": `${sectionsId}-${tab}-button`,
+      hidden: activeTab !== tab,
+      className: "pt-4",
+    };
+  }
+
+  function editMethod(method: keyof MethodEdits, enabled: boolean) {
+    setMethodEdits((current) => {
+      const next = { ...current };
+      if (enabled === saved?.[method]) delete next[method];
+      else next[method] = enabled;
+      return next;
     });
-  }, [saved]);
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,10 +131,10 @@ export function PayPalGatewayDrawer({
                 {(settings.error ?? save.error)?.message}
               </p>
             ) : null}
-            {saved ? (
+            {saved && methodSettings ? (
               <fieldset disabled={save.isPending}>
-                <GatewaySettingsTabs tabs={sectionTabs} activeTab={activeTab} onChange={setActiveTab} />
-                <div className={cn("pt-4", activeTab === "connection" ? "block" : "hidden")}>
+                <GatewaySettingsTabs id={sectionsId} tabs={sectionTabs} activeTab={activeTab} onChange={setActiveTab} />
+                <div {...panelProps("connection")}>
                   <GatewaySettingsSection
                     title="Connection"
                     description="Set a friendly label for this gateway and choose the connection mode."
@@ -132,7 +144,8 @@ export function PayPalGatewayDrawer({
                       <Input
                         id="paypal-friendly-name"
                         name="friendlyName"
-                        defaultValue={saved.friendlyName}
+                        value={friendlyNameEdit ?? saved.friendlyName}
+                        onChange={(event) => setFriendlyNameEdit(event.target.value)}
                         maxLength={64}
                         placeholder="PayPal"
                         autoComplete="off"
@@ -151,7 +164,7 @@ export function PayPalGatewayDrawer({
                     </p>
                   </GatewaySettingsSection>
                 </div>
-                <div className={cn("pt-4", activeTab === "settings" ? "block" : "hidden")}>
+                <div {...panelProps("settings")}>
                   <GatewaySettingsSection
                     title="Payment methods"
                     description="Choose which checkout methods are available for this PayPal connection."
@@ -169,7 +182,7 @@ export function PayPalGatewayDrawer({
                       <Switch
                         id="paypal-method-paypal"
                         checked={methodSettings.payPalEnabled}
-                        onCheckedChange={(checked) => setMethodSettings((current) => ({ ...current, payPalEnabled: checked }))}
+                        onCheckedChange={(checked) => editMethod("payPalEnabled", checked)}
                       />
                     </div>
                     <div className="flex items-center justify-between gap-4">
@@ -180,7 +193,7 @@ export function PayPalGatewayDrawer({
                       <Switch
                         id="paypal-method-venmo"
                         checked={methodSettings.venmoEnabled}
-                        onCheckedChange={(checked) => setMethodSettings((current) => ({ ...current, venmoEnabled: checked }))}
+                        onCheckedChange={(checked) => editMethod("venmoEnabled", checked)}
                       />
                     </div>
                     <div className="flex items-center justify-between gap-4">
@@ -191,7 +204,7 @@ export function PayPalGatewayDrawer({
                       <Switch
                         id="paypal-method-credit"
                         checked={methodSettings.creditEnabled}
-                        onCheckedChange={(checked) => setMethodSettings((current) => ({ ...current, creditEnabled: checked }))}
+                        onCheckedChange={(checked) => editMethod("creditEnabled", checked)}
                       />
                     </div>
                     <div className="flex items-center justify-between gap-4">
@@ -202,7 +215,7 @@ export function PayPalGatewayDrawer({
                       <Switch
                         id="paypal-method-advanced-cards"
                         checked={methodSettings.cardsEnabled}
-                        onCheckedChange={(checked) => setMethodSettings((current) => ({ ...current, cardsEnabled: checked }))}
+                        onCheckedChange={(checked) => editMethod("cardsEnabled", checked)}
                       />
                     </div>
                     <div className="flex items-center justify-between gap-4">
@@ -220,7 +233,7 @@ export function PayPalGatewayDrawer({
                     </div>
                   </GatewaySettingsSection>
                 </div>
-                <div className={cn("pt-4", activeTab === "credentials" ? "block" : "hidden")}>
+                <div {...panelProps("credentials")}>
                   <GatewaySettingsSection
                     title="API credentials"
                     description="Enter the PayPal platform credentials for this organization. Environment overrides take precedence when set."
@@ -231,6 +244,7 @@ export function PayPalGatewayDrawer({
                         <Input
                           id={`paypal-${name}`}
                           name={name}
+                          aria-required="true"
                           defaultValue={saved[name]}
                           maxLength={512}
                           autoComplete="off"
@@ -243,6 +257,7 @@ export function PayPalGatewayDrawer({
                       <Input
                         id="paypal-client-secret"
                         name="clientSecret"
+                        aria-required={!saved.hasClientSecret}
                         type="password"
                         maxLength={512}
                         autoComplete="new-password"
@@ -253,7 +268,7 @@ export function PayPalGatewayDrawer({
                     </div>
                   </GatewaySettingsSection>
                 </div>
-                <div className={cn("pt-4", activeTab === "webhooks" ? "block" : "hidden")}>
+                <div {...panelProps("webhooks")}>
                   <GatewaySettingsSection
                     title="Webhooks"
                     description="Register the organization’s webhook URL in the PayPal app, then enter its webhook ID."
@@ -274,6 +289,7 @@ export function PayPalGatewayDrawer({
                       <Input
                         id="paypal-webhook-id"
                         name="webhookId"
+                        aria-required="true"
                         defaultValue={saved.webhookId}
                         maxLength={512}
                         autoComplete="off"
