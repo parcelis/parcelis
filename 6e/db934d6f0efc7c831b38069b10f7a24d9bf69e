@@ -1,0 +1,20 @@
+apps/web/components/paypal-checkout.tsx
+  s_c1290187783145::t_6918b1dc12e0d7 48,57-59,78,110,372,377,393,397,407,418,426-430
+  s_c1290187783145::t_861a6f87a0a4c6 396,398,460,479-482
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6edb934d6f0efc7c831b38069b10f7a24d9bf69e",
+  "prompts": {},
+  "sessions": {
+    "s_c1290187783145": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26351-f6ab-7d43-a60f-aaa483ffa6c8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
