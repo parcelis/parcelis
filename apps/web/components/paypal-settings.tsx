@@ -94,7 +94,7 @@ export function PayPalSettings({ organizationId }: { organizationId: number }) {
         trackingId: params.get("merchantId"),
         merchantId: params.get("merchantIdInPayPal"),
       });
-      refresh(result.data);
+      if (result.success) refresh(result.data);
     }
   }, [settings.data?.configured, refresh]);
 
