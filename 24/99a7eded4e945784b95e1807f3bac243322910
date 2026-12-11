@@ -1,0 +1,20 @@
+apps/api/src/router/lease-operations.router.ts
+  s_c1290187783145::t_a958a6380a527b 287-290,295-296
+  s_c1290187783145::t_e3fd0b5f40bb9a 297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2499a7eded4e945784b95e1807f3bac243322910",
+  "prompts": {},
+  "sessions": {
+    "s_c1290187783145": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26351-f6ab-7d43-a60f-aaa483ffa6c8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
