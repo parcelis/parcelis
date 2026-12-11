@@ -38,10 +38,7 @@ import { LoadingState } from "./loading-state";
 import { NavigationRail } from "./navigation-rail";
 import { formatDate } from "../lib/date";
 import { getInvoiceLink, getPropertyLink } from "../lib/entity-links";
-
-function formatCurrency(cents: number, currency = "USD") {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
-}
+import { formatCurrency } from "../lib/format";
 
 function invoiceStatusClass(status: string) {
   if (status === "paid") return "bg-parcelis-green text-parcelis-charcoal";
@@ -96,7 +93,7 @@ type InvoiceActivityEvent = {
   createdAt: Date | string;
 };
 
-function getActivityMessage(event: InvoiceActivityEvent) {
+function getActivityMessage(event: InvoiceActivityEvent, currency: string) {
   if (
     ["invoice.note_added", "invoice.note_updated", "invoice.note_deleted"].includes(event.action) &&
     event.metadata &&
@@ -109,7 +106,7 @@ function getActivityMessage(event: InvoiceActivityEvent) {
   if (event.action !== "invoice.payment_recorded" || !event.metadata || typeof event.metadata !== "object") return null;
   const metadata = event.metadata as { amountCents?: number; paidOn?: string; paymentMethod?: string };
   if (typeof metadata.amountCents !== "number" || !metadata.paidOn || !metadata.paymentMethod) return null;
-  return `Payment of ${formatCurrency(metadata.amountCents)} received on ${formatDate(metadata.paidOn)} through ${formatPaymentMethod(metadata.paymentMethod)}${event.actorLabel ? `. Recorded by ${event.actorLabel}` : ""}.`;
+  return `Payment of ${formatCurrency(metadata.amountCents, currency)} received on ${formatDate(metadata.paidOn)} through ${formatPaymentMethod(metadata.paymentMethod)}${event.actorLabel ? `. Recorded by ${event.actorLabel}` : ""}.`;
 }
 
 function ReversePaymentButton({ invoiceId, paymentId }: { invoiceId: number; paymentId: number }) {
@@ -375,7 +372,7 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                           </div>
                           <div className="rounded-md bg-white/10 p-3">
                             <p className="text-white/65">Balance</p>
-                            <p className="mt-1 text-lg font-bold">{formatCurrency(invoice.balanceCents)}</p>
+                            <p className="mt-1 text-lg font-bold">{formatCurrency(invoice.balanceCents, invoice.currencyCode)}</p>
                           </div>
                         </div>
                       </section>
@@ -511,10 +508,10 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                                     <td className="py-4 text-parcelis-gray">{item.description ?? "—"}</td>
                                     <td className="py-4 text-right text-parcelis-gray">{item.quantity}</td>
                                     <td className="py-4 text-right text-parcelis-gray">
-                                      {formatCurrency(item.rateCents)}
+                                      {formatCurrency(item.rateCents, invoice.currencyCode)}
                                     </td>
                                     <td className="py-4 text-right font-semibold text-parcelis-charcoal">
-                                      {formatCurrency(item.amountCents)}
+                                      {formatCurrency(item.amountCents, invoice.currencyCode)}
                                     </td>
                                   </tr>
                                 ))}
@@ -618,13 +615,13 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                             <div className="flex justify-between">
                               <dt className="text-parcelis-gray">Invoice total</dt>
                               <dd className="font-semibold text-parcelis-charcoal dark:text-white">
-                                {formatCurrency(invoice.amountCents)}
+                                {formatCurrency(invoice.amountCents, invoice.currencyCode)}
                               </dd>
                             </div>
                             <div className="flex justify-between">
                               <dt className="text-parcelis-gray">Paid</dt>
                               <dd className="font-semibold text-parcelis-charcoal dark:text-white">
-                                {formatCurrency(paidCents)}
+                                {formatCurrency(paidCents, invoice.currencyCode)}
                               </dd>
                             </div>
                             <div className="flex justify-between border-t border-parcelis-border pt-3 text-base">
@@ -632,7 +629,7 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                                 Remaining balance
                               </dt>
                               <dd className="font-bold text-parcelis-charcoal dark:text-white">
-                                {formatCurrency(invoice.balanceCents)}
+                                {formatCurrency(invoice.balanceCents, invoice.currencyCode)}
                               </dd>
                             </div>
                           </dl>
@@ -680,8 +677,8 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                                     <p className="mt-1 text-xs font-semibold text-parcelis-green">
                                       {event.subjectReference}
                                     </p>
-                                    {getActivityMessage(event) ? (
-                                      <p className="mt-1 text-parcelis-gray">{getActivityMessage(event)}</p>
+                                    {getActivityMessage(event, invoice.currencyCode) ? (
+                                      <p className="mt-1 text-parcelis-gray">{getActivityMessage(event, invoice.currencyCode)}</p>
                                     ) : null}
                                   </div>
                                   <time className="shrink-0 text-parcelis-gray">{formatDateTime(event.createdAt)}</time>
