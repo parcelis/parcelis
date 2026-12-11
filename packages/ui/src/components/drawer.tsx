@@ -104,6 +104,17 @@ export function DrawerTrigger({
   );
 }
 
+function getDrawerFocusableElements(content: HTMLDivElement | null) {
+  const selector =
+    "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe:not([tabindex='-1']), [tabindex]:not([tabindex='-1'])";
+  return Array.from(content?.querySelectorAll<HTMLElement>(selector) ?? []).filter(
+    (element) =>
+      element.getClientRects().length > 0 &&
+      !element.closest("[inert]") &&
+      !element.hasAttribute("data-drawer-focus-boundary"),
+  );
+}
+
 export function DrawerContent({
   children,
   className,
@@ -113,6 +124,12 @@ export function DrawerContent({
   const { onOpenChange, open, drawerId } = useDrawer();
   const contentRef = React.useRef<HTMLDivElement | null>(null);
   const [isPresent, setIsPresent] = React.useState(false);
+
+  function wrapFocus(fromStart: boolean) {
+    if (openDrawerIds.at(-1) !== drawerId) return;
+    const elements = getDrawerFocusableElements(contentRef.current);
+    (elements.at(fromStart ? -1 : 0) ?? contentRef.current)?.focus();
+  }
 
   React.useEffect(() => {
     if (open) {
@@ -127,12 +144,7 @@ export function DrawerContent({
   React.useEffect(() => {
     if (!open || !isPresent) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const selector =
-      "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe:not([tabindex='-1']), [tabindex]:not([tabindex='-1'])";
-    const focusableElements = () =>
-      Array.from(contentRef.current?.querySelectorAll<HTMLElement>(selector) ?? []).filter(
-        (element) => element.getClientRects().length > 0 && !element.closest("[inert]"),
-      );
+    const focusableElements = () => getDrawerFocusableElements(contentRef.current);
     const frame = window.requestAnimationFrame(() => {
       if (openDrawerIds.at(-1) === drawerId) (focusableElements()[0] ?? contentRef.current)?.focus();
     });
@@ -196,7 +208,9 @@ export function DrawerContent({
         )}
         role="dialog"
       >
+        <span data-drawer-focus-boundary className="sr-only" tabIndex={open ? 0 : -1} onFocus={() => wrapFocus(true)} />
         {children}
+        <span data-drawer-focus-boundary className="sr-only" tabIndex={open ? 0 : -1} onFocus={() => wrapFocus(false)} />
       </div>
     </div>
   );
