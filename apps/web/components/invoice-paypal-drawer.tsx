@@ -30,7 +30,7 @@ export function InvoicePayPalDrawer({
     mutationFn: (id: number) => apiClient.paypal.createLink.mutate({ invoiceId, tenantId: id }),
   });
   const token = createLink.data?.token ?? null;
-  const { invoice, loading, error, refresh } = usePayPalCheckout(token);
+  const { invoice, loading, error, retryable, refresh } = usePayPalCheckout(token);
   const onPaid = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["invoices"] });
     void queryClient.invalidateQueries({ queryKey: ["activityEvents"] });
@@ -115,6 +115,11 @@ export function InvoicePayPalDrawer({
             <p className="text-sm text-red-700" role="alert">
               {createLink.error?.message ?? error}
             </p>
+          ) : null}
+          {retryable ? (
+            <Button type="button" variant="secondary" className="min-w-40 self-start" onClick={() => void refresh()}>
+              Retry
+            </Button>
           ) : null}
           {copyStatus ? (
             <p className="text-sm" role="status">

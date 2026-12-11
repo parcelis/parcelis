@@ -36,7 +36,13 @@ type PayPalSdk = {
 
 export function usePayPalCheckout(token: string | null) {
   const requestNumber = useRef(0);
-  const [state, setState] = useState<{ token: string; invoice?: Checkout; error?: string; loading: boolean }>();
+  const [state, setState] = useState<{
+    token: string;
+    invoice?: Checkout;
+    error?: string;
+    retryable?: boolean;
+    loading: boolean;
+  }>();
 
   const refresh = useCallback(async () => {
     if (!token) return;
@@ -56,12 +62,16 @@ export function usePayPalCheckout(token: string | null) {
           message.toLowerCase().includes("invalid") ||
           message.toLowerCase().includes("expired") ||
           message.toLowerCase().includes("not found");
-        setState((previous) => ({
-          token,
-          invoice: terminal ? undefined : previous?.token === token ? previous.invoice : undefined,
-          loading: false,
-          error: terminal ? message : undefined,
-        }));
+        setState((previous) => {
+          const invoice = terminal || previous?.token !== token ? undefined : previous.invoice;
+          return {
+            token,
+            invoice,
+            loading: false,
+            error: terminal ? message : invoice ? undefined : "Unable to load this invoice. Try again.",
+            retryable: !terminal && !invoice,
+          };
+        });
       }
     }
   }, [token]);
@@ -74,7 +84,13 @@ export function usePayPalCheckout(token: string | null) {
   }, [token, refresh]);
 
   const current = state?.token === token ? state : undefined;
-  return { invoice: current?.invoice, error: current?.error, loading: current?.loading ?? Boolean(token), refresh };
+  return {
+    invoice: current?.invoice,
+    error: current?.error,
+    retryable: current?.retryable,
+    loading: current?.loading ?? Boolean(token),
+    refresh,
+  };
 }
 
 function PayPalMethods({
@@ -506,7 +522,7 @@ export function PayPalCheckout({
 }
 
 export function TenantPayPalInvoice({ token }: { token: string }) {
-  const { invoice, loading, error, refresh } = usePayPalCheckout(token);
+  const { invoice, loading, error, retryable, refresh } = usePayPalCheckout(token);
   return (
     <main className="relative min-h-dvh bg-parcelis-porcelain px-4 py-8 text-parcelis-charcoal dark:bg-[#071b2f] dark:text-white sm:px-6 sm:py-14">
       <div
@@ -556,6 +572,11 @@ export function TenantPayPalInvoice({ token }: { token: string }) {
               <p role="alert" className="text-sm text-red-700 dark:text-red-300">
                 {error}
               </p>
+            ) : null}
+            {retryable ? (
+              <Button type="button" variant="secondary" className="min-w-40 self-start" onClick={() => void refresh()}>
+                Retry
+              </Button>
             ) : null}
             {invoice ? <PayPalCheckout token={token} invoice={invoice} refresh={refresh} showSummary={false} /> : null}
           </CardContent>
