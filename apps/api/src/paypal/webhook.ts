@@ -62,13 +62,18 @@ export async function handlePayPalWebhook(
       where: { ...scope, ...merchantScope, environment: config.environment, archivedAt: null },
     });
     if (!merchant) return;
-    const status =
-      event.event_type === "MERCHANT.PARTNER-CONSENT.REVOKED"
-        ? { ready: false, cardsEnabled: false, revision: { increment: 1 } }
-        : await getMerchantStatus(config, merchant.trackingId, merchantId);
+    const revoked = event.event_type === "MERCHANT.PARTNER-CONSENT.REVOKED";
+    const status = revoked
+      ? { ready: false, cardsEnabled: false, revision: { increment: 1 } }
+      : await getMerchantStatus(config, merchant.trackingId, merchantId);
     if (status)
       await prisma.payPalMerchant.updateMany({
-        where: { organizationId: merchant.organizationId, trackingId: merchant.trackingId, archivedAt: null },
+        where: {
+          organizationId: merchant.organizationId,
+          trackingId: merchant.trackingId,
+          archivedAt: null,
+          ...(revoked ? {} : { revision: merchant.revision }),
+        },
         data: status,
       });
     return;

@@ -15,10 +15,12 @@ export async function POST(request: Request) {
   }
 
   const body = await request.text();
-  let receivedEvent: unknown = null;
+  let receivedEvent: unknown;
   try {
     receivedEvent = JSON.parse(body);
-  } catch {}
+  } catch {
+    return new Response(null, { status: 400 });
+  }
   const event = webhookSchema.safeParse(receivedEvent);
   if (!event.success) return new Response(null, { status: 400 });
   try {

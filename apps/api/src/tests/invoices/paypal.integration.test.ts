@@ -188,6 +188,7 @@ test(
     let captures = 0;
     let verifiedSeller = false;
     let verifiedTrackingId: string = trackingId;
+    let beforeSellerStatusReturns: (() => Promise<void>) | undefined;
     let onboardingOrganization = other.slug;
     t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
       const path = new URL(String(input)).pathname;
@@ -206,7 +207,7 @@ test(
           iss: config.clientId,
           payer_id: merchantId,
         });
-        return Response.json({
+        const response = Response.json({
           merchant_id: merchantId,
           tracking_id: verifiedSeller ? verifiedTrackingId : randomUUID(),
           payments_receivable: true,
@@ -222,6 +223,8 @@ test(
             },
           ],
         });
+        await beforeSellerStatusReturns?.();
+        return response;
       }
       if (path === "/v2/checkout/orders") {
         const body = JSON.parse(String(init?.body));
@@ -280,6 +283,30 @@ test(
     verifiedSeller = true;
     await staff.refresh({ trackingId, merchantId });
     assert.equal((await staff.settings()).connected, true);
+
+    const merchantBeforeRevocation = await prisma.payPalMerchant.update({
+      where: { organizationId: organization.id },
+      data: { cardsEnabled: true },
+    });
+    beforeSellerStatusReturns = () =>
+      handlePayPalWebhook(prisma, config, {
+        id: "consent-revoked",
+        event_type: "MERCHANT.PARTNER-CONSENT.REVOKED",
+        resource: { tracking_id: trackingId },
+      });
+    await handlePayPalWebhook(prisma, config, {
+      id: "onboarding-completed",
+      event_type: "MERCHANT.ONBOARDING.COMPLETED",
+      resource: { tracking_id: trackingId, merchant_id: merchantId },
+    });
+    beforeSellerStatusReturns = undefined;
+    const revokedMerchant = await prisma.payPalMerchant.findUniqueOrThrow({
+      where: { organizationId: organization.id },
+    });
+    assert.equal(revokedMerchant.ready, false);
+    assert.equal(revokedMerchant.cardsEnabled, false);
+    assert.equal(revokedMerchant.revision, merchantBeforeRevocation.revision + 1);
+    await staff.refresh({ trackingId, merchantId });
 
     const linkInput = { invoiceId: invoice.id, tenantId: tenant.id };
     await staff.saveGatewaySettings(noPaymentMethods);

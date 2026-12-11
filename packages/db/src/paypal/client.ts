@@ -1,19 +1,23 @@
 import { payPalErrorResponse, payPalOrderSchema, payPalTokenResponse } from "@parcelis/schemas";
 import type { OrganizationPayPalSettings } from "@prisma/client";
-import { resolvePayPalSecret, resolvePayPalSettings } from "./settings.ts";
+import { resolvePayPalCredentials, resolvePayPalSettings } from "./settings.ts";
 
 export { centsFromPayPal } from "@parcelis/schemas";
 
 export function getPayPalConnection(settings?: OrganizationPayPalSettings | null) {
-  const { environment, clientId, partnerAttributionId: attributionId } = resolvePayPalSettings(settings);
-  const secret = resolvePayPalSecret(settings);
-  if ((environment !== "sandbox" && environment !== "live") || !clientId || !secret || !attributionId) {
+  const { environment, partnerAttributionId: attributionId } = resolvePayPalSettings(settings);
+  const credentials = resolvePayPalCredentials(settings);
+  if (
+    (environment !== "sandbox" && environment !== "live") ||
+    !credentials?.clientId ||
+    !credentials.secret ||
+    !attributionId
+  ) {
     return null;
   }
   return {
     environment,
-    clientId,
-    secret,
+    ...credentials,
     attributionId,
     api: environment === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com",
   };

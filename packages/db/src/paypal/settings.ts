@@ -18,6 +18,18 @@ type SavedPayPalSettings = Pick<
 
 const override = (name: string) => process.env[name]?.trim() || undefined;
 
+export class PayPalConfigurationError extends Error {}
+
+function getPayPalCredentialOverride() {
+  const clientId = override("PAYPAL_CLIENT_ID");
+  const secret = override("PAYPAL_CLIENT_SECRET");
+  if (!clientId && !secret) return null;
+  if (!clientId || !secret) {
+    throw new PayPalConfigurationError("Set PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET together.");
+  }
+  return { clientId, secret };
+}
+
 function encryptionKey() {
   const key = Buffer.from(process.env.PAYPAL_SETTINGS_ENCRYPTION_KEY ?? "", "base64");
   if (key.length !== 32) throw new Error("PAYPAL_SETTINGS_ENCRYPTION_KEY must be a base64-encoded 32-byte key.");
@@ -48,7 +60,7 @@ export function resolvePayPalSettings(saved?: SavedPayPalSettings | null) {
   const cardsOverride = override("PAYPAL_ENABLE_CARDS");
   return {
     environment: override("PAYPAL_ENVIRONMENT") ?? saved?.environment,
-    clientId: override("PAYPAL_CLIENT_ID") ?? saved?.clientId,
+    clientId: getPayPalCredentialOverride()?.clientId ?? saved?.clientId,
     partnerMerchantId: override("PAYPAL_PARTNER_MERCHANT_ID") ?? saved?.partnerMerchantId,
     partnerAttributionId: override("PAYPAL_PARTNER_ATTRIBUTION_ID") ?? saved?.partnerAttributionId,
     webhookId: override("PAYPAL_WEBHOOK_ID") ?? saved?.webhookId,
@@ -61,7 +73,7 @@ export function resolvePayPalSettings(saved?: SavedPayPalSettings | null) {
 }
 
 export function hasPayPalSecretOverride() {
-  return Boolean(override("PAYPAL_CLIENT_SECRET"));
+  return Boolean(getPayPalCredentialOverride());
 }
 
 export async function getOrganizationPayPalSettings(
@@ -71,12 +83,13 @@ export async function getOrganizationPayPalSettings(
   return prisma.organizationPayPalSettings.findUnique({ where: { organizationId } });
 }
 
-export function resolvePayPalSecret(saved?: OrganizationPayPalSettings | null) {
-  const secretOverride = override("PAYPAL_CLIENT_SECRET");
-  if (secretOverride || !saved?.clientSecretCipher) return secretOverride;
+export function resolvePayPalCredentials(saved?: OrganizationPayPalSettings | null) {
+  const credentials = getPayPalCredentialOverride();
+  if (credentials) return credentials;
+  if (!saved?.clientSecretCipher) return null;
   try {
-    return decryptPayPalSecret(saved.organizationId, saved.clientSecretCipher);
+    return { clientId: saved.clientId, secret: decryptPayPalSecret(saved.organizationId, saved.clientSecretCipher) };
   } catch {
-    return undefined;
+    return null;
   }
 }
