@@ -1,0 +1,19 @@
+packages/db/prisma/migrations/20261211062000_invalidate_legacy_paypal_links/migration.sql
+  s_c1290187783145::t_198f09479ef5f4 1-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b57e450ad52a9904e6b410bc05d31e9614ffb249",
+  "prompts": {},
+  "sessions": {
+    "s_c1290187783145": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26351-f6ab-7d43-a60f-aaa483ffa6c8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
