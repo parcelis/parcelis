@@ -1,0 +1,19 @@
+apps/web/components/invoice-detail-view.tsx
+  s_c1290187783145::t_861a6f87a0a4c6 233-235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aceee3699cf657389848905f43b6cec714ff71d6",
+  "prompts": {},
+  "sessions": {
+    "s_c1290187783145": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26351-f6ab-7d43-a60f-aaa483ffa6c8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
