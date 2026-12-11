@@ -24,7 +24,14 @@ import {
 } from "@parcelis/ui";
 import { apiClient, queryKeys } from "./api-client";
 import { LoadingState } from "./loading-state";
-import { TenantDrawer, initialTenantFormState, type TenantFormState } from "./tenant-drawer";
+import { hasPermission } from "./property-access";
+import {
+  TenantDrawer,
+  initialTenantFormState,
+  toTenantUpdateInput,
+  type TenantFormState,
+} from "./tenant-drawer";
+import { TenantRerentalAssessment } from "./tenant-rerental-assessment";
 import { InvoiceRecordDrawer } from "./invoice-record-drawer";
 import { uploadTenantImage } from "./tenant-image-upload";
 import { entityUpdatedMessage } from "./toast-messages";
@@ -57,6 +64,12 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
   const [tenantForm, setTenantForm] = useState<TenantFormState>(initialTenantFormState);
   const [tenantImageFile, setTenantImageFile] = useState<File | null>(null);
   const queryClient = useQueryClient();
+  const currentUserQuery = useQuery({
+    queryKey: ["auth", "me"],
+    queryFn: () => apiClient.auth.me.query(),
+    enabled: open,
+  });
+  const canEditTenant = hasPermission(currentUserQuery.data?.permissions, "tenants", "edit");
   const tenantQuery = useQuery({
     queryKey: queryKeys.tenants.byId(tenantId ?? 0),
     queryFn: () => apiClient.tenants.byId.query({ id: tenantId! }),
@@ -64,7 +77,7 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
   });
   const updateTenantMutation = useMutation({
     mutationFn: async ({ imageFile, input }: { imageFile: File | null; input: TenantFormState & { id: number } }) => {
-      const updatedTenant = await apiClient.tenants.update.mutate(input);
+      const updatedTenant = await apiClient.tenants.update.mutate(toTenantUpdateInput(input.id, input));
       if (imageFile) await uploadTenantImage(input.id, imageFile);
       return updatedTenant;
     },
@@ -105,6 +118,8 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
       emergencyContactPhone: emergencyContact?.phone ?? "",
       accountStatus: tenant.accountStatus,
       insuranceStatus: tenant.insuranceStatus,
+      rentAgain: tenant.rentAgain ?? null,
+      rentAgainReason: tenant.rentAgainReason ?? "",
     });
     setTenantImageFile(null);
     setIsEditDrawerOpen(true);
@@ -124,7 +139,7 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
               <DrawerClose />
               <DrawerTitle>Tenant Lease Record</DrawerTitle>
             </div>
-            {tenantId ? (
+            {tenantId && canEditTenant ? (
               <Button className="min-w-40" onClick={openEditDrawer} variant="primary">
                 <PenLine className="h-4 w-4" />
                 Edit Tenant
@@ -177,12 +192,22 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
                       </div>
                     </div>
                   </div>
-                  <Card className="w-full shrink-0 sm:w-52">
-                    <CardContent className="py-3 sm:text-right">
-                      <p className="text-sm font-medium text-parcelis-gray">Insurance Status</p>
-                      <p className="mt-1 font-semibold capitalize text-parcelis-charcoal">
-                        {tenant.insuranceStatus.replaceAll("_", " ")}
-                      </p>
+                  <Card className="w-full shrink-0 sm:w-64">
+                    <CardContent className="space-y-3 py-3 sm:text-right">
+                      <div>
+                        <p className="text-sm font-medium text-parcelis-gray">Insurance Status</p>
+                        <p className="mt-1 font-semibold capitalize text-parcelis-charcoal">
+                          {tenant.insuranceStatus.replaceAll("_", " ")}
+                        </p>
+                      </div>
+                      <div className="border-t border-parcelis-border pt-3">
+                        <TenantRerentalAssessment
+                          rentAgain={tenant.rentAgain}
+                          rentAgainChangedAt={tenant.rentAgainChangedAt}
+                          rentAgainChangedByName={tenant.rentAgainChangedByName}
+                          rentAgainReason={tenant.rentAgainReason}
+                        />
+                      </div>
                     </CardContent>
                   </Card>
                 </section>
@@ -289,7 +314,8 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
         onSubmit={(form, imageFile) => {
           if (tenantId) updateTenantMutation.mutate({ input: { id: tenantId, ...form }, imageFile });
         }}
-        open={isEditDrawerOpen}
+        open={isEditDrawerOpen && canEditTenant}
+        showRentAgain={canEditTenant}
         submitLabel="Save Changes"
       />
       <InvoiceRecordDrawer

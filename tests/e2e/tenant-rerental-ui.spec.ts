@@ -1,0 +1,199 @@
+import type { BrowserContext } from "@playwright/test";
+import { expect, test } from "./fixtures/authenticated";
+
+function makePermissions(tenantEdit = true) {
+  return {
+    properties: { view: true },
+    leases: { view: true },
+    invoices: { view: true },
+    units: { view: true },
+    tenants: { view: true, edit: tenantEdit },
+  };
+}
+
+function makeTenant(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 101,
+    firstName: "Alice",
+    lastName: "Tenant",
+    email: "alice@example.test",
+    phone: "555-0101",
+    imageUrl: null,
+    accountStatus: "activated",
+    insuranceStatus: "active",
+    tenantStatus: "active",
+    archivedAt: null,
+    notes: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    rentAgain: null,
+    rentAgainReason: null,
+    rentAgainChangedAt: null,
+    rentAgainChangedById: null,
+    rentAgainChangedByName: null,
+    emergencyContacts: [],
+    leases: [],
+    ...overrides,
+  };
+}
+
+async function mockTenantApis(
+  context: BrowserContext,
+  options: {
+    tenantEdit?: boolean;
+    initialTenant: Record<string, unknown>;
+    failUpdate?: boolean;
+  },
+) {
+  let currentTenant = { ...options.initialTenant };
+  const updateInputs: Array<Record<string, unknown>> = [];
+
+  await context.route("**/trpc/**", async (route) => {
+    const url = new URL(route.request().url());
+    const procedures = decodeURIComponent(url.pathname.split("/trpc/")[1]!).split(",");
+    const isMutation = route.request().method() === "POST";
+
+    if (isMutation && procedures.includes("tenants.update")) {
+      const body = route.request().postDataJSON() as Record<string, unknown> | Record<string, unknown>[];
+      const rawInput = (
+        Array.isArray(body) ? body[0] : ((body["0"] as Record<string, unknown> | undefined) ?? body)
+      ) as Record<string, unknown>;
+      const input = (rawInput?.json as Record<string, unknown> | undefined) ?? rawInput;
+      updateInputs.push(input);
+
+      if (options.failUpdate) {
+        const errorPayload = {
+          error: {
+            message: "Unable to save tenant assessment.",
+            code: -32603,
+            data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500, path: "tenants.update" },
+          },
+        };
+        await route.fulfill({
+          status: 500,
+          json: url.searchParams.has("batch") ? [errorPayload] : errorPayload,
+        });
+        return;
+      }
+
+      currentTenant = {
+        ...currentTenant,
+        firstName: input.firstName ?? currentTenant.firstName,
+        lastName: input.lastName ?? currentTenant.lastName,
+        email: input.email ?? currentTenant.email,
+        phone: input.phone ?? currentTenant.phone,
+        accountStatus: input.accountStatus ?? currentTenant.accountStatus,
+        insuranceStatus: input.insuranceStatus ?? currentTenant.insuranceStatus,
+        rentAgain: input.rentAgain !== undefined ? input.rentAgain : currentTenant.rentAgain,
+        rentAgainReason:
+          input.rentAgain !== undefined ? (input.rentAgainReason ?? null) : currentTenant.rentAgainReason,
+        rentAgainChangedAt:
+          input.rentAgain !== undefined ? "2026-12-10T12:00:00.000Z" : currentTenant.rentAgainChangedAt,
+        rentAgainChangedById: input.rentAgain !== undefined ? 1 : currentTenant.rentAgainChangedById,
+        rentAgainChangedByName: input.rentAgain !== undefined ? "Manager User" : currentTenant.rentAgainChangedByName,
+      };
+      const result = { result: { data: currentTenant } };
+      await route.fulfill({ json: url.searchParams.has("batch") ? [result] : result });
+      return;
+    }
+
+    const results = procedures.map((procedure) => {
+      if (procedure === "auth.me") {
+        return { result: { data: { user: { id: 1, name: "Manager User", role: "property_manager" }, permissions: makePermissions(options.tenantEdit ?? true) } } };
+      }
+      if (procedure === "organizations.active") {
+        return { result: { data: null } };
+      }
+      if (procedure === "tenants.byId") {
+        return { result: { data: currentTenant } };
+      }
+      return { result: { data: [] } };
+    });
+
+    await route.fulfill({ json: url.searchParams.has("batch") ? results : results[0] });
+  });
+
+  return { updateInputs };
+}
+
+test("unset tenant shows Not assessed, leaves radio unselected, and requires reason for Review", async ({
+  context,
+  page,
+}) => {
+  const { updateInputs } = await mockTenantApis(context, {
+    initialTenant: makeTenant(),
+  });
+
+  await page.goto("/tenants/101");
+  await expect(page.getByText("Eligible to re-rent")).toBeVisible();
+  await expect(page.getByText("Not assessed")).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit Tenant" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "Yes" })).not.toBeChecked();
+  await expect(dialog.getByRole("radio", { name: "No" })).not.toBeChecked();
+  await expect(dialog.getByRole("radio", { name: "Review" })).not.toBeChecked();
+
+  await dialog.getByRole("radio", { name: "Review" }).click();
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await expect(
+    dialog.getByText("A reason is required when Eligible to re-rent is set to Review."),
+  ).toBeVisible();
+
+  await dialog.getByLabel(/Re-rental Reason/).fill("Verify ledger balance before re-renting");
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+
+  await expect(dialog).toHaveCount(0);
+  expect(updateInputs).toHaveLength(1);
+  expect(updateInputs[0]).toMatchObject({
+    rentAgain: "REVIEW",
+    rentAgainReason: "Verify ledger balance before re-renting",
+  });
+  const contactCard = page.locator("div, section").filter({ hasText: /^Contact Information/ }).first();
+  await expect(contactCard.getByText("Review", { exact: true })).toBeVisible();
+  await expect(contactCard.getByText("Verify ledger balance before re-renting")).toBeVisible();
+  await expect(contactCard.getByText(/Updated .* by Manager User/)).toBeVisible();
+});
+
+test("failed save keeps drawer open and preserves re-rental input", async ({ context, page }) => {
+  await mockTenantApis(context, {
+    initialTenant: makeTenant(),
+    failUpdate: true,
+  });
+
+  await page.goto("/tenants/101");
+  await expect(page.getByText("Eligible to re-rent")).toBeVisible();
+  await page.getByRole("button", { name: "Edit Tenant" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("radio", { name: "No" }).click();
+  await dialog.getByLabel(/Re-rental Reason/).fill("Unpaid damages");
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Unable to save tenant assessment.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Tenant Details" }).click();
+  await expect(dialog.getByRole("radio", { name: "No" })).toBeChecked();
+  await expect(dialog.getByLabel(/Re-rental Reason/)).toHaveValue("Unpaid damages");
+});
+
+test("read-only staff can view assessment without edit controls", async ({ context, page }) => {
+  await mockTenantApis(context, {
+    tenantEdit: false,
+    initialTenant: makeTenant({
+      rentAgain: "YES",
+      rentAgainReason: "Always paid on time",
+      rentAgainChangedAt: "2026-12-01T00:00:00.000Z",
+      rentAgainChangedById: 2,
+      rentAgainChangedByName: "Admin User",
+    }),
+  });
+
+  await page.goto("/tenants/101");
+  await expect(page.getByText("Yes", { exact: true })).toBeVisible();
+  await expect(page.getByText("Always paid on time")).toBeVisible();
+  await expect(page.getByText(/Updated .* by Admin User/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit Tenant" })).toHaveCount(0);
+});

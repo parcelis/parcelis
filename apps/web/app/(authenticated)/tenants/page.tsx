@@ -50,7 +50,12 @@ import {
 import { apiClient, isProtectedTenantHistoryError, queryKeys } from "../../../components/api-client";
 import { LoadingState } from "../../../components/loading-state";
 import { NotesDrawer } from "../../../components/notes-drawer";
-import { TenantDrawer, initialTenantFormState, type TenantFormState } from "../../../components/tenant-drawer";
+import {
+  TenantDrawer,
+  initialTenantFormState,
+  toTenantUpdateInput,
+  type TenantFormState,
+} from "../../../components/tenant-drawer";
 import { deleteTenantImage, uploadTenantImage } from "../../../components/tenant-image-upload";
 import {
   entityArchivedMessage,
@@ -175,6 +180,7 @@ export default function TenantsPage() {
     queryFn: () => apiClient.auth.me.query(),
   });
   const canViewLeases = hasPermission(currentUserQuery.data?.permissions, "leases", "view");
+  const canEditTenants = hasPermission(currentUserQuery.data?.permissions, "tenants", "edit");
   const canArchiveTenants = hasPermission(currentUserQuery.data?.permissions, "tenants", "archive");
   const tenantsQuery = useQuery({
     queryKey: queryKeys.tenants.list,
@@ -232,7 +238,7 @@ export default function TenantsPage() {
   });
   const updateTenantMutation = useMutation({
     mutationFn: async ({ imageFile, input }: { imageFile: File | null; input: TenantFormState & { id: number } }) => {
-      const tenant = await apiClient.tenants.update.mutate(input);
+      const tenant = await apiClient.tenants.update.mutate(toTenantUpdateInput(input.id, input));
       if (imageFile) await uploadTenantImage(input.id, imageFile);
       return tenant;
     },
@@ -344,6 +350,8 @@ export default function TenantsPage() {
       emergencyContactPhone: emergencyContact?.phone ?? "",
       accountStatus: tenant.accountStatus,
       insuranceStatus: tenant.insuranceStatus,
+      rentAgain: tenant.rentAgain ?? null,
+      rentAgainReason: tenant.rentAgainReason ?? "",
     });
     setTenantImageFile(null);
     setIsTenantDrawerOpen(true);
@@ -464,6 +472,7 @@ export default function TenantsPage() {
           }
         }}
         open={isTenantDrawerOpen}
+        showRentAgain={Boolean(editTenant) && canEditTenants}
         submitLabel={editTenant ? "Save" : "Add Tenant"}
       />
       <NotesDrawer

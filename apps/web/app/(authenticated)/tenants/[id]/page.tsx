@@ -57,7 +57,13 @@ import {
 } from "@parcelis/ui";
 import { apiClient, isProtectedTenantHistoryError, queryKeys } from "../../../../components/api-client";
 import { deleteTenantImage, uploadTenantImage } from "../../../../components/tenant-image-upload";
-import { TenantDrawer, initialTenantFormState, type TenantFormState } from "../../../../components/tenant-drawer";
+import {
+  TenantDrawer,
+  initialTenantFormState,
+  toTenantUpdateInput,
+  type TenantFormState,
+} from "../../../../components/tenant-drawer";
+import { TenantRerentalAssessment } from "../../../../components/tenant-rerental-assessment";
 import { LoadingState } from "../../../../components/loading-state";
 import { LeaseTenantList } from "../../../../components/lease-tenant-list";
 import { NotesDrawer } from "../../../../components/notes-drawer";
@@ -174,7 +180,7 @@ export default function TenantDetailPage() {
   });
   const updateTenantMutation = useMutation({
     mutationFn: async ({ imageFile, input }: { imageFile: File | null; input: TenantFormState & { id: number } }) => {
-      const updatedTenant = await apiClient.tenants.update.mutate(input);
+      const updatedTenant = await apiClient.tenants.update.mutate(toTenantUpdateInput(input.id, input));
       if (imageFile) await uploadTenantImage(input.id, imageFile);
       return updatedTenant;
     },
@@ -274,6 +280,8 @@ export default function TenantDetailPage() {
       emergencyContactPhone: tenantEmergencyContact?.phone ?? "",
       accountStatus: tenant.accountStatus,
       insuranceStatus: tenant.insuranceStatus,
+      rentAgain: tenant.rentAgain ?? null,
+      rentAgainReason: tenant.rentAgainReason ?? "",
     });
     setTenantImageFile(null);
     setIsTenantDrawerOpen(true);
@@ -426,6 +434,7 @@ export default function TenantDetailPage() {
           })
         }
         open={isTenantDrawerOpen && canEditTenant}
+        showRentAgain={canEditTenant}
         submitLabel="Save"
       />
       <NotesDrawer
@@ -913,6 +922,12 @@ export default function TenantDetailPage() {
                           <p className="font-semibold text-parcelis-charcoal">{formatDate(tenant.archivedAt)}</p>
                         </div>
                       ) : null}
+                      <TenantRerentalAssessment
+                        rentAgain={tenant.rentAgain}
+                        rentAgainChangedAt={tenant.rentAgainChangedAt}
+                        rentAgainChangedByName={tenant.rentAgainChangedByName}
+                        rentAgainReason={tenant.rentAgainReason}
+                      />
                     </div>
                     <div className="mt-auto border-t border-parcelis-border pt-4">
                       <p className="text-parcelis-gray">Emergency Contact</p>
