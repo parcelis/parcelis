@@ -295,6 +295,7 @@ model User {
   organizationMemberships OrganizationMembership[]
   createdApiTokens        ApiToken[] @relation("ApiTokenCreator")
   revokedApiTokens        ApiToken[] @relation("ApiTokenRevoker")
+  tenantRentAgainChanges  Tenant[] @relation("TenantRentAgainAuthor")
   defaultOrganization     Organization?            @relation("UserDefaultOrganization", fields: [defaultOrganizationId], references: [id], onDelete: SetNull)
 
   @@index([defaultOrganizationId])
@@ -494,31 +495,43 @@ model UnitAmenity {
   @@index([optionId])
 }
 
+enum RentAgain {
+  YES
+  NO
+  REVIEW
+}
+
 model Tenant {
-  id                  Int                   @id @default(autoincrement())
-  organizationId      Int
-  firstName           String
-  lastName            String
-  email               String
-  phone               String?
-  imageObjectKey      String?
-  accountStatus       TenantAccountStatus   @default(invitation_pending)
-  insuranceStatus     TenantInsuranceStatus @default(not_on_file)
-  archivedAt          DateTime?
-  legacyNotes         String?               @map("notes")
-  legacyNoteId        Int?
-  legacyNote          Note?                 @relation("TenantLegacyNote", fields: [id, legacyNoteId], references: [tenantId, id], onDelete: SetNull)
-  emergencyContacts   EmergencyContact[]
-  leases              LeaseTenant[]         @relation("LeaseTenant")
-  invoices            Invoice[]             @relation("InvoiceTenant")
-  invoiceRecipients   InvoiceRecipient[]    @relation("InvoiceRecipient")
-  paymentsMade        Invoice[]             @relation("InvoicePaidByTenant")
-  invoicePayments     InvoicePayment[]
-  notes               Note[]
-  maintenanceRequests MaintenanceTicket[]   @relation("MaintenanceRequesterTenant")
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
-  organization        Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  id                     Int                   @id @default(autoincrement())
+  organizationId         Int
+  firstName              String
+  lastName               String
+  email                  String
+  phone                  String?
+  imageObjectKey         String?
+  accountStatus          TenantAccountStatus   @default(invitation_pending)
+  insuranceStatus        TenantInsuranceStatus @default(not_on_file)
+  archivedAt             DateTime?
+  legacyNotes            String?               @map("notes")
+  legacyNoteId           Int?
+  legacyNote             Note?                 @relation("TenantLegacyNote", fields: [id, legacyNoteId], references: [tenantId, id], onDelete: SetNull)
+  rentAgain              RentAgain?
+  rentAgainReason        String?
+  rentAgainChangedAt     DateTime?
+  rentAgainChangedById   Int?
+  rentAgainChangedByName String?
+  rentAgainChangedBy     User?                 @relation("TenantRentAgainAuthor", fields: [rentAgainChangedById], references: [id], onDelete: SetNull)
+  emergencyContacts      EmergencyContact[]
+  leases                 LeaseTenant[]         @relation("LeaseTenant")
+  invoices               Invoice[]             @relation("InvoiceTenant")
+  invoiceRecipients      InvoiceRecipient[]    @relation("InvoiceRecipient")
+  paymentsMade           Invoice[]             @relation("InvoicePaidByTenant")
+  invoicePayments        InvoicePayment[]
+  notes                  Note[]
+  maintenanceRequests    MaintenanceTicket[]   @relation("MaintenanceRequesterTenant")
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+  organization           Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
   @@unique([id, legacyNoteId])
   @@unique([organizationId, id])

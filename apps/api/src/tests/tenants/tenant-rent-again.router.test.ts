@@ -1,0 +1,182 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Prisma } from "@parcelis/db";
+import { updateTenantInputSchema, rentAgainValues } from "@parcelis/schemas";
+import { appRouter } from "../../router/app.router";
+import type { Context } from "../../router/context";
+
+const details = {
+  firstName: "Jane",
+  lastName: "Doe",
+  email: "jane@example.test",
+  accountStatus: "invitation_pending" as const,
+  insuranceStatus: "not_on_file" as const,
+};
+function harness({ denied = false, denyView = false, foreign = false, conflict = false } = {}) {
+  const stored = {
+    id: 42,
+    organizationId: 7,
+    ...details,
+    imageObjectKey: null,
+    archivedAt: null,
+    legacyNotes: null,
+    legacyNoteId: null,
+    emergencyContacts: [],
+    leases: [],
+    rentAgain: null as "YES" | "NO" | "REVIEW" | null,
+    rentAgainReason: null as string | null,
+    rentAgainChangedById: null as number | null,
+    rentAgainChangedByName: null as string | null,
+    rentAgainChangedAt: null as Date | null,
+  };
+  let writes = 0;
+  const checkScope = (where: Record<string, unknown>) => {
+    assert.equal(where.organizationId, 7);
+    if (foreign)
+      throw new Prisma.PrismaClientKnownRequestError("Not found", {
+        code: "P2025",
+        clientVersion: Prisma.prismaVersion.client,
+      });
+  };
+  const database = {
+    rolePermission: {
+      findUnique: async () => ({ canView: !denyView, canEdit: !denied }),
+      findMany: async () => [{ resource: "tenants", canView: !denyView, canEdit: !denied }],
+    },
+    tenant: {
+      findFirstOrThrow: async ({ where }: { where: Record<string, unknown> }) => {
+        checkScope(where);
+        return { ...stored };
+      },
+      findFirst: async ({ where }: { where: Record<string, unknown> }) => {
+        checkScope(where);
+        return { ...stored };
+      },
+      findMany: async ({ where }: { where: Record<string, unknown> }) => {
+        checkScope(where);
+        return [{ ...stored }];
+      },
+      update: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+        checkScope(where);
+        writes++;
+        Object.assign(stored, data);
+        return { ...stored };
+      },
+    },
+  };
+  const prisma = {
+    ...database,
+    $transaction: async (callback: (tx: typeof database) => Promise<unknown>, options: unknown) => {
+      assert.deepEqual(options, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      if (conflict)
+        throw new Prisma.PrismaClientKnownRequestError("Serialization failure", {
+          code: "P2034",
+          clientVersion: Prisma.prismaVersion.client,
+        });
+      return callback(database);
+    },
+  };
+  const caller = appRouter.createCaller({
+    prisma,
+    session: { user: { id: 3, name: "Staff member", role: denied || denyView ? "property_manager" : "administrator" } },
+    organization: { organizationId: 7, organization: { timeZone: "UTC" } },
+  } as unknown as Context);
+  return { caller, stored, writes: () => writes };
+}
+
+for (const rentAgain of rentAgainValues) {
+  test(`staff can save and read ${rentAgain} with server-authored metadata`, async () => {
+    const { caller } = harness();
+    const before = Date.now();
+    const result = await caller.tenants.update({
+      id: 42,
+      ...details,
+      rentAgain,
+      rentAgainReason: rentAgain === "REVIEW" ? "  Check prior references  " : undefined,
+      // Unknown client-supplied metadata must not influence the stored audit fields.
+      ...{ rentAgainChangedById: 99, rentAgainChangedByName: "Forged", rentAgainChangedAt: new Date(0) },
+    });
+    assert.equal(result.rentAgain, rentAgain);
+    assert.equal(result.rentAgainReason, rentAgain === "REVIEW" ? "Check prior references" : null);
+    assert.equal(result.rentAgainChangedById, 3);
+    assert.equal(result.rentAgainChangedByName, "Staff member");
+    assert.ok(result.rentAgainChangedAt! >= new Date(before));
+    assert.ok(result.rentAgainChangedAt! <= new Date());
+    assert.equal((await caller.tenants.byId({ id: 42 }))?.rentAgain, rentAgain);
+    assert.equal((await caller.tenants.list())[0]?.rentAgain, rentAgain);
+  });
+}
+for (const rentAgainReason of [undefined, null, "", "  \t\n"]) {
+  test(`REVIEW rejects missing or blank reason ${JSON.stringify(rentAgainReason)}`, async () => {
+    const { caller, writes } = harness();
+    await assert.rejects(caller.tenants.update({ id: 42, ...details, rentAgain: "REVIEW", rentAgainReason }), {
+      code: "BAD_REQUEST",
+    });
+    assert.equal(writes(), 0);
+  });
+}
+
+test("unrelated edits and identical assessments preserve last-change metadata", async () => {
+  const { caller, stored } = harness();
+  await caller.tenants.update({ id: 42, ...details, rentAgain: "REVIEW", rentAgainReason: "References" });
+  const original = { ...stored };
+  await caller.tenants.update({ id: 42, ...details, phone: "555-0100" });
+  assert.equal(stored.rentAgain, original.rentAgain);
+  assert.equal(stored.rentAgainReason, original.rentAgainReason);
+  assert.equal(stored.rentAgainChangedAt, original.rentAgainChangedAt);
+  assert.equal(stored.rentAgainChangedById, original.rentAgainChangedById);
+  await caller.tenants.update({ id: 42, ...details, rentAgain: "REVIEW", rentAgainReason: " References " });
+  assert.equal(stored.rentAgainChangedAt, original.rentAgainChangedAt);
+});
+
+test("reason changes are audited and an explicit null clears the assessment", async () => {
+  const { caller, stored } = harness();
+  await caller.tenants.update({ id: 42, ...details, rentAgain: "REVIEW", rentAgainReason: "References" });
+  stored.rentAgainChangedAt = new Date(0);
+  await caller.tenants.update({ id: 42, ...details, rentAgain: "REVIEW", rentAgainReason: "Updated references" });
+  assert.equal(stored.rentAgainReason, "Updated references");
+  assert.ok(stored.rentAgainChangedAt! > new Date(0));
+  await caller.tenants.update({ id: 42, ...details, rentAgain: null });
+  assert.equal(stored.rentAgain, null);
+  assert.equal(stored.rentAgainReason, null);
+  assert.equal(stored.rentAgainChangedById, 3);
+});
+
+test("assessment validation rejects invalid decisions, orphaned reasons, and reasons for unset decisions", () => {
+  for (const assessment of [
+    { rentAgain: "MAYBE" },
+    { rentAgainReason: "Orphan" },
+    { rentAgain: null, rentAgainReason: "Orphan" },
+  ]) {
+    assert.equal(updateTenantInputSchema.safeParse({ id: 42, ...details, ...assessment }).success, false);
+  }
+});
+
+test("view permission does not grant permission to change an assessment", async () => {
+  const { caller, writes } = harness({ denied: true });
+  await assert.rejects(caller.tenants.update({ id: 42, ...details, rentAgain: "NO" }), { code: "FORBIDDEN" });
+  assert.equal((await caller.tenants.byId({ id: 42 }))?.id, 42);
+  assert.equal((await caller.tenants.list()).length, 1);
+  assert.equal(writes(), 0);
+});
+
+test("tenant view permission gates assessment reads", async () => {
+  const { caller } = harness({ denyView: true });
+  await assert.rejects(caller.tenants.byId({ id: 42 }), { code: "FORBIDDEN" });
+  await assert.rejects(caller.tenants.list(), { code: "FORBIDDEN" });
+});
+
+test("a tenant outside the organization cannot be changed", async () => {
+  const { caller, writes } = harness({ foreign: true });
+  await assert.rejects(caller.tenants.update({ id: 42, ...details, rentAgain: "NO" }));
+  assert.equal(writes(), 0);
+});
+
+test("serialization conflicts return a retryable conflict", async () => {
+  const { caller, writes } = harness({ conflict: true });
+  await assert.rejects(caller.tenants.update({ id: 42, ...details, rentAgain: "YES" }), {
+    code: "CONFLICT",
+    message: /refresh and try again/,
+  });
+  assert.equal(writes(), 0);
+});

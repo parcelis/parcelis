@@ -571,12 +571,21 @@ export const propertyUnitMetricsSchema = propertySchema.pick({ unitCount: true }
     .describe("Number of unarchived units with an active or notice lease. Null when occupancy is unavailable."),
 });
 
+export const rentAgainValues = ["YES", "NO", "REVIEW"] as const;
+export const rentAgainSchema = z.enum(rentAgainValues);
+export type RentAgain = z.infer<typeof rentAgainSchema>;
+
 export const tenantSchema = z.object({
   id: idSchema,
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   email: z.string().email(),
   phone: z.string().optional(),
+  rentAgain: rentAgainSchema.nullable(),
+  rentAgainReason: z.string().nullable(),
+  rentAgainChangedAt: z.coerce.date().nullable(),
+  rentAgainChangedById: idSchema.nullable(),
+  rentAgainChangedByName: z.string().nullable(),
 });
 
 export const leaseStatusValues = ["draft", "scheduled", "active", "notice", "ended"] as const;
@@ -1318,7 +1327,7 @@ export const updateEmergencyContactInputSchema = z.object({
   phone: z.string().trim().optional(),
 });
 
-export const updateTenantInputSchema = z.object({
+const tenantDetailsInputSchema = z.object({
   id: idSchema,
   firstName: z.string().trim().min(1),
   lastName: z.string().trim().min(1),
@@ -1331,9 +1340,36 @@ export const updateTenantInputSchema = z.object({
   insuranceStatus: z.enum(["active", "expired", "not_on_file"]),
 });
 
-export const createTenantInputSchema = updateTenantInputSchema.omit({
-  id: true,
-});
+export const createTenantInputSchema = tenantDetailsInputSchema.omit({ id: true });
+
+export const updateTenantInputSchema = tenantDetailsInputSchema
+  .extend({
+    rentAgain: rentAgainSchema.nullable().optional(),
+    rentAgainReason: z.string().trim().max(2000).nullable().optional(),
+  })
+  .superRefine((input, ctx) => {
+    if (input.rentAgain === "REVIEW" && !input.rentAgainReason) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["rentAgainReason"],
+        message: "A reason is required when the re-rental status is REVIEW.",
+      });
+    }
+    if (input.rentAgain === undefined && input.rentAgainReason !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["rentAgain"],
+        message: "Provide the re-rental status when updating its reason.",
+      });
+    }
+    if (input.rentAgain === null && input.rentAgainReason) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["rentAgainReason"],
+        message: "An unset re-rental status cannot have a reason.",
+      });
+    }
+  });
 
 export const tenantNotesInputSchema = z.object({
   id: idSchema,
