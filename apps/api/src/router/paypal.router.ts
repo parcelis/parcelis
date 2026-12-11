@@ -199,11 +199,19 @@ export const paypalRouter = router({
     await ctx.prisma.$transaction(
       async (tx) => {
         const saved = await getOrganizationPayPalSettings(tx, organizationId);
-        if (!clientSecretCipher && !resolvePayPalCredentials(saved)) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the PayPal client secret." });
-        }
         const previous = resolvePayPalSettings(saved);
         const next = resolvePayPalSettings(sanitizedFields);
+        if (!clientSecretCipher && !resolvePayPalSettings().clientId) {
+          if (!resolvePayPalCredentials(saved)) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the PayPal client secret." });
+          }
+          if (previous.clientId !== next.clientId || previous.environment !== next.environment) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "Enter the client secret for the new PayPal app or mode.",
+            });
+          }
+        }
         if (
           previous.environment !== next.environment ||
           previous.clientId !== next.clientId ||

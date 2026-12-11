@@ -724,6 +724,10 @@ test(
     assert.equal(organizationConfig?.secret, credentials.clientSecret);
     assert.equal(organizationConfig?.webhookId, credentials.webhookId);
     assert.equal(await getOrganizationPayPalConfig(prisma, other.id), null);
+    await assert.rejects(
+      staff.saveGatewaySettings({ ...credentials, clientId: "replacement-client", clientSecret: undefined }),
+      { code: "BAD_REQUEST", message: /client secret for the new PayPal app/ },
+    );
     await staff.saveGatewaySettings({ ...credentials, clientSecret: undefined, webhookId: "new-webhook-id" });
     assert.equal((await getOrganizationPayPalConfig(prisma, organization.id))?.secret, credentials.clientSecret);
     assert.equal((await staff.settings()).friendlyName, "Rent payments");
