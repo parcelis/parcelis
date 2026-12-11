@@ -409,8 +409,13 @@ export const paypalRouter = router({
       select: { id: true, linkId: true, gatewayAccountId: true, gatewayEnvironment: true, status: true },
     });
     for (const order of orders) {
-      const status = await recoverOrder(ctx.prisma, config, order).catch(checkoutError);
-      if (status) return status;
+      try {
+        const status = await recoverOrder(ctx.prisma, config, order);
+        if (status) return status;
+      } catch (error) {
+        if (error instanceof PayPalCheckoutError && error.code === "CONFLICT" && !error.retryable) continue;
+        checkoutError(error);
+      }
     }
     return null;
   }),
