@@ -82,7 +82,12 @@ function getQueues() {
       maxRetriesPerRequest: 1,
       retryStrategy: (attempt: number) => Math.min(attempt * 500, 2_000),
     };
-    queues = [queueNames.accountNotifications, queueNames.leasingNotifications, queueNames.webhooks].map((name) => {
+    queues = [
+      queueNames.accountNotifications,
+      queueNames.leasingNotifications,
+      queueNames.webhooks,
+      queueNames.billingNotifications,
+    ].map((name) => {
       const queue = new Queue(name, { connection });
       queue.on("error", () => {});
       return queue;
@@ -312,12 +317,15 @@ export async function checkBackgroundServices() {
     const deadline = createProbeDeadline(checkTimeoutMs - 500);
     const signal = AbortSignal.any([parentSignal, deadline.signal]);
     try {
-      for (const queue of getQueues()) {
-        const redis = await abortable(() => queue.getBackend().client, signal);
-        if (!(await abortable(() => redis.get(workerHeartbeatKey(queue.name)), signal)))
-          throw new Error("Missing heartbeat");
-        await probeQueueJob(queue.name, healthJobName, 1_500, signal);
-      }
+      const results = await Promise.allSettled(
+        getQueues().map(async (queue) => {
+          const redis = await abortable(() => queue.getBackend().client, signal);
+          if (!(await abortable(() => redis.get(workerHeartbeatKey(queue.name)), signal)))
+            throw new Error("Missing heartbeat");
+          await probeQueueJob(queue.name, healthJobName, 1_500, signal);
+        }),
+      );
+      if (results.some(({ status }) => status === "rejected")) throw new Error("A processing queue is unavailable.");
     } finally {
       deadline.dispose();
     }
