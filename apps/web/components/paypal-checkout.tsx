@@ -45,7 +45,7 @@ export function usePayPalCheckout(token: string | null) {
   }>();
 
   const refresh = useCallback(async () => {
-    if (!token) return;
+    if (!token) return false;
     const request = ++requestNumber.current;
     setState((previous) => ({
       token,
@@ -54,7 +54,9 @@ export function usePayPalCheckout(token: string | null) {
     }));
     try {
       const invoice = await apiClient.paypal.checkout.mutate({ token });
-      if (requestNumber.current === request) setState({ token, invoice, loading: false });
+      if (requestNumber.current !== request) return false;
+      setState({ token, invoice, loading: false });
+      return true;
     } catch (error) {
       if (requestNumber.current === request) {
         const message = error instanceof Error ? error.message : "Unable to load this invoice.";
@@ -73,6 +75,7 @@ export function usePayPalCheckout(token: string | null) {
           };
         });
       }
+      return false;
     }
   }, [token]);
 
@@ -104,7 +107,7 @@ function PayPalMethods({
   invoice: Checkout & { checkout: NonNullable<Checkout["checkout"]> };
   amountCents: number;
   onPayment: (orderId: string) => Promise<void>;
-  onRefresh: () => Promise<void>;
+  onRefresh: () => Promise<boolean>;
 }) {
   const namespace = `parcelisPayPal${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const wallet = useRef<HTMLDivElement>(null);
@@ -366,11 +369,12 @@ export function PayPalCheckout({
 }: {
   token: string;
   invoice: Checkout;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<boolean>;
   onPaid?: () => void;
   showSummary?: boolean;
 }) {
   const [confirmationError, setConfirmationError] = useState<{ orderId: string; message: string } | null>(null);
+  const [awaitingRefresh, setAwaitingRefresh] = useState<{ completed: boolean }>();
   const [confirming, setConfirming] = useState(false);
   const [customAmount, setCustomAmount] = useState<{ balanceCents: number; value: string }>();
   const amountId = useId();
@@ -386,8 +390,12 @@ export function PayPalCheckout({
     async (orderId: string) => {
       setConfirming(true);
       setConfirmationError(null);
+      setAwaitingRefresh(undefined);
       try {
         const { status } = await apiClient.paypal.confirm.mutate({ token, orderId });
+        if (status === "completed" || status === "pending" || status === "capturing") {
+          setAwaitingRefresh({ completed: status === "completed" });
+        }
         if (status === "failed")
           setConfirmationError({ orderId, message: "PayPal could not complete the payment. Try again." });
       } catch {
@@ -396,7 +404,7 @@ export function PayPalCheckout({
           message: "Unable to confirm the payment. Check its status before paying again.",
         });
       } finally {
-        await refresh();
+        if (await refresh()) setAwaitingRefresh(undefined);
         setConfirming(false);
       }
     },
@@ -407,7 +415,7 @@ export function PayPalCheckout({
     if (order?.status === "completed") onPaid?.();
   }, [onPaid, order?.id, order?.status]);
 
-  const shouldPoll = Boolean(pending || checkout || invoice.processing) && !confirming;
+  const shouldPoll = Boolean(pending || checkout || invoice.processing || awaitingRefresh) && !confirming;
   useEffect(() => {
     if (!shouldPoll) return;
     let active = true;
@@ -415,8 +423,11 @@ export function PayPalCheckout({
 
     function schedulePoll() {
       timer = window.setTimeout(async () => {
-        await refresh();
-        if (active) schedulePoll();
+        const refreshed = await refresh();
+        if (active) {
+          if (refreshed) setAwaitingRefresh(undefined);
+          schedulePoll();
+        }
       }, 5000);
     }
 
@@ -446,7 +457,7 @@ export function PayPalCheckout({
           </div>
         </dl>
       ) : null}
-      {order?.status === "completed" ? (
+      {!awaitingRefresh && order?.status === "completed" ? (
         <div className="flex flex-col gap-1 text-sm" role="status">
           <p className="font-semibold">Payment received</p>
           <p>{formatCurrency(order.amountCents, invoice.currency)} paid through PayPal.</p>
@@ -465,6 +476,10 @@ export function PayPalCheckout({
       ) : null}
       {confirming ? (
         <LoadingState label="Confirming payment…" />
+      ) : awaitingRefresh ? (
+        <p className="text-sm" role="status">
+          {awaitingRefresh.completed ? "Payment received. Updating the invoice balance…" : "PayPal is processing your payment."}
+        </p>
       ) : pending ? (
         <p className="text-sm" role="status">
           PayPal is processing your {formatCurrency(order.amountCents, currency)} payment.
