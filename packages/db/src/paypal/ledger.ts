@@ -346,6 +346,10 @@ export async function applyAdjustment(
 
     const reason = adjustment.reversal ? "PayPal reversed the payment." : "PayPal refunded the payment.";
     const full = amountCents === payment.amountCents;
+    const reservation = await tx.invoicePaymentReservation.findUnique({
+      where: { invoiceId: invoice.id },
+      select: { orderId: true },
+    });
     await tx.invoicePaymentAdjustment.create({ data: { id: adjustment.id, orderId: order.id, amountCents } });
     await tx.invoicePayment.update({
       where: { id: payment.id },
@@ -353,6 +357,8 @@ export async function applyAdjustment(
         ? { reversedAt: new Date(), reversedByName: "PayPal", reversalReason: reason }
         : { amountCents: { decrement: amountCents } },
     });
+    // Keep the same order reserved as the invoice balance changes within this transaction.
+    if (reservation) await tx.invoicePaymentReservation.delete({ where: { invoiceId: invoice.id } });
     await tx.invoice.update({
       where: { id: invoice.id },
       data: {
@@ -366,6 +372,11 @@ export async function applyAdjustment(
         ),
       },
     });
+    if (reservation) {
+      await tx.invoicePaymentReservation.create({
+        data: { invoiceId: invoice.id, balanceCents, orderId: reservation.orderId },
+      });
+    }
     await tx.invoicePaymentAttempt.update({
       where: { id: order.id },
       data: { status: full ? "reversed" : "partially_refunded", nextCheckAt: null },

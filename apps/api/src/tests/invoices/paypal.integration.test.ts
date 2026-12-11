@@ -531,6 +531,7 @@ test(
     assert.equal(partial.balanceCents, 6_000);
     assert.equal(partial.invoiceStatus, "open");
     assert.equal(partial.order?.amountCents, 4_000);
+    assert.ok(partial.order?.captureId);
     assert.ok(partial.checkout);
     assert.equal((await prisma.invoicePaymentAttempt.findUniqueOrThrow({ where: { id: orderId } })).nextCheckAt, null);
 
@@ -547,6 +548,24 @@ test(
     });
     orderApproved = true;
     assert.deepEqual(await tenantCaller.confirm({ token: otherLink.token, orderId }), { status: "pending" });
+    const concurrentRefund = {
+      id: "refund-during-capture",
+      event_type: "PAYMENT.CAPTURE.REFUNDED",
+      resource: {
+        id: "REFUNDPENDING123",
+        status: "COMPLETED",
+        amount: { currency_code: "USD", value: "5.00" },
+        supplementary_data: { related_ids: { capture_id: partial.order.captureId } },
+      },
+    };
+    await handlePayPalWebhook(prisma, config, concurrentRefund);
+    await handlePayPalWebhook(prisma, config, concurrentRefund);
+    assert.deepEqual(await prisma.invoicePaymentReservation.findUnique({ where: { invoiceId: invoice.id } }), {
+      invoiceId: invoice.id,
+      orderId,
+      balanceCents: 6_500,
+    });
+    assert.equal((await tenantCaller.checkout({ token: otherLink.token })).balanceCents, 6_500);
     const voidedOrder = await prisma.invoicePaymentAttempt.findUniqueOrThrow({ where: { id: orderId } });
     assert.equal(
       await reconcileOrder(prisma, config, voidedOrder, {
@@ -564,11 +583,11 @@ test(
     captureId = "CAPTURE654321";
     remoteCaptureStatus = undefined;
     captureStatus = "COMPLETED";
-    money = { currency_code: "USD", value: "60.00" };
+    money = { currency_code: "USD", value: "65.00" };
     await tenantCaller.createOrder({
       token: otherLink.token,
-      amountCents: 6_000,
-      invoiceBalanceCents: 6_000,
+      amountCents: 6_500,
+      invoiceBalanceCents: 6_500,
       method: "wallet",
     });
     assert.deepEqual(await tenantCaller.confirm({ token: otherLink.token, orderId }), { status: "completed" });
@@ -583,7 +602,7 @@ test(
     });
     assert.deepEqual(
       activePayments.map((payment) => payment.amountCents),
-      [4_000, 6_000],
+      [3_500, 6_500],
     );
 
     const gateway = { gatewayId: trackingId };
@@ -603,7 +622,7 @@ test(
       event_type: "PAYMENT.CAPTURE.REVERSED",
       resource: { id: captureId },
     });
-    assert.equal((await tenantCaller.checkout({ token: otherLink.token })).balanceCents, 6_000);
+    assert.equal((await tenantCaller.checkout({ token: otherLink.token })).balanceCents, 6_500);
     assert.equal((await tenantCaller.checkout({ token: otherLink.token })).checkout, null);
     await assert.rejects(
       staff.createLink({ invoiceId: invoice.id, tenantId: tenant.id }),
