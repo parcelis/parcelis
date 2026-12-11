@@ -520,11 +520,6 @@ export default function PropertyDetailPage() {
                     </div>
                   </CardHeader>
                   <CardContent className="grid max-h-[34rem] gap-3 overflow-y-auto pr-3 sm:grid-cols-2">
-                    {filteredUnitCards.length === 0 ? (
-                      <p className="text-sm text-parcelis-gray" role="status">
-                        No units match these filters.
-                      </p>
-                    ) : null}
                     {filteredUnitCards.map(({ href, hasLease, status, tenant, unit }) => {
                       return (
                         <Link
@@ -564,12 +559,12 @@ export default function PropertyDetailPage() {
                       );
                     })}
                     {filteredUnitCards.length === 0 ? (
-                      <p className="text-sm text-parcelis-gray sm:col-span-2">
+                      <p className="text-sm text-parcelis-gray sm:col-span-2" role="status">
                         {!canViewUnits
                           ? "Unavailable"
-                          : unitCount === 0
+                          : property.units.length === 0
                             ? "No units have been added."
-                            : "No units match this status."}
+                            : "No units match these filters."}
                       </p>
                     ) : null}
                   </CardContent>

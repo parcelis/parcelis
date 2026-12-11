@@ -396,6 +396,7 @@ export default function UnitDetailPage() {
                 }
                 cancelDeleteLabel="Keep Unit"
                 deleteDescription="This permanently deletes a unit only when it has no lease, invoice, maintenance, or note history. Archive the unit to preserve its records."
+                isDeletionBlocked={(error) => error.message.includes("Units with history cannot be deleted")}
                 entityLabel="unit"
                 isArchived={Boolean(unit?.archivedAt)}
                 isAvailable={Boolean(unit)}

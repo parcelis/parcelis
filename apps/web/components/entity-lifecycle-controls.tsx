@@ -68,6 +68,7 @@ export function EntityLifecycleControls({
   onReactivate,
   onReactivateSuccess,
 }: EntityLifecycleControlsProps) {
+  const reactivateTitleId = React.useId();
   const [isMounted, setIsMounted] = React.useState(false);
   const [isReactivateDialogOpen, setIsReactivateDialogOpen] = React.useState(false);
   const [isArchiveDialogOpen, setIsArchiveDialogOpen] = React.useState(false);
@@ -106,6 +107,7 @@ export function EntityLifecycleControls({
     if (!open) deleteMutation.reset();
   };
   const handleReactivateDialogOpenChange = (open: boolean) => {
+    if (!open && reactivateMutation.isPending) return;
     setIsReactivateDialogOpen(open);
     if (!open) reactivateMutation.reset();
   };
@@ -143,9 +145,9 @@ export function EntityLifecycleControls({
       </AlertDialog>
       {reactivateDescription ? (
         <AlertDialog onOpenChange={handleReactivateDialogOpenChange} open={isReactivateDialogOpen}>
-          <AlertDialogContent>
+          <AlertDialogContent aria-labelledby={reactivateTitleId}>
             <AlertDialogHeader>
-              <AlertDialogTitle>Unarchive {entityLabel}?</AlertDialogTitle>
+              <AlertDialogTitle id={reactivateTitleId}>Unarchive {entityLabel}?</AlertDialogTitle>
               <AlertDialogDescription>{reactivateDescription}</AlertDialogDescription>
               {reactivateMutation.error ? (
                 <p className="text-sm font-medium text-red-700 dark:text-red-300" role="alert">
@@ -156,6 +158,7 @@ export function EntityLifecycleControls({
             <AlertDialogFooter>
               <Button
                 className="min-w-40"
+                disabled={reactivateMutation.isPending}
                 onClick={() => handleReactivateDialogOpenChange(false)}
                 type="button"
                 variant="secondary"
