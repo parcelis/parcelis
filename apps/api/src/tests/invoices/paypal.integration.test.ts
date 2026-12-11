@@ -411,9 +411,11 @@ test(
     assert.equal(captures, 1);
     assert.equal(await prisma.invoicePayment.count({ where: { invoiceId: invoice.id } }), 1);
     const settledPayment = await prisma.invoicePayment.findFirstOrThrow({ where: { invoiceId: invoice.id } });
-    assert.deepEqual((await staff.paymentActivity({ invoiceId: invoice.id })).managedPaymentIds, [settledPayment.id]);
+    assert.deepEqual((await staff.paymentActivity({ invoiceId: invoice.id })).managedPayments, [
+      { id: settledPayment.id, amountCents: 10_000, reversedAt: null },
+    ]);
     const otherActivity = await otherAdmin.paymentActivity({ invoiceId: invoice.id });
-    assert.deepEqual(otherActivity, { enabled: false, managedPaymentIds: [], pending: null });
+    assert.deepEqual(otherActivity, { enabled: false, managedPayments: [], pending: null });
     assert.equal((await tenantCaller.checkout({ token })).balanceCents, 0);
     assert.equal((await tenantCaller.checkout({ token })).order?.captureId, captureId);
 
@@ -432,6 +434,7 @@ test(
     await handlePayPalWebhook(prisma, config, refund, organization.id);
     await handlePayPalWebhook(prisma, config, { ...refund, id: "duplicate-refund-event" });
     assert.equal((await tenantCaller.checkout({ token })).balanceCents, 2_500);
+    assert.equal((await staff.paymentActivity({ invoiceId: invoice.id })).managedPayments[0]?.amountCents, 7_500);
     await assert.rejects(handlePayPalWebhook(prisma, config, reversal, other.id), /reversal capture is not available/);
     assert.equal((await tenantCaller.checkout({ token })).balanceCents, 2_500);
     await handlePayPalWebhook(prisma, config, reversal, organization.id);

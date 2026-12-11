@@ -102,7 +102,7 @@ export const paypalRouter = router({
       where: { id: input.invoiceId, organizationId: ctx.organization.organizationId },
       select: {
         organization: { select: { payPalMerchant: { select: { ready: true, environment: true } } } },
-        payments: { where: { paymentAttempt: { isNot: null } }, select: { id: true } },
+        payments: { where: { paymentAttempt: { isNot: null } }, select: { id: true, amountCents: true, reversedAt: true } },
         paymentReservation: {
           select: {
             attempt: {
@@ -128,7 +128,7 @@ export const paypalRouter = router({
         merchant.environment ===
           (await getOrganizationPayPalConfig(ctx.prisma, ctx.organization.organizationId))?.environment,
       ),
-      managedPaymentIds: invoice?.payments.map(({ id }) => id) ?? [],
+      managedPayments: invoice?.payments ?? [],
       pending:
         order && payPalProcessingStatuses.includes(order.status)
           ? {

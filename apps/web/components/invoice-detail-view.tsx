@@ -230,8 +230,7 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
     queryFn: () => apiClient.paypal.paymentActivity.query({ invoiceId }),
     enabled: Boolean(invoice),
     refetchInterval: (query) =>
-      query.state.data?.pending ||
-      query.state.data?.managedPaymentIds.some((id) => !invoice?.payments.some((payment) => payment.id === id))
+      query.state.data?.pending || query.state.data?.managedPayments.some((payment) => !payment.reversedAt)
         ? 10_000
         : false,
   });
@@ -240,7 +239,12 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
   useEffect(() => {
     if (
       invoice &&
-      payPalActivity.data?.managedPaymentIds.some((id) => !invoice.payments.some((payment) => payment.id === id))
+      payPalActivity.data?.managedPayments.some((payment) => {
+        const recorded = invoice.payments.find(({ id }) => id === payment.id);
+        return (
+          recorded?.amountCents !== payment.amountCents || Boolean(recorded?.reversedAt) !== Boolean(payment.reversedAt)
+        );
+      })
     ) {
       void refetchInvoice();
     }
@@ -596,7 +600,7 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                                           {!payment.reversedAt &&
                                           (payment.paymentMethod !== "paypal" ||
                                             (payPalActivity.isSuccess &&
-                                              !payPalActivity.data.managedPaymentIds.includes(payment.id))) ? (
+                                              !payPalActivity.data.managedPayments.some(({ id }) => id === payment.id))) ? (
                                             <ReversePaymentButton invoiceId={invoice.id} paymentId={payment.id} />
                                           ) : null}
                                         </td>
