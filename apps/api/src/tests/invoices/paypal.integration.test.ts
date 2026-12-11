@@ -149,6 +149,13 @@ test(
       creditEnabled: true,
       tokenizeEnabled: false,
     };
+    const noPaymentMethods = {
+      ...credentials,
+      cardsEnabled: false,
+      payPalEnabled: false,
+      venmoEnabled: false,
+      creditEnabled: false,
+    };
     const authCaller = (organization: { id: number; slug: string }, role: string) =>
       paypalRouter.createCaller({
         prisma,
@@ -274,9 +281,22 @@ test(
     await staff.refresh({ trackingId, merchantId });
     assert.equal((await staff.settings()).connected, true);
 
+    const linkInput = { invoiceId: invoice.id, tenantId: tenant.id };
+    await staff.saveGatewaySettings(noPaymentMethods);
+    assert.equal(await staff.invoiceAvailability({ invoiceId: invoice.id }), false);
+    await assert.rejects(staff.createLink(linkInput), denied("PRECONDITION_FAILED"));
+    assert.equal((await tenantCaller.checkout({ token })).checkout, null);
+
+    await staff.saveGatewaySettings({ ...noPaymentMethods, venmoEnabled: true, cardsEnabled: true });
+    assert.equal(await staff.invoiceAvailability({ invoiceId: invoice.id }), true);
+    assert.equal((await tenantCaller.checkout({ token })).checkout?.venmoEnabled, true);
     await prisma.invoice.update({ where: { id: invoice.id }, data: { currencyCode: "EUR" } });
+    assert.equal(await staff.invoiceAvailability({ invoiceId: invoice.id }), false);
+    await assert.rejects(staff.createLink(linkInput), denied("PRECONDITION_FAILED"));
+    assert.equal((await tenantCaller.checkout({ token })).checkout, null);
     await assert.rejects(tenantCaller.createOrder({ token, amountCents: 10_000, method: "venmo" }), denied("CONFLICT"));
     await prisma.invoice.update({ where: { id: invoice.id }, data: { currencyCode: "USD" } });
+    await staff.saveGatewaySettings(credentials);
     await assert.rejects(
       tenantCaller.createOrder({ token, amountCents: 9_900, invoiceBalanceCents: 9_900, method: "wallet" }),
       denied("CONFLICT"),
@@ -296,7 +316,7 @@ test(
     await assert.rejects(tenantCaller.createOrder({ token, amountCents: 10_000, method: "wallet" }), denied("CONFLICT"));
     await staff.saveGatewaySettings({ ...credentials, payPalEnabled: false });
     await tenantCaller.createOrder({ token, amountCents: 10_000, method: "wallet" });
-    await staff.saveGatewaySettings(credentials);
+    await staff.saveGatewaySettings(noPaymentMethods);
     await assert.rejects(tenantCaller.confirm({ token: otherLink.token, orderId }), denied("NOT_FOUND"));
     await assert.rejects(tenantCaller.recoverPayment({ invoiceId: invoice.id }), denied("UNAUTHORIZED"));
     await assert.rejects(
@@ -311,6 +331,7 @@ test(
     orderApproved = true;
     assert.equal(await staff.recoverPayment({ invoiceId: invoice.id }), "completed");
     assert.deepEqual(await tenantCaller.confirm({ token, orderId }), { status: "completed" });
+    await staff.saveGatewaySettings(credentials);
 
     const completion = {
       id: "capture-event",

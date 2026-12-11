@@ -32,6 +32,7 @@ import {
   getMerchantStatus,
   getOrganizationPayPalConfig,
   payPalAmount,
+  type PayPalConfig,
   PayPalRequestError,
   requirePayPalConfig,
 } from "../paypal/client";
@@ -55,6 +56,16 @@ function checkoutError(error: unknown): never {
 
 function tokenHash(token: string) {
   return createHash("sha256").update(token).digest("hex");
+}
+
+function getEnabledPaymentMethods(config: PayPalConfig, merchantCardsEnabled: boolean, currencyCode: string) {
+  const methods = {
+    cardsEnabled: config.cards && merchantCardsEnabled,
+    payPalEnabled: config.payPalEnabled,
+    venmoEnabled: config.venmoEnabled && currencyCode === "USD",
+    creditEnabled: config.creditEnabled,
+  };
+  return Object.values(methods).some(Boolean) ? methods : null;
 }
 
 async function getLink(prisma: PrismaClient, token: string) {
@@ -318,7 +329,8 @@ export const paypalRouter = router({
         invoice &&
         merchant?.ready &&
         merchant.environment === config.environment &&
-        payPalAmount(invoice.balanceCents, invoice.currencyCode),
+        payPalAmount(invoice.balanceCents, invoice.currencyCode) &&
+        getEnabledPaymentMethods(config, merchant.cardsEnabled, invoice.currencyCode),
       )
     );
   }),
@@ -369,7 +381,8 @@ export const paypalRouter = router({
       invoice.status === "void" ||
       !merchant?.ready ||
       merchant.environment !== config.environment ||
-      !payPalAmount(invoice.balanceCents, invoice.currencyCode)
+      !payPalAmount(invoice.balanceCents, invoice.currencyCode) ||
+      !getEnabledPaymentMethods(config, merchant.cardsEnabled, invoice.currencyCode)
     ) {
       throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This invoice cannot accept PayPal payments." });
     }
@@ -392,6 +405,7 @@ export const paypalRouter = router({
     const currentOrder = link.attempts[0];
     const config = await getOrganizationPayPalConfig(ctx.prisma, link.organizationId);
     const merchant = invoice.organization.payPalMerchant;
+    const methods = config && merchant && getEnabledPaymentMethods(config, merchant.cardsEnabled, invoice.currencyCode);
     const payable =
       invoice.status !== "void" &&
       !invoice.paymentReservation &&
@@ -419,16 +433,13 @@ export const paypalRouter = router({
             }
           : null,
       checkout:
-        payable && config && merchant?.merchantId
+        payable && config && merchant?.merchantId && methods
           ? {
               clientId: config.clientId,
               attributionId: config.attributionId,
               merchantId: merchant.merchantId,
               environment: config.environment,
-              cardsEnabled: config.cards && merchant.cardsEnabled,
-              payPalEnabled: config.payPalEnabled,
-              venmoEnabled: config.venmoEnabled && invoice.currencyCode === "USD",
-              creditEnabled: config.creditEnabled,
+              ...methods,
               tokenizeEnabled: config.tokenizeEnabled,
             }
           : null,
