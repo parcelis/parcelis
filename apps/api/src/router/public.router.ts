@@ -8,6 +8,7 @@ import {
   propertyImageUploadInputSchema,
   tenantByIdInputSchema,
   tenantImageUploadCompleteInputSchema,
+  tenantImageResultSchema,
   tenantImageUploadInputSchema,
   propertyNotesInputSchema,
   propertyStatusInputSchema,
@@ -25,6 +26,7 @@ import { publicProcedure, router } from "./trpc";
 
 const objectSchema = z.object({}).passthrough();
 const dataObjectSchema = z.object({ data: objectSchema });
+const tenantImageResponseSchema = z.object({ data: tenantImageResultSchema });
 const dataListSchema = z.object({ data: z.array(objectSchema) });
 const propertyListResponseSchema = z.object({ data: z.array(propertyUnitMetricsSchema.passthrough()) });
 const propertyByIdResponseSchema = z.object({
@@ -167,7 +169,7 @@ export const publicRouter = router({
         openapi: { protect: true, method: "POST", path: "/tenants/{id}/image", tags: ["Tenants"] },
       })
       .input(tenantImageUploadCompleteInputSchema)
-      .output(dataObjectSchema)
+      .output(tenantImageResponseSchema)
       .mutation(async ({ ctx, input }) => ({
         data: await appRouter.createCaller(ctx).tenants.completeImageUpload(input),
       })),
@@ -176,7 +178,7 @@ export const publicRouter = router({
         openapi: { protect: true, method: "DELETE", path: "/tenants/{id}/image", tags: ["Tenants"] },
       })
       .input(tenantByIdInputSchema)
-      .output(dataObjectSchema)
+      .output(tenantImageResponseSchema)
       .mutation(async ({ ctx, input }) => ({
         data: await appRouter.createCaller(ctx).tenants.deleteImage(input),
       })),

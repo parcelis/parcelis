@@ -7,7 +7,10 @@ import type { Context } from "../../router/context";
 
 function createCaller(prisma: unknown) {
   return appRouter.createCaller({
-    prisma,
+    prisma: {
+      ...(prisma as object),
+      $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback(prisma),
+    },
     req: { headers: {} },
     transport: "trpc",
     principal: { kind: "user", userId: 1 },

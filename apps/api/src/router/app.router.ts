@@ -57,6 +57,7 @@ import {
   propertyStatusInputSchema,
   tenantByIdInputSchema,
   tenantImageUploadCompleteInputSchema,
+  tenantImageResultSchema,
   tenantImageUploadInputSchema,
   tenantNotesInputSchema,
   updateEmergencyContactInputSchema,
@@ -2559,6 +2560,7 @@ export const appRouter = router({
     /** Records a successfully uploaded tenant image and removes the previous object. */
     completeImageUpload: apiPermissionProcedure("tenants", "edit")
       .input(tenantImageUploadCompleteInputSchema)
+      .output(tenantImageResultSchema)
       .mutation(async ({ ctx, input }) => {
         const expectedObjectKeyPrefix = `organizations/${ctx.organizationScope.organizationId}/tenants/${input.id}/images/`;
         if (!input.objectKey.startsWith(expectedObjectKeyPrefix)) {
@@ -2572,6 +2574,7 @@ export const appRouter = router({
         const tenant = await ctx.prisma.tenant.update({
           where: { id: input.id },
           data: { imageObjectKey: input.objectKey },
+          select: { id: true, imageObjectKey: true },
         });
 
         if (currentTenant.imageObjectKey && currentTenant.imageObjectKey !== input.objectKey) {
@@ -2583,6 +2586,7 @@ export const appRouter = router({
     /** Removes the current tenant image reference and its MinIO object. */
     deleteImage: apiPermissionProcedure("tenants", "edit")
       .input(tenantByIdInputSchema)
+      .output(tenantImageResultSchema)
       .mutation(async ({ ctx, input }) => {
         const currentTenant = await ctx.prisma.tenant.findFirstOrThrow({
           where: { id: input.id, organizationId: ctx.organizationScope.organizationId },
@@ -2591,6 +2595,7 @@ export const appRouter = router({
         const tenant = await ctx.prisma.tenant.update({
           where: { id: input.id },
           data: { imageObjectKey: null },
+          select: { id: true, imageObjectKey: true },
         });
 
         if (currentTenant.imageObjectKey) {
@@ -2653,32 +2658,53 @@ export const appRouter = router({
           throw error;
         }
       }),
-    /** Updates tenant contact and account details. */
+    /** Updates tenant contact, account, and re-rental assessment details. */
     update: permissionProcedure("tenants", "edit")
       .input(updateTenantInputSchema)
       .mutation(async ({ ctx, input }) => {
-        await ctx.prisma.tenant.findFirstOrThrow({
-          where: { id: input.id, organizationId: ctx.organization.organizationId },
-        });
         const emergencyContact = getEmergencyContact(input);
 
         try {
-          return await ctx.prisma.tenant.update({
-            where: { id: input.id },
-            data: {
-              firstName: input.firstName,
-              lastName: input.lastName,
-              email: input.email,
-              phone: input.phone || null,
-              emergencyContacts: {
-                deleteMany: {},
-                ...(emergencyContact ? { create: emergencyContact } : {}),
-              },
-              accountStatus: input.accountStatus,
-              insuranceStatus: input.insuranceStatus,
+          return await ctx.prisma.$transaction(
+            async (tx) => {
+              const currentTenant = await tx.tenant.findFirstOrThrow({
+                where: { id: input.id, organizationId: ctx.organization.organizationId },
+              });
+              const reason = input.rentAgainReason || null;
+              const assessmentChanged =
+                input.rentAgain !== undefined &&
+                (currentTenant.rentAgain !== input.rentAgain || currentTenant.rentAgainReason !== reason);
+              return tx.tenant.update({
+                where: { id: input.id, organizationId: ctx.organization.organizationId },
+                data: {
+                  firstName: input.firstName,
+                  lastName: input.lastName,
+                  email: input.email,
+                  phone: input.phone || null,
+                  emergencyContacts: {
+                    deleteMany: {},
+                    ...(emergencyContact ? { create: emergencyContact } : {}),
+                  },
+                  accountStatus: input.accountStatus,
+                  insuranceStatus: input.insuranceStatus,
+                  ...(assessmentChanged
+                    ? {
+                        rentAgain: input.rentAgain,
+                        rentAgainReason: reason,
+                        rentAgainChangedAt: new Date(),
+                        rentAgainChangedById: ctx.user.id,
+                        rentAgainChangedByName: ctx.user.name,
+                      }
+                    : {}),
+                },
+              });
             },
-          });
+            { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+          );
         } catch (error) {
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+            throw new TRPCError({ code: "CONFLICT", message: "The tenant changed. Please refresh and try again." });
+          }
           if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
             throw new TRPCError({
               code: "CONFLICT",
