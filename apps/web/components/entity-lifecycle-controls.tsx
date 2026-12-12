@@ -27,6 +27,7 @@ type EntityLifecycleControlsProps = {
   hasLeadingAction?: boolean;
   promoteReactivate?: boolean;
   archiveDescription: React.ReactNode;
+  reactivateDescription?: React.ReactNode;
   canArchive: boolean;
   canDelete: boolean;
   cancelDeleteLabel: string;
@@ -51,6 +52,7 @@ export function EntityLifecycleControls({
   hasLeadingAction = false,
   promoteReactivate = false,
   archiveDescription,
+  reactivateDescription,
   canArchive,
   canDelete,
   cancelDeleteLabel,
@@ -66,7 +68,9 @@ export function EntityLifecycleControls({
   onReactivate,
   onReactivateSuccess,
 }: EntityLifecycleControlsProps) {
+  const reactivateTitleId = React.useId();
   const [isMounted, setIsMounted] = React.useState(false);
+  const [isReactivateDialogOpen, setIsReactivateDialogOpen] = React.useState(false);
   const [isArchiveDialogOpen, setIsArchiveDialogOpen] = React.useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false);
   React.useEffect(() => {
@@ -79,7 +83,13 @@ export function EntityLifecycleControls({
       await onArchiveSuccess();
     },
   });
-  const reactivateMutation = useMutation({ mutationFn: onReactivate, onSuccess: onReactivateSuccess });
+  const reactivateMutation = useMutation({
+    mutationFn: onReactivate,
+    onSuccess: async () => {
+      setIsReactivateDialogOpen(false);
+      await onReactivateSuccess();
+    },
+  });
   const deleteMutation = useMutation({
     mutationFn: onDelete,
     onSuccess: async () => {
@@ -95,6 +105,15 @@ export function EntityLifecycleControls({
   const handleDeleteDialogOpenChange = (open: boolean) => {
     setIsDeleteDialogOpen(open);
     if (!open) deleteMutation.reset();
+  };
+  const handleReactivateDialogOpenChange = (open: boolean) => {
+    if (!open && reactivateMutation.isPending) return;
+    setIsReactivateDialogOpen(open);
+    if (!open) reactivateMutation.reset();
+  };
+  const requestReactivate = () => {
+    if (reactivateDescription) handleReactivateDialogOpenChange(true);
+    else reactivateMutation.mutate();
   };
   const dialogs = (
     <>
@@ -124,6 +143,40 @@ export function EntityLifecycleControls({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {reactivateDescription ? (
+        <AlertDialog onOpenChange={handleReactivateDialogOpenChange} open={isReactivateDialogOpen}>
+          <AlertDialogContent aria-labelledby={reactivateTitleId}>
+            <AlertDialogHeader>
+              <AlertDialogTitle id={reactivateTitleId}>Unarchive {entityLabel}?</AlertDialogTitle>
+              <AlertDialogDescription>{reactivateDescription}</AlertDialogDescription>
+              {reactivateMutation.error ? (
+                <p className="text-sm font-medium text-red-700 dark:text-red-300" role="alert">
+                  Unable to unarchive this {entityLabel}. {reactivateMutation.error.message}
+                </p>
+              ) : null}
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <Button
+                className="min-w-40"
+                disabled={reactivateMutation.isPending}
+                onClick={() => handleReactivateDialogOpenChange(false)}
+                type="button"
+                variant="secondary"
+              >
+                Keep Archived
+              </Button>
+              <Button
+                className="min-w-40"
+                disabled={reactivateMutation.isPending}
+                onClick={() => reactivateMutation.mutate()}
+                type="button"
+              >
+                Unarchive
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
       <AlertDialog onOpenChange={handleDeleteDialogOpenChange} open={isDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -182,7 +235,7 @@ export function EntityLifecycleControls({
               <Button
                 className="hidden min-w-40 rounded-r-none md:inline-flex"
                 disabled={!isAvailable || reactivateMutation.isPending}
-                onClick={() => reactivateMutation.mutate()}
+                onClick={requestReactivate}
               >
                 {reactivateMutation.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -211,7 +264,7 @@ export function EntityLifecycleControls({
                   <DropdownMenuItem
                     className="md:hidden"
                     disabled={!isAvailable || reactivateMutation.isPending}
-                    onSelect={() => reactivateMutation.mutate()}
+                    onSelect={requestReactivate}
                   >
                     <ArchiveRestore className="h-4 w-4" />
                     Unarchive {displayLabel}
@@ -225,7 +278,7 @@ export function EntityLifecycleControls({
                   <DropdownMenuItem
                     disabled={!isAvailable || reactivateMutation.isPending}
                     onSelect={() => {
-                      if (isArchived) reactivateMutation.mutate();
+                      if (isArchived) requestReactivate();
                       else setIsArchiveDialogOpen(true);
                     }}
                   >
@@ -246,7 +299,7 @@ export function EntityLifecycleControls({
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-          {reactivateMutation.error ? (
+          {reactivateMutation.error && !isReactivateDialogOpen ? (
             <p className="text-sm font-medium text-red-700" role="alert">
               Unable to unarchive this {entityLabel}. {reactivateMutation.error.message}
             </p>
@@ -266,7 +319,7 @@ export function EntityLifecycleControls({
               aria-label={`Unarchive ${entityLabel}`}
               className="min-w-10 sm:min-w-40"
               disabled={reactivateMutation.isPending}
-              onClick={() => reactivateMutation.mutate()}
+              onClick={requestReactivate}
               variant="secondary"
             >
               {reactivateMutation.isPending ? (
@@ -301,7 +354,7 @@ export function EntityLifecycleControls({
             </Button>
           ) : null}
         </div>
-        {reactivateMutation.error ? (
+        {reactivateMutation.error && !isReactivateDialogOpen ? (
           <p className="text-sm font-medium text-red-700" role="alert">
             Unable to unarchive this {entityLabel}. {reactivateMutation.error.message}
           </p>

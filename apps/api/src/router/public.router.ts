@@ -260,6 +260,16 @@ export const publicRouter = router({
       .mutation(async ({ ctx, input }) => ({
         data: await appRouter.createCaller(ctx).units.update(input),
       })),
+    archive: publicProcedure
+      .meta({ openapi: { protect: true, method: "POST", path: "/units/{id}/archive", tags: ["Units"] } })
+      .input(unitByIdInputSchema)
+      .output(dataObjectSchema)
+      .mutation(async ({ ctx, input }) => ({ data: await appRouter.createCaller(ctx).units.archive(input) })),
+    reactivate: publicProcedure
+      .meta({ openapi: { protect: true, method: "POST", path: "/units/{id}/reactivate", tags: ["Units"] } })
+      .input(unitByIdInputSchema)
+      .output(dataObjectSchema)
+      .mutation(async ({ ctx, input }) => ({ data: await appRouter.createCaller(ctx).units.reactivate(input) })),
     delete: publicProcedure
       .meta({
         openapi: { protect: true, method: "DELETE", path: "/units/{id}", tags: ["Units"] },

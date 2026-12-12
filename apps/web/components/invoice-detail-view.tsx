@@ -250,13 +250,15 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
     <InvoiceDetailContainer embedded={isEmbedded}>
       <section className={isEmbedded ? "" : "lg:pl-[var(--parcelis-sidebar-width)]"}>
         {isEmbedded ? null : (
-          <header className="parcelis-mobile-nav-header flex min-h-16 items-center justify-between gap-4 border-b border-parcelis-border bg-white px-4 dark:bg-parcelis-slate md:px-8">
-            <Button asChild className="min-w-40" variant="secondary">
-              <Link href="/income">
-                <ArrowLeft className="h-4 w-4" />
-                Income
-              </Link>
-            </Button>
+          <header className="parcelis-mobile-nav-header sticky top-0 z-10 flex min-h-16 items-center justify-between gap-2 border-b border-parcelis-border bg-white/90 px-4 backdrop-blur dark:bg-parcelis-slate/90 md:px-8">
+            <div className="flex items-center gap-2">
+              <Button asChild className="min-w-10 md:min-w-40" variant="secondary">
+                <Link href="/income">
+                  <ArrowLeft className="h-4 w-4" />
+                  <span className="sr-only md:not-sr-only">Income</span>
+                </Link>
+              </Button>
+            </div>
             {invoice ? <InvoiceActions invoice={invoice} /> : null}
           </header>
         )}

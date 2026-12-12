@@ -1,5 +1,6 @@
 "use client";
 
+import { unitArchiveFilterSchema, type UnitArchiveFilter } from "@parcelis/schemas";
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -117,6 +118,7 @@ export default function PropertyDetailPage() {
   const [editForm, setEditForm] = React.useState<PropertyFormState>(initialPropertyFormState);
   const [propertyImageFile, setPropertyImageFile] = React.useState<File | null>(null);
   const [isImagePreviewOpen, setIsImagePreviewOpen] = React.useState(false);
+  const [unitArchiveFilter, setUnitArchiveFilter] = React.useState<UnitArchiveFilter>("active");
   const [unitStatusFilter, setUnitStatusFilter] = React.useState("all");
 
   const property = propertyQuery.data;
@@ -161,7 +163,9 @@ export default function PropertyDetailPage() {
   const unitCards =
     property && canViewUnits
       ? property.units
-          .filter((unit) => !unit.archivedAt)
+          .filter(
+            (unit) => unitArchiveFilter === "all" || Boolean(unit.archivedAt) === (unitArchiveFilter === "archived"),
+          )
           .map((unit) => {
             const currentOccupyingLease = activeLeases.find((lease) => lease.unitId === unit.id);
             const occupyingStatus =
@@ -476,28 +480,44 @@ export default function PropertyDetailPage() {
 
               <section className="mt-5 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
                 <Card>
-                  <CardHeader className="flex items-center justify-between gap-3">
+                  <CardHeader className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="font-semibold text-parcelis-charcoal">Units</h2>
-                    <Select
-                      aria-label="Filter units by status"
-                      className="w-36"
-                      disabled={!canViewLeases || !canViewUnits}
-                      onChange={(event) => setUnitStatusFilter(event.target.value)}
-                      value={canViewLeases && canViewUnits ? unitStatusFilter : "unavailable"}
-                    >
-                      {canViewLeases && canViewUnits ? (
-                        <>
-                          <option value="all">All statuses</option>
-                          {property.unitStatuses.map((status) => (
-                            <option key={status} value={status}>
-                              {formatStatus(status)}
-                            </option>
-                          ))}
-                        </>
-                      ) : (
-                        <option value="unavailable">Unavailable</option>
-                      )}
-                    </Select>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Select
+                        aria-label="Unit archive status"
+                        className="w-36"
+                        disabled={!canViewUnits}
+                        value={unitArchiveFilter}
+                        onChange={(event) => {
+                          setUnitArchiveFilter(unitArchiveFilterSchema.parse(event.target.value));
+                          setUnitStatusFilter("all");
+                        }}
+                      >
+                        <option value="active">Active units</option>
+                        <option value="archived">Archived units</option>
+                        <option value="all">All units</option>
+                      </Select>
+                      <Select
+                        aria-label="Filter units by status"
+                        className="w-36"
+                        disabled={!canViewLeases || !canViewUnits}
+                        onChange={(event) => setUnitStatusFilter(event.target.value)}
+                        value={canViewLeases && canViewUnits ? unitStatusFilter : "unavailable"}
+                      >
+                        {canViewLeases && canViewUnits ? (
+                          <>
+                            <option value="all">All statuses</option>
+                            {property.unitStatuses.map((status) => (
+                              <option key={status} value={status}>
+                                {formatStatus(status)}
+                              </option>
+                            ))}
+                          </>
+                        ) : (
+                          <option value="unavailable">Unavailable</option>
+                        )}
+                      </Select>
+                    </div>
                   </CardHeader>
                   <CardContent className="grid max-h-[34rem] gap-3 overflow-y-auto pr-3 sm:grid-cols-2">
                     {filteredUnitCards.map(({ href, hasLease, status, tenant, unit }) => {
@@ -510,6 +530,7 @@ export default function PropertyDetailPage() {
                           <div className="flex items-center justify-between">
                             <p className="font-semibold text-parcelis-charcoal">Unit {unit.name}</p>
                             <span className="rounded-md bg-parcelis-porcelain px-2 py-1 text-xs font-semibold text-parcelis-charcoal">
+                              {unit.archivedAt ? "Archived · " : ""}
                               {formatStatus(status)}
                             </span>
                           </div>
@@ -538,12 +559,12 @@ export default function PropertyDetailPage() {
                       );
                     })}
                     {filteredUnitCards.length === 0 ? (
-                      <p className="text-sm text-parcelis-gray sm:col-span-2">
+                      <p className="text-sm text-parcelis-gray sm:col-span-2" role="status">
                         {!canViewUnits
                           ? "Unavailable"
-                          : unitCount === 0
+                          : property.units.length === 0
                             ? "No units have been added."
-                            : "No units match this status."}
+                            : "No units match these filters."}
                       </p>
                     ) : null}
                   </CardContent>

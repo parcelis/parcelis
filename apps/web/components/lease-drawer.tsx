@@ -49,6 +49,7 @@ export function LeaseDrawer({ error, isPending, onOpenChange, onSubmit, open }: 
   const tenants = (tenantsQuery.data ?? []).filter((tenant) => tenant.tenantStatus !== "archived");
   const availableUnits = property?.units.filter(
     (unit) =>
+      !unit.archivedAt &&
       !property.leases.some((lease) => lease.unitLabel === unit.name && ["active", "notice"].includes(lease.status)),
   );
 
