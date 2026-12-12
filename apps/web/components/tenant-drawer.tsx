@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import type { RentAgain } from "@parcelis/schemas";
+import { rentAgainSchema, type RentAgain } from "@parcelis/schemas";
 import { ChevronRight, Phone, UserRound } from "lucide-react";
 import Image from "next/image";
 import {
@@ -14,8 +14,6 @@ import {
   DrawerTitle,
   Input,
   Label,
-  RadioGroup,
-  RadioGroupItem,
   Select,
   Textarea,
 } from "@parcelis/ui";
@@ -393,34 +391,25 @@ export function TenantDrawer({
                     </Label>
                     {showRentAgain ? (
                       <>
-                        <fieldset className="sm:col-span-2">
-                          <legend className="text-sm font-medium text-parcelis-charcoal">Eligible to re-rent</legend>
-                          <RadioGroup
-                            className="mt-2 flex flex-wrap gap-4"
-                            onValueChange={(value) => {
-                              const nextValue = value as RentAgain;
+                        <Label>
+                          Eligible to re-rent
+                          <Select
+                            className="mt-1"
+                            onChange={(event) => {
+                              const nextValue = rentAgainSchema.parse(event.target.value);
                               if (nextValue !== "REVIEW") setRentAgainError(null);
                               onFormChange({ ...form, rentAgain: nextValue });
                             }}
                             value={form.rentAgain ?? ""}
                           >
-                            {[
-                              { value: "YES", label: "Yes" },
-                              { value: "NO", label: "No" },
-                              { value: "REVIEW", label: "Review" },
-                            ].map((option) => {
-                              const optionId = `${rentAgainErrorId}-${option.value.toLowerCase()}`;
-                              return (
-                                <div className="flex items-center gap-2" key={option.value}>
-                                  <RadioGroupItem id={optionId} value={option.value} />
-                                  <Label className="cursor-pointer font-normal" htmlFor={optionId}>
-                                    {option.label}
-                                  </Label>
-                                </div>
-                              );
-                            })}
-                          </RadioGroup>
-                        </fieldset>
+                            <option disabled value="">
+                              Not assessed
+                            </option>
+                            <option value="YES">Yes</option>
+                            <option value="NO">No</option>
+                            <option value="REVIEW">Review</option>
+                          </Select>
+                        </Label>
                         <div className="sm:col-span-2">
                           <Label>
                             Re-rental Reason{form.rentAgain === "REVIEW" ? " (Required for Review)" : ""}

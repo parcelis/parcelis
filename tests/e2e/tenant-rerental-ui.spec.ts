@@ -135,7 +135,7 @@ async function mockTenantApis(
   };
 }
 
-test("unset tenant shows Not assessed, leaves radio unselected, and requires reason for Review", async ({
+test("unset tenant shows Not assessed, leaves the select unset, and requires reason for Review", async ({
   context,
   page,
 }) => {
@@ -150,11 +150,11 @@ test("unset tenant shows Not assessed, leaves radio unselected, and requires rea
   await page.getByRole("button", { name: "Edit Tenant" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("radio", { name: "Yes" })).not.toBeChecked();
-  await expect(dialog.getByRole("radio", { name: "No" })).not.toBeChecked();
-  await expect(dialog.getByRole("radio", { name: "Review" })).not.toBeChecked();
+  const assessmentSelect = dialog.getByRole("combobox", { name: "Eligible to re-rent" });
+  await expect(assessmentSelect).toHaveValue("");
+  await expect(assessmentSelect.getByRole("option", { name: "Not assessed" })).toBeDisabled();
 
-  await dialog.getByRole("radio", { name: "Review" }).click();
+  await dialog.getByRole("combobox", { name: "Eligible to re-rent" }).selectOption("REVIEW");
   await dialog.getByRole("button", { name: "Next" }).click();
   await expect(dialog.getByText("A reason is required when Eligible to re-rent is set to Review.")).toBeVisible();
 
@@ -188,7 +188,7 @@ test("failed save keeps drawer open and preserves re-rental input", async ({ con
   await page.getByRole("button", { name: "Edit Tenant" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("radio", { name: "No" }).click();
+  await dialog.getByRole("combobox", { name: "Eligible to re-rent" }).selectOption("NO");
   await dialog.getByLabel(/Re-rental Reason/).fill("Unpaid damages");
   await dialog.getByRole("button", { name: "Next" }).click();
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -196,7 +196,7 @@ test("failed save keeps drawer open and preserves re-rental input", async ({ con
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("Unable to save tenant assessment.")).toBeVisible();
   await dialog.getByRole("button", { name: "Tenant Details" }).click();
-  await expect(dialog.getByRole("radio", { name: "No" })).toBeChecked();
+  await expect(dialog.getByRole("combobox", { name: "Eligible to re-rent" })).toHaveValue("NO");
   await expect(dialog.getByLabel(/Re-rental Reason/)).toHaveValue("Unpaid damages");
 });
 
@@ -233,7 +233,7 @@ for (const path of ["/tenants", "/tenants/101"]) {
       await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
     } else await page.getByRole("button", { name: "Edit Tenant" }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("radio", { name: "Yes", exact: true })).toBeChecked();
+    await expect(dialog.getByRole("combobox", { name: "Eligible to re-rent" })).toHaveValue("YES");
     state.changeAssessment();
     await dialog.getByLabel("Phone", { exact: true }).fill("555-0199");
     await dialog.getByRole("button", { name: "Next" }).click();
@@ -259,4 +259,21 @@ test("tenant list hides Edit from read-only staff while allowing creation", asyn
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Tenant", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Add Tenant", exact: true })).toBeVisible();
+});
+
+test("assessment select is labeled and focusable on mobile", async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockTenantApis(context, { initialTenant: makeTenant() });
+  await page.goto("/tenants/101");
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit Tenant", exact: true }).click();
+  const select = page.getByRole("dialog").getByRole("combobox", { name: "Eligible to re-rent" });
+  await expect(select).toHaveAccessibleName("Eligible to re-rent");
+  await select.focus();
+  await expect(select).toBeFocused();
+  await select.selectOption("YES");
+  await expect(select).toHaveValue("YES");
+  await select.selectOption("REVIEW");
+  await select.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "/tmp/parcelis-741-select-mobile.png" });
 });
