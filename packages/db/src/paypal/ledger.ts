@@ -25,6 +25,7 @@ type CheckoutOrder = Prisma.InvoicePaymentAttemptGetPayload<{ include: typeof or
 type Capture = ReturnType<typeof payPalCaptureSchema.parse>;
 type PayPalOrder = ReturnType<typeof payPalOrderSchema.parse>;
 type RecoverableOrder = Pick<CheckoutOrder, "id" | "linkId" | "gatewayAccountId" | "status" | "gatewayEnvironment">;
+type Adjustment = { id: string; currencyCode: string; amountCents: number; reversal: boolean };
 const refundedCaptureStatuses = ["PARTIALLY_REFUNDED", "REFUNDED"];
 
 async function serializable<T>(prisma: PrismaClient, work: (tx: Prisma.TransactionClient) => Promise<T>) {
@@ -275,20 +276,22 @@ export async function reconcileOrder(
       return status;
     }
 
-    for (const [id, amountCents] of completedRefunds) {
-      const applied = await applyAdjustment(prisma, order.id, capture.id, config.environment, {
-        id: `refund:${id}`,
-        currencyCode,
-        amountCents,
-        reversal: false,
+    return serializable(prisma, async (tx) => {
+      for (const [id, amountCents] of completedRefunds) {
+        const applied = await applyAdjustmentInTransaction(tx, order.id, capture.id, config.environment, {
+          id: `refund:${id}`,
+          currencyCode,
+          amountCents,
+          reversal: false,
+        });
+        if (!applied) throw new Error("PayPal refund capture has not been recorded yet.");
+      }
+      const updated = await tx.invoicePaymentAttempt.findUniqueOrThrow({
+        where: { id: order.id },
+        select: { status: true },
       });
-      if (!applied) return status;
-    }
-    const updated = await prisma.invoicePaymentAttempt.findUniqueOrThrow({
-      where: { id: order.id },
-      select: { status: true },
+      return updated.status;
     });
-    return updated.status;
   }
   if (result.status === "VOIDED") return failUncapturedOrder(prisma, order.id, "VOIDED");
   return order.status;
@@ -352,79 +355,87 @@ export async function applyAdjustment(
   orderId: string,
   captureId: string,
   environment: string,
-  adjustment: { id: string; currencyCode: string; amountCents: number; reversal: boolean },
+  adjustment: Adjustment,
 ) {
-  return serializable(prisma, async (tx) => {
-    const order = await tx.invoicePaymentAttempt.findFirst({
-      where: { id: orderId, captureId, gatewayEnvironment: environment },
-      include: { ...orderInclude, payment: true },
-    });
-    if (!order?.payment) return false;
-    if (await tx.invoicePaymentAdjustment.findUnique({ where: { id: adjustment.id } })) return true;
+  return serializable(prisma, (tx) => applyAdjustmentInTransaction(tx, orderId, captureId, environment, adjustment));
+}
 
-    const { invoice } = order.link.recipient;
-    const payment = order.payment;
-    if (payment.reversedAt) return true;
-    if (
-      adjustment.currencyCode !== order.currencyCode ||
-      adjustment.amountCents <= 0 ||
-      adjustment.amountCents > order.amountCents ||
-      invoice.status === "void"
-    ) {
-      throw new Error("PayPal adjustment does not match the saved invoice order.");
-    }
-
-    const amountCents = Math.min(payment.amountCents, adjustment.amountCents);
-    if (!adjustment.reversal && amountCents !== adjustment.amountCents) {
-      throw new Error("PayPal refund exceeds the remaining captured amount.");
-    }
-    const balanceCents = invoice.balanceCents + amountCents;
-    if (balanceCents > invoice.amountCents) throw new Error("PayPal adjustment exceeds the invoice total.");
-
-    const reason = adjustment.reversal ? "PayPal reversed the payment." : "PayPal refunded the payment.";
-    const full = amountCents === payment.amountCents;
-    const reservation = await tx.invoicePaymentReservation.findUnique({
-      where: { invoiceId: invoice.id },
-      select: { orderId: true },
-    });
-    await tx.invoicePaymentAdjustment.create({ data: { id: adjustment.id, orderId: order.id, amountCents } });
-    await tx.invoicePayment.update({
-      where: { id: payment.id },
-      data: full
-        ? { reversedAt: new Date(), reversedByName: "PayPal", reversalReason: reason }
-        : { amountCents: { decrement: amountCents } },
-    });
-    // Keep the same order reserved as the invoice balance changes within this transaction.
-    if (reservation) await tx.invoicePaymentReservation.delete({ where: { invoiceId: invoice.id } });
-    await tx.invoice.update({
-      where: { id: invoice.id },
-      data: {
-        balanceCents,
-        paidOn: null,
-        paidByTenantId: null,
-        paymentMethod: null,
-        status: getReceivableStatus(
-          { ...invoice, balanceCents },
-          getBillingCalendarDate(invoice.organization.timeZone),
-        ),
-      },
-    });
-    if (reservation) {
-      await tx.invoicePaymentReservation.create({
-        data: { invoiceId: invoice.id, balanceCents, orderId: reservation.orderId },
-      });
-    }
-    await tx.invoicePaymentAttempt.update({
-      where: { id: order.id },
-      data: { status: full ? "reversed" : "partially_refunded", nextCheckAt: null },
-    });
-    await updateInvoiceActivity(tx, invoice, full ? "invoice.payment_reversed" : "invoice.payment_refunded", {
-      paymentId: payment.id,
-      amountCents,
-      reason,
-      captureId,
-      adjustmentId: adjustment.id,
-    });
-    return true;
+async function applyAdjustmentInTransaction(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  captureId: string,
+  environment: string,
+  adjustment: Adjustment,
+) {
+  const order = await tx.invoicePaymentAttempt.findFirst({
+    where: { id: orderId, captureId, gatewayEnvironment: environment },
+    include: { ...orderInclude, payment: true },
   });
+  if (!order?.payment) return false;
+  if (await tx.invoicePaymentAdjustment.findUnique({ where: { id: adjustment.id } })) return true;
+
+  const { invoice } = order.link.recipient;
+  const payment = order.payment;
+  if (payment.reversedAt) return true;
+  if (
+    adjustment.currencyCode !== order.currencyCode ||
+    adjustment.amountCents <= 0 ||
+    adjustment.amountCents > order.amountCents ||
+    invoice.status === "void"
+  ) {
+    throw new Error("PayPal adjustment does not match the saved invoice order.");
+  }
+
+  const amountCents = Math.min(payment.amountCents, adjustment.amountCents);
+  if (!adjustment.reversal && amountCents !== adjustment.amountCents) {
+    throw new Error("PayPal refund exceeds the remaining captured amount.");
+  }
+  const balanceCents = invoice.balanceCents + amountCents;
+  if (balanceCents > invoice.amountCents) throw new Error("PayPal adjustment exceeds the invoice total.");
+
+  const reason = adjustment.reversal ? "PayPal reversed the payment." : "PayPal refunded the payment.";
+  const full = amountCents === payment.amountCents;
+  const reservation = await tx.invoicePaymentReservation.findUnique({
+    where: { invoiceId: invoice.id },
+    select: { orderId: true },
+  });
+  await tx.invoicePaymentAdjustment.create({ data: { id: adjustment.id, orderId: order.id, amountCents } });
+  await tx.invoicePayment.update({
+    where: { id: payment.id },
+    data: full
+      ? { reversedAt: new Date(), reversedByName: "PayPal", reversalReason: reason }
+      : { amountCents: { decrement: amountCents } },
+  });
+  // Keep the same order reserved as the invoice balance changes within this transaction.
+  if (reservation) await tx.invoicePaymentReservation.delete({ where: { invoiceId: invoice.id } });
+  await tx.invoice.update({
+    where: { id: invoice.id },
+    data: {
+      balanceCents,
+      paidOn: null,
+      paidByTenantId: null,
+      paymentMethod: null,
+      status: getReceivableStatus(
+        { ...invoice, balanceCents },
+        getBillingCalendarDate(invoice.organization.timeZone),
+      ),
+    },
+  });
+  if (reservation) {
+    await tx.invoicePaymentReservation.create({
+      data: { invoiceId: invoice.id, balanceCents, orderId: reservation.orderId },
+    });
+  }
+  await tx.invoicePaymentAttempt.update({
+    where: { id: order.id },
+    data: { status: full ? "reversed" : "partially_refunded", nextCheckAt: null },
+  });
+  await updateInvoiceActivity(tx, invoice, full ? "invoice.payment_reversed" : "invoice.payment_refunded", {
+    paymentId: payment.id,
+    amountCents,
+    reason,
+    captureId,
+    adjustmentId: adjustment.id,
+  });
+  return true;
 }

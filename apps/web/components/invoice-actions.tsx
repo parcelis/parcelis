@@ -115,14 +115,15 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
     queryFn: () => apiClient.organizations.active.query(),
   });
   const canRecover = organization.data?.role === "administrator" || organization.data?.role === "owner";
+  const canCheckPayPalAvailability =
+    invoice.status !== "void" &&
+    invoice.balanceCents > 0 &&
+    invoice.recipients.length > 0 &&
+    hasPermission(currentUser.data?.permissions, "invoices", "edit");
   const canPay = useQuery({
     queryKey: ["paypal", "availability", pathname, invoice.id, invoice.balanceCents],
     queryFn: () => apiClient.paypal.invoiceAvailability.query({ invoiceId: invoice.id }),
-    enabled:
-      invoice.status !== "void" &&
-      invoice.balanceCents > 0 &&
-      invoice.recipients.length > 0 &&
-      hasPermission(currentUser.data?.permissions, "invoices", "edit"),
+    enabled: canCheckPayPalAvailability,
   });
   const deleteInvoice = useMutation({
     mutationFn: () => apiClient.invoices.delete.mutate({ id: invoice.id }),
@@ -191,12 +192,7 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
               Make a Payment
             </Button>
           ) : null}
-          {canPay.data === false &&
-          canRecover &&
-          invoice.status !== "void" &&
-          invoice.balanceCents > 0 &&
-          invoice.recipients.length > 0 &&
-          hasPermission(currentUser.data?.permissions, "invoices", "edit") ? (
+          {canPay.data === false && canRecover && canCheckPayPalAvailability ? (
             <Button size="sm" type="button" variant="secondary" onClick={() => setPayPalOpen(true)}>
               Check PayPal status
             </Button>
@@ -241,6 +237,16 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
             <Pencil className="h-4 w-4" /> Edit invoice
           </Button>
         </div>
+        {canCheckPayPalAvailability && canPay.isLoadingError ? (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <p className="text-sm text-red-700 dark:text-red-300" role="alert">
+              Unable to check PayPal availability.
+            </p>
+            <Button size="sm" type="button" variant="secondary" onClick={() => void canPay.refetch()}>
+              Retry PayPal availability
+            </Button>
+          </div>
+        ) : null}
       </div>
       <RecordPaymentDrawer invoice={invoice} open={paymentOpen} onOpenChange={setPaymentOpen} />
       {payPalOpen ? (

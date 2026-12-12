@@ -215,6 +215,7 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
   const params = useParams<{ invoiceId: string }>();
   const invoiceId = providedInvoiceId ?? Number(params.invoiceId);
   const isEmbedded = embedded;
+  const queryClient = useQueryClient();
   const invoiceQuery = useQuery({
     queryKey: ["invoices", "byId", invoiceId],
     queryFn: () => apiClient.invoices.byId.query({ id: invoiceId }),
@@ -249,8 +250,11 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
       })
     ) {
       void refetchInvoice();
+      void queryClient.invalidateQueries({
+        queryKey: ["activityEvents", "list", { subjectType: "invoice", subjectId: invoiceId }],
+      });
     }
-  }, [invoice, payPalActivity.data, refetchInvoice]);
+  }, [invoice, invoiceId, payPalActivity.data, queryClient, refetchInvoice]);
   const invoiceRows = invoicesQuery.data ?? [];
   const [collapsedPropertyIds, setCollapsedPropertyIds] = useState<Set<number>>(new Set());
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);

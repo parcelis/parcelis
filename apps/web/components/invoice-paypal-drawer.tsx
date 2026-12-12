@@ -7,6 +7,25 @@ import { apiClient } from "./api-client";
 import { LoadingState } from "./loading-state";
 import { PayPalCheckout, usePayPalCheckout } from "./paypal-checkout";
 
+function getRecoveryMessage(status: string | null) {
+  switch (status) {
+    case "completed":
+      return "PayPal payment recorded.";
+    case "failed":
+      return "PayPal could not complete the payment.";
+    case "partially_refunded":
+      return "PayPal partially refunded the payment.";
+    case "reversed":
+      return "PayPal fully refunded or reversed the payment.";
+    case "created":
+    case "capturing":
+    case "pending":
+      return "PayPal is processing the payment.";
+    default:
+      return "No PayPal payment is ready to record.";
+  }
+}
+
 export function InvoicePayPalDrawer({
   invoiceId,
   recipients,
@@ -41,15 +60,7 @@ export function InvoicePayPalDrawer({
       await refresh();
     },
   });
-  const recoveryMessage = recovery.isSuccess
-    ? recovery.data === "completed"
-      ? "PayPal payment recorded."
-      : recovery.data === "failed"
-        ? "PayPal could not complete the payment."
-        : recovery.data
-          ? "PayPal is processing the payment."
-          : "No PayPal payment is ready to record."
-    : null;
+  const recoveryMessage = recovery.isSuccess ? getRecoveryMessage(recovery.data) : null;
   const title = statusOnly ? "Check PayPal status" : "Make a Payment";
 
   return (

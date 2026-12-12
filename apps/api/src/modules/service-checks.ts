@@ -322,7 +322,10 @@ export async function checkBackgroundServices() {
           const redis = await abortable(() => queue.getBackend().client, signal);
           if (!(await abortable(() => redis.get(workerHeartbeatKey(queue.name)), signal)))
             throw new Error("Missing heartbeat");
-          await probeQueueJob(queue.name, healthJobName, 1_500, signal);
+          // Billing backlog is checked separately while reconciliation can occupy the worker.
+          if (queue.name !== queueNames.billingNotifications) {
+            await probeQueueJob(queue.name, healthJobName, 1_500, signal);
+          }
         }),
       );
       if (results.some(({ status }) => status === "rejected")) throw new Error("A processing queue is unavailable.");

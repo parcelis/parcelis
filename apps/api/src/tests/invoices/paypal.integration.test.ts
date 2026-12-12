@@ -195,6 +195,7 @@ test(
     let declineCapture = false;
     let captureStatus = "COMPLETED";
     let remoteCaptureStatus: string | undefined;
+    let remoteRefunds: Array<{ id: string; status: string; amount: typeof money }> = [];
     let expectedFunding = "paypal";
     let orderLookups = 0;
     let captures = 0;
@@ -256,7 +257,10 @@ test(
             purchase_units: [
               {
                 payee: { merchant_id: merchantId },
-                payments: { captures: [{ ...capture, id: captureId, status: remoteCaptureStatus, amount: money }] },
+                payments: {
+                  captures: [{ ...capture, id: captureId, status: remoteCaptureStatus, amount: money }],
+                  refunds: remoteRefunds,
+                },
               },
             ],
           });
@@ -597,35 +601,43 @@ test(
     remoteCaptureStatus = undefined;
     await tenantCaller.createOrder({ token: otherLink.token, amountCents: 1_000, method: "wallet" });
     assert.deepEqual(await tenantCaller.confirm({ token: otherLink.token, orderId }), { status: "pending" });
-    const refundedOrder = await prisma.invoicePaymentAttempt.findUniqueOrThrow({ where: { id: orderId } });
-    const recoveredRefund = { id: "REFUNDFROMORDER123", status: "COMPLETED", amount: money };
-    assert.equal(
-      await reconcileOrder(prisma, config, refundedOrder, {
-        id: orderId,
-        status: "COMPLETED",
-        purchase_units: [
-          {
-            payee: { merchant_id: merchantId },
-            payments: {
-              captures: [{ id: captureId, status: "REFUNDED", amount: money }],
-              refunds: [recoveredRefund],
-            },
-          },
-        ],
-      }),
-      "reversed",
+    const recoveredRefund = { id: "REFUNDFROMORDER123", status: "COMPLETED", amount: { ...money, value: "4.00" } };
+    remoteCaptureStatus = "REFUNDED";
+    remoteRefunds = [
+      recoveredRefund,
+      { id: "REFUNDFROMORDER456", status: "COMPLETED", amount: { ...money, value: "6.00" } },
+    ];
+    const adjustmentsTable = `"${isolated.schema}"."InvoicePaymentAdjustment"`;
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE ${adjustmentsTable} ADD CONSTRAINT "reject_second_refund" CHECK ("id" <> 'refund:REFUNDFROMORDER456')`,
     );
+    assert.deepEqual(await reconcileDuePayPalOrders(prisma, config, await nextCheck()), {
+      checked: 1,
+      failed: 1,
+      skipped: 0,
+    });
+    assert.equal((await prisma.invoicePaymentAttempt.findUniqueOrThrow({ where: { id: orderId } })).status, "capturing");
+    assert.equal(await prisma.invoicePaymentAdjustment.count({ where: { orderId } }), 0);
+    assert.equal((await tenantCaller.checkout({ token: otherLink.token })).balanceCents, 5_500);
+    await prisma.$executeRawUnsafe(`ALTER TABLE ${adjustmentsTable} DROP CONSTRAINT "reject_second_refund"`);
+    assert.deepEqual(await reconcileDuePayPalOrders(prisma, config, await nextCheck()), {
+      checked: 1,
+      failed: 0,
+      skipped: 0,
+    });
+    assert.equal((await prisma.invoicePaymentAttempt.findUniqueOrThrow({ where: { id: orderId } })).status, "reversed");
     await handlePayPalWebhook(prisma, config, {
       id: "recovered-refund-webhook",
       event_type: "PAYMENT.CAPTURE.REFUNDED",
       resource: { ...recoveredRefund, supplementary_data: { related_ids: { capture_id: captureId } } },
     });
-    assert.equal(await prisma.invoicePaymentAdjustment.count({ where: { orderId } }), 1);
+    assert.equal(await prisma.invoicePaymentAdjustment.count({ where: { orderId } }), 2);
     assert.equal((await tenantCaller.checkout({ token: otherLink.token })).balanceCents, 6_500);
 
     orderId = "ORDER654321";
     captureId = "CAPTURE654321";
     remoteCaptureStatus = undefined;
+    remoteRefunds = [];
     captureStatus = "COMPLETED";
     money = { currency_code: "USD", value: "65.00" };
     await tenantCaller.createOrder({
