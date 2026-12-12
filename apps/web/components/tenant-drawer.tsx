@@ -50,7 +50,12 @@ export const initialTenantFormState: TenantFormState = {
   rentAgainReason: "",
 };
 
-export function toTenantUpdateInput(id: number, form: TenantFormState) {
+export type TenantAssessmentSnapshot = Pick<TenantFormState, "rentAgain" | "rentAgainReason">;
+
+export function toTenantUpdateInput(id: number, form: TenantFormState, initialAssessment: TenantAssessmentSnapshot) {
+  const reason = form.rentAgain ? form.rentAgainReason.trim() || null : null;
+  const initialReason = initialAssessment.rentAgain ? initialAssessment.rentAgainReason.trim() || null : null;
+  const assessmentChanged = form.rentAgain !== initialAssessment.rentAgain || reason !== initialReason;
   return {
     id,
     firstName: form.firstName,
@@ -62,8 +67,7 @@ export function toTenantUpdateInput(id: number, form: TenantFormState) {
     emergencyContactPhone: form.emergencyContactPhone,
     accountStatus: form.accountStatus,
     insuranceStatus: form.insuranceStatus,
-    rentAgain: form.rentAgain ?? undefined,
-    rentAgainReason: form.rentAgain ? form.rentAgainReason.trim() || null : undefined,
+    ...(assessmentChanged ? { rentAgain: form.rentAgain, rentAgainReason: reason } : {}),
   };
 }
 

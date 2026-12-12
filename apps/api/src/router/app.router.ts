@@ -2662,9 +2662,10 @@ export const appRouter = router({
       .input(updateTenantInputSchema)
       .mutation(async ({ ctx, input }) => {
         const emergencyContact = getEmergencyContact(input);
+        const canViewTenant = (await getPrincipalPermissions(ctx)).tenants.view;
 
         try {
-          return await ctx.prisma.$transaction(
+          const tenant = await ctx.prisma.$transaction(
             async (tx) => {
               const currentTenant = await tx.tenant.findFirstOrThrow({
                 where: { id: input.id, organizationId: ctx.organization.organizationId },
@@ -2700,6 +2701,16 @@ export const appRouter = router({
             },
             { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
           );
+          return canViewTenant
+            ? tenant
+            : {
+                ...tenant,
+                rentAgain: null,
+                rentAgainReason: null,
+                rentAgainChangedAt: null,
+                rentAgainChangedById: null,
+                rentAgainChangedByName: null,
+              };
         } catch (error) {
           if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
             throw new TRPCError({ code: "CONFLICT", message: "The tenant changed. Please refresh and try again." });

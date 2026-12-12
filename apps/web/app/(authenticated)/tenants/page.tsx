@@ -55,6 +55,7 @@ import {
   initialTenantFormState,
   toTenantUpdateInput,
   type TenantFormState,
+  type TenantAssessmentSnapshot,
 } from "../../../components/tenant-drawer";
 import { deleteTenantImage, uploadTenantImage } from "../../../components/tenant-image-upload";
 import {
@@ -82,6 +83,7 @@ const initialFilters: TenantFilters = {
 type TenantListItem = Awaited<ReturnType<typeof apiClient.tenants.list.query>>[number];
 
 function TenantActionsMenu({
+  canEdit,
   onArchive,
   onDelete,
   onEdit,
@@ -89,6 +91,7 @@ function TenantActionsMenu({
   onReactivate,
   tenant,
 }: {
+  canEdit: boolean;
   onArchive: () => void;
   onDelete: () => void;
   onEdit: () => void;
@@ -116,10 +119,12 @@ function TenantActionsMenu({
             View
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onEdit}>
-          <Pencil className="h-4 w-4 text-parcelis-green" />
-          Edit
-        </DropdownMenuItem>
+        {canEdit ? (
+          <DropdownMenuItem onSelect={onEdit}>
+            <Pencil className="h-4 w-4 text-parcelis-green" />
+            Edit
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem onSelect={onNotes}>
           <StickyNote className="h-4 w-4 text-parcelis-green" />
           Add Notes
@@ -200,6 +205,7 @@ export default function TenantsPage() {
   const [isTenantDrawerOpen, setIsTenantDrawerOpen] = React.useState(false);
   const [notesTenant, setNotesTenant] = React.useState<TenantListItem | null>(null);
   const [editForm, setEditForm] = React.useState<TenantFormState>(initialTenantFormState);
+  const [initialAssessment, setInitialAssessment] = React.useState<TenantAssessmentSnapshot>(initialTenantFormState);
   const [tenantImageFile, setTenantImageFile] = React.useState<File | null>(null);
   const archiveMutation = useMutation({
     mutationFn: (id: number) => apiClient.tenants.archive.mutate({ id }),
@@ -237,13 +243,22 @@ export default function TenantsPage() {
     },
   });
   const updateTenantMutation = useMutation({
-    mutationFn: async ({ imageFile, input }: { imageFile: File | null; input: TenantFormState & { id: number } }) => {
-      const tenant = await apiClient.tenants.update.mutate(toTenantUpdateInput(input.id, input));
+    mutationFn: async ({
+      imageFile,
+      input,
+      initialAssessment,
+    }: {
+      imageFile: File | null;
+      input: TenantFormState & { id: number };
+      initialAssessment: TenantAssessmentSnapshot;
+    }) => {
+      const tenant = await apiClient.tenants.update.mutate(toTenantUpdateInput(input.id, input, initialAssessment));
       if (imageFile) await uploadTenantImage(input.id, imageFile);
       return tenant;
     },
     onSuccess: async (tenant, variables) => {
       if (editTenantIdRef.current === variables.input.id) {
+        setIsTenantDrawerOpen(false);
         setEditTenant(null);
         setEditForm(initialTenantFormState);
         setTenantImageFile(null);
@@ -335,6 +350,8 @@ export default function TenantsPage() {
   }
 
   function openEdit(tenant: TenantListItem) {
+    if (!canEditTenants) return;
+    setInitialAssessment({ rentAgain: tenant.rentAgain ?? null, rentAgainReason: tenant.rentAgainReason ?? "" });
     const emergencyContact = tenant.emergencyContacts?.[0];
 
     if (!createTenantMutation.isPending) createTenantMutation.reset();
@@ -463,15 +480,17 @@ export default function TenantsPage() {
         }}
         onSubmit={(form, imageFile) => {
           if (editTenant) {
+            if (!canEditTenants) return;
             updateTenantMutation.mutate({
               imageFile,
               input: { id: editTenant.id, ...form },
+              initialAssessment,
             });
           } else {
             createTenantMutation.mutate({ imageFile, input: form });
           }
         }}
-        open={isTenantDrawerOpen}
+        open={isTenantDrawerOpen && (!editTenant || canEditTenants)}
         showRentAgain={Boolean(editTenant) && canEditTenants}
         submitLabel={editTenant ? "Save" : "Add Tenant"}
       />
@@ -718,6 +737,7 @@ export default function TenantsPage() {
                           </TableCell>
                           <TableCell className="px-5 py-4 text-right">
                             <TenantActionsMenu
+                              canEdit={canEditTenants}
                               onArchive={() => openArchiveConfirmation(tenant)}
                               onDelete={() => {
                                 deleteTenantMutation.reset();

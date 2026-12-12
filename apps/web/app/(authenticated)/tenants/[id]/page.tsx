@@ -62,6 +62,7 @@ import {
   initialTenantFormState,
   toTenantUpdateInput,
   type TenantFormState,
+  type TenantAssessmentSnapshot,
 } from "../../../../components/tenant-drawer";
 import { TenantRerentalAssessment } from "../../../../components/tenant-rerental-assessment";
 import { LoadingState } from "../../../../components/loading-state";
@@ -128,6 +129,7 @@ export default function TenantDetailPage() {
     unitLabel: "",
   });
   const [tenantForm, setTenantForm] = useState<TenantFormState>(initialTenantFormState);
+  const [initialAssessment, setInitialAssessment] = useState<TenantAssessmentSnapshot>(initialTenantFormState);
   const [tenantImageFile, setTenantImageFile] = useState<File | null>(null);
   const [emergencyContactDraft, setEmergencyContactDraft] = useState({
     firstName: "",
@@ -179,8 +181,18 @@ export default function TenantDetailPage() {
     },
   });
   const updateTenantMutation = useMutation({
-    mutationFn: async ({ imageFile, input }: { imageFile: File | null; input: TenantFormState & { id: number } }) => {
-      const updatedTenant = await apiClient.tenants.update.mutate(toTenantUpdateInput(input.id, input));
+    mutationFn: async ({
+      imageFile,
+      input,
+      initialAssessment,
+    }: {
+      imageFile: File | null;
+      input: TenantFormState & { id: number };
+      initialAssessment: TenantAssessmentSnapshot;
+    }) => {
+      const updatedTenant = await apiClient.tenants.update.mutate(
+        toTenantUpdateInput(input.id, input, initialAssessment),
+      );
       if (imageFile) await uploadTenantImage(input.id, imageFile);
       return updatedTenant;
     },
@@ -269,6 +281,7 @@ export default function TenantDetailPage() {
     if (!tenant) return;
 
     if (!updateTenantMutation.isPending) updateTenantMutation.reset();
+    setInitialAssessment({ rentAgain: tenant.rentAgain ?? null, rentAgainReason: tenant.rentAgainReason ?? "" });
     const tenantEmergencyContact = tenant.emergencyContacts?.[0];
     setTenantForm({
       firstName: tenant.firstName,
@@ -431,6 +444,7 @@ export default function TenantDetailPage() {
           updateTenantMutation.mutate({
             imageFile,
             input: { id: tenantId, ...form },
+            initialAssessment,
           })
         }
         open={isTenantDrawerOpen && canEditTenant}

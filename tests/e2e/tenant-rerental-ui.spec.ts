@@ -7,7 +7,7 @@ function makePermissions(tenantEdit = true) {
     leases: { view: true },
     invoices: { view: true },
     units: { view: true },
-    tenants: { view: true, edit: tenantEdit },
+    tenants: { view: true, edit: tenantEdit, create: true },
   };
 }
 
@@ -98,11 +98,19 @@ async function mockTenantApis(
 
     const results = procedures.map((procedure) => {
       if (procedure === "auth.me") {
-        return { result: { data: { user: { id: 1, name: "Manager User", role: "property_manager" }, permissions: makePermissions(options.tenantEdit ?? true) } } };
+        return {
+          result: {
+            data: {
+              user: { id: 1, name: "Manager User", role: "property_manager" },
+              permissions: makePermissions(options.tenantEdit ?? true),
+            },
+          },
+        };
       }
       if (procedure === "organizations.active") {
         return { result: { data: null } };
       }
+      if (procedure === "tenants.list") return { result: { data: [currentTenant] } };
       if (procedure === "tenants.byId") {
         return { result: { data: currentTenant } };
       }
@@ -112,7 +120,19 @@ async function mockTenantApis(
     await route.fulfill({ json: url.searchParams.has("batch") ? results : results[0] });
   });
 
-  return { updateInputs };
+  return {
+    updateInputs,
+    changeAssessment: () => {
+      currentTenant = {
+        ...currentTenant,
+        rentAgain: "NO",
+        rentAgainReason: "Changed by another staff member",
+        rentAgainChangedByName: "Other staff",
+        rentAgainChangedAt: "2026-12-12T00:00:00.000Z",
+      };
+    },
+    currentTenant: () => currentTenant,
+  };
 }
 
 test("unset tenant shows Not assessed, leaves radio unselected, and requires reason for Review", async ({
@@ -136,9 +156,7 @@ test("unset tenant shows Not assessed, leaves radio unselected, and requires rea
 
   await dialog.getByRole("radio", { name: "Review" }).click();
   await dialog.getByRole("button", { name: "Next" }).click();
-  await expect(
-    dialog.getByText("A reason is required when Eligible to re-rent is set to Review."),
-  ).toBeVisible();
+  await expect(dialog.getByText("A reason is required when Eligible to re-rent is set to Review.")).toBeVisible();
 
   await dialog.getByLabel(/Re-rental Reason/).fill("Verify ledger balance before re-renting");
   await dialog.getByRole("button", { name: "Next" }).click();
@@ -150,7 +168,10 @@ test("unset tenant shows Not assessed, leaves radio unselected, and requires rea
     rentAgain: "REVIEW",
     rentAgainReason: "Verify ledger balance before re-renting",
   });
-  const contactCard = page.locator("div, section").filter({ hasText: /^Contact Information/ }).first();
+  const contactCard = page
+    .locator("div, section")
+    .filter({ hasText: /^Contact Information/ })
+    .first();
   await expect(contactCard.getByText("Review", { exact: true })).toBeVisible();
   await expect(contactCard.getByText("Verify ledger balance before re-renting")).toBeVisible();
   await expect(contactCard.getByText(/Updated .* by Manager User/)).toBeVisible();
@@ -196,4 +217,46 @@ test("read-only staff can view assessment without edit controls", async ({ conte
   await expect(page.getByText("Always paid on time")).toBeVisible();
   await expect(page.getByText(/Updated .* by Admin User/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit Tenant" })).toHaveCount(0);
+});
+
+for (const path of ["/tenants", "/tenants/101"]) {
+  test(`unrelated edits preserve a newer assessment from another staff member at ${path}`, async ({
+    context,
+    page,
+  }) => {
+    const state = await mockTenantApis(context, {
+      initialTenant: makeTenant({ rentAgain: "YES", rentAgainReason: "Original assessment" }),
+    });
+    await page.goto(path);
+    if (path === "/tenants") {
+      await page.getByRole("button", { name: "Open actions for Alice Tenant" }).click();
+      await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+    } else await page.getByRole("button", { name: "Edit Tenant" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("radio", { name: "Yes", exact: true })).toBeChecked();
+    state.changeAssessment();
+    await dialog.getByLabel("Phone", { exact: true }).fill("555-0199");
+    await dialog.getByRole("button", { name: "Next" }).click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(state.updateInputs).toHaveLength(1);
+    expect(state.updateInputs[0]).not.toHaveProperty("rentAgain");
+    expect(state.updateInputs[0]).not.toHaveProperty("rentAgainReason");
+    expect(state.currentTenant()).toMatchObject({
+      rentAgain: "NO",
+      rentAgainReason: "Changed by another staff member",
+      rentAgainChangedByName: "Other staff",
+    });
+  });
+}
+
+test("tenant list hides Edit from read-only staff while allowing creation", async ({ context, page }) => {
+  await mockTenantApis(context, { initialTenant: makeTenant(), tenantEdit: false });
+  await page.goto("/tenants");
+  await page.getByRole("button", { name: "Open actions for Alice Tenant" }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "View", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Tenant", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Add Tenant", exact: true })).toBeVisible();
 });

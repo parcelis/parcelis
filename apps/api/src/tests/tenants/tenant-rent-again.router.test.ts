@@ -188,3 +188,35 @@ test("serialization conflicts return a retryable conflict", async () => {
   });
   assert.equal(writes(), 0);
 });
+
+test("edit-only staff updates preserve assessment storage but redact response fields", async () => {
+  const { caller, stored } = harness({ denyView: true });
+  stored.rentAgain = "REVIEW";
+  stored.rentAgainReason = "Private reason";
+  stored.rentAgainChangedById = 9;
+  stored.rentAgainChangedByName = "Private author";
+  stored.rentAgainChangedAt = new Date("2026-01-01");
+  const result = await caller.tenants.update({ id: 42, ...details, phone: "555-0111" });
+  for (const field of [
+    "rentAgain",
+    "rentAgainReason",
+    "rentAgainChangedAt",
+    "rentAgainChangedById",
+    "rentAgainChangedByName",
+  ] as const)
+    assert.equal(result[field], null);
+  assert.equal(stored.rentAgain, "REVIEW");
+  assert.equal(stored.rentAgainReason, "Private reason");
+  assert.equal(stored.rentAgainChangedByName, "Private author");
+  const changed = await caller.tenants.update({
+    id: 42,
+    ...details,
+    rentAgain: "NO",
+    rentAgainReason: "New assessment",
+  });
+  assert.equal(changed.rentAgain, null);
+  assert.equal(changed.rentAgainReason, null);
+  assert.equal(changed.rentAgainChangedByName, null);
+  assert.equal(stored.rentAgain, "NO");
+  assert.equal(stored.rentAgainReason, "New assessment");
+});
