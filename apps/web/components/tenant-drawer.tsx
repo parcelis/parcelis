@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { rentAgainSchema, type RentAgain } from "@parcelis/schemas";
 import { ChevronRight, Phone, UserRound } from "lucide-react";
 import Image from "next/image";
 import {
@@ -14,6 +15,7 @@ import {
   Input,
   Label,
   Select,
+  Textarea,
 } from "@parcelis/ui";
 import { isDuplicateTenantEmailError } from "./api-client";
 import { ImageUploadPanel } from "./image-upload-panel";
@@ -28,6 +30,8 @@ export type TenantFormState = {
   emergencyContactPhone: string;
   accountStatus: "activated" | "invitation_pending" | "disabled";
   insuranceStatus: "active" | "expired" | "not_on_file";
+  rentAgain: RentAgain | null;
+  rentAgainReason: string;
 };
 
 export const initialTenantFormState: TenantFormState = {
@@ -40,7 +44,30 @@ export const initialTenantFormState: TenantFormState = {
   emergencyContactPhone: "",
   accountStatus: "invitation_pending",
   insuranceStatus: "not_on_file",
+  rentAgain: null,
+  rentAgainReason: "",
 };
+
+export type TenantAssessmentSnapshot = Pick<TenantFormState, "rentAgain" | "rentAgainReason">;
+
+export function toTenantUpdateInput(id: number, form: TenantFormState, initialAssessment: TenantAssessmentSnapshot) {
+  const reason = form.rentAgain ? form.rentAgainReason.trim() || null : null;
+  const initialReason = initialAssessment.rentAgain ? initialAssessment.rentAgainReason.trim() || null : null;
+  const assessmentChanged = form.rentAgain !== initialAssessment.rentAgain || reason !== initialReason;
+  return {
+    id,
+    firstName: form.firstName,
+    lastName: form.lastName,
+    email: form.email,
+    phone: form.phone,
+    emergencyContactFirstName: form.emergencyContactFirstName,
+    emergencyContactLastName: form.emergencyContactLastName,
+    emergencyContactPhone: form.emergencyContactPhone,
+    accountStatus: form.accountStatus,
+    insuranceStatus: form.insuranceStatus,
+    ...(assessmentChanged ? { rentAgain: form.rentAgain, rentAgainReason: reason } : {}),
+  };
+}
 
 type TenantDrawerStep = "tenant" | "emergency";
 
@@ -58,6 +85,7 @@ type TenantDrawerProps = {
   onOpenChange: (open: boolean) => void;
   onSubmit: (form: TenantFormState, imageFile: File | null) => void;
   open: boolean;
+  showRentAgain?: boolean;
   submitLabel: string;
 };
 
@@ -82,15 +110,19 @@ export function TenantDrawer({
   onOpenChange,
   onSubmit,
   open,
+  showRentAgain = false,
   submitLabel,
 }: TenantDrawerProps) {
   const [currentStep, setCurrentStep] = React.useState<TenantDrawerStep>("tenant");
   const [imagePreviewUrl, setImagePreviewUrl] = React.useState(imageUrl);
   const [dismissedError, setDismissedError] = React.useState<Error | null>(null);
   const [submittedEmail, setSubmittedEmail] = React.useState<string | null>(null);
+  const [rentAgainError, setRentAgainError] = React.useState<string | null>(null);
   const emailInputRef = React.useRef<HTMLInputElement>(null);
+  const rentAgainReasonRef = React.useRef<HTMLTextAreaElement>(null);
   const shouldFocusEmailRef = React.useRef(false);
   const emailErrorId = React.useId();
+  const rentAgainErrorId = React.useId();
 
   const activeError = error && error !== dismissedError ? error : null;
   const isDuplicateEmail = Boolean(activeError && isDuplicateTenantEmailError(activeError));
@@ -115,6 +147,7 @@ export function TenantDrawer({
     if (!open) {
       setCurrentStep("tenant");
       setDismissedError(null);
+      setRentAgainError(null);
       shouldFocusEmailRef.current = false;
     }
   }, [open]);
@@ -137,10 +170,22 @@ export function TenantDrawer({
     }
   }, [open, currentStep, duplicateEmailError]);
 
+  function validateRentAgain() {
+    if (showRentAgain && form.rentAgain === "REVIEW" && !form.rentAgainReason.trim()) {
+      setRentAgainError("A reason is required when Eligible to re-rent is set to Review.");
+      setCurrentStep("tenant");
+      window.requestAnimationFrame(() => rentAgainReasonRef.current?.focus());
+      return false;
+    }
+    setRentAgainError(null);
+    return true;
+  }
+
   function setOpen(nextOpen: boolean) {
     if (!nextOpen) {
       setCurrentStep("tenant");
       setDismissedError(null);
+      setRentAgainError(null);
       shouldFocusEmailRef.current = false;
       onImageChange(null);
     }
@@ -158,6 +203,7 @@ export function TenantDrawer({
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
+            if (!validateRentAgain()) return;
             if (currentStep === "tenant") {
               setCurrentStep("emergency");
               return;
@@ -343,6 +389,57 @@ export function TenantDrawer({
                         <option value="not_on_file">Not on File</option>
                       </Select>
                     </Label>
+                    {showRentAgain ? (
+                      <>
+                        <Label>
+                          Eligible to re-rent
+                          <Select
+                            className="mt-1"
+                            onChange={(event) => {
+                              const nextValue = rentAgainSchema.parse(event.target.value);
+                              if (nextValue !== "REVIEW") setRentAgainError(null);
+                              onFormChange({ ...form, rentAgain: nextValue });
+                            }}
+                            value={form.rentAgain ?? ""}
+                          >
+                            <option disabled value="">
+                              Not assessed
+                            </option>
+                            <option value="YES">Yes</option>
+                            <option value="NO">No</option>
+                            <option value="REVIEW">Review</option>
+                          </Select>
+                        </Label>
+                        <div className="sm:col-span-2">
+                          <Label>
+                            Re-rental Reason{form.rentAgain === "REVIEW" ? " (Required for Review)" : ""}
+                            <Textarea
+                              aria-describedby={rentAgainError ? rentAgainErrorId : undefined}
+                              aria-invalid={Boolean(rentAgainError) || undefined}
+                              className="mt-1"
+                              maxLength={2000}
+                              onChange={(event) => {
+                                if (rentAgainError && event.target.value.trim()) setRentAgainError(null);
+                                onFormChange({ ...form, rentAgainReason: event.target.value });
+                              }}
+                              placeholder="Add context for this re-rental assessment..."
+                              ref={rentAgainReasonRef}
+                              rows={3}
+                              value={form.rentAgainReason}
+                            />
+                          </Label>
+                          {rentAgainError ? (
+                            <p
+                              className="mt-1.5 text-sm font-medium text-red-700 dark:text-red-300"
+                              id={rentAgainErrorId}
+                              role="alert"
+                            >
+                              {rentAgainError}
+                            </p>
+                          ) : null}
+                        </div>
+                      </>
+                    ) : null}
                   </div>
                 ) : (
                   <div className="mt-5 grid gap-5 sm:grid-cols-2">

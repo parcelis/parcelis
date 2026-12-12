@@ -79,7 +79,15 @@ test(
       assert.equal(updated.rentAgain, before.rentAgain);
       assert.equal(updated.rentAgainReason, before.rentAgainReason);
       assert.deepEqual(updated.rentAgainChangedAt, before.rentAgainChangedAt);
-      await assert.rejects(callerFor(other.id).tenants.update({ id: tenant.id, ...details, rentAgain: "NO" }));
+      await assert.rejects(
+        callerFor(other.id).tenants.update({ id: tenant.id, ...details, rentAgain: "NO" }),
+        (error: unknown) => {
+          assert.ok(error instanceof TRPCError);
+          assert.ok(error.cause instanceof Prisma.PrismaClientKnownRequestError);
+          assert.equal(error.cause.code, "P2025");
+          return true;
+        },
+      );
       assert.equal(await callerFor(other.id).tenants.byId({ id: tenant.id }), null);
       assert.deepEqual(await callerFor(other.id).tenants.list(), []);
       assert.equal((await prisma.tenant.findUniqueOrThrow({ where: { id: tenant.id } })).rentAgain, "REVIEW");
