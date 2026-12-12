@@ -13,7 +13,7 @@
 # PostgreSQL and S3-compatible object storage remain external services in both
 # topologies, and database migrations stay an explicit deployment step.
 
-FROM docker.io/library/node:24.24.0-alpine AS base
+FROM docker.io/library/node:26.15.0-alpine AS base
 ENV FORCE_COLOR=0
 WORKDIR /repo
 RUN apk add --no-cache libc6-compat openssl && corepack enable
@@ -97,7 +97,7 @@ CMD ["node", "apps/worker/dist/main.js"]
 # ---------------------------------------------------------------------------
 # Shared production runtime base (web app + API)
 # ---------------------------------------------------------------------------
-FROM docker.io/library/node:24.24.0-alpine AS runtime-base
+FROM docker.io/library/node:26.15.0-alpine AS runtime-base
 WORKDIR /repo
 RUN apk add --no-cache openssl supervisor && corepack enable
 
