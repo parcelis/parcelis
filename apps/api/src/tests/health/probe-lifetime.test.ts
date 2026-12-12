@@ -237,7 +237,7 @@ test(
       sockets.add(socket);
       let buffered = Buffer.alloc(0);
       socket.on("data", (chunk) => {
-        buffered = Buffer.concat([buffered, chunk]);
+        buffered = Buffer.concat([buffered, Buffer.from(chunk)]);
         while (buffered.length) {
           const header = buffered.indexOf("\r\n");
           if (header < 0) return;
