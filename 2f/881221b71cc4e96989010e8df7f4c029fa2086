@@ -1,0 +1,36 @@
+packages/db/src/index.ts
+  s_8fb4890e0688a0::t_8fa410cc907e14 8
+packages/db/prisma/migrations/20261212010000_add_stripe_connection/migration.sql
+  s_8fb4890e0688a0::t_4c2f6480e98ed0 1-21
+packages/db/prisma/migrations/20261212011000_add_organization_stripe_settings/migration.sql
+  s_8fb4890e0688a0::t_794beb37e9bc7a 1-11
+packages/db/prisma/migrations/20261212014000_share_stripe_gateway_storage/migration.sql
+  s_8fb4890e0688a0::t_94b18261c7ec10 1-68
+packages/db/prisma/schema.prisma
+  s_8fb4890e0688a0::t_d45bef75bc4713 247-251,870-885,887-888,890-905,937-959
+  s_8fb4890e0688a0::t_9a249377ca6337 886,889
+  s_8fb4890e0688a0::t_f72415287858e5 960
+packages/db/prisma/migrations/20261212012000_add_stripe_connection_modes/migration.sql
+  s_8fb4890e0688a0::t_93d1afd58f09c8 1-13
+packages/db/src/payment-gateway.ts
+  s_8fb4890e0688a0::t_9a249377ca6337 7-8
+  s_8fb4890e0688a0::t_8fa410cc907e14 1-6,9
+packages/db/prisma/migrations/20261212013000_add_stripe_gateway_name/migration.sql
+  s_8fb4890e0688a0::t_22778cec904df5 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2f881221b71cc4e96989010e8df7f4c029fa2086",
+  "prompts": {},
+  "sessions": {
+    "s_8fb4890e0688a0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2686e-3f92-7393-b9e1-5b886ffb003c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
