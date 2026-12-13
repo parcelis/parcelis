@@ -13,15 +13,19 @@
 # PostgreSQL and S3-compatible object storage remain external services in both
 # topologies, and database migrations stay an explicit deployment step.
 
-FROM docker.io/library/node:26.15.0-alpine AS base
-ENV FORCE_COLOR=0
+FROM docker.io/library/node:26.15.0-alpine AS pnpm-base
 WORKDIR /repo
-RUN apk add --no-cache libc6-compat openssl && corepack enable
+COPY package.json ./
+RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
+
+FROM pnpm-base AS base
+ENV FORCE_COLOR=0
+RUN apk add --no-cache libc6-compat openssl
 
 # Workspace manifests, lockfile, patches, and scripts. scripts/ must be present
 # before any `pnpm install` because the root postinstall runs
 # scripts/prisma-with-env.mjs (prisma db:generate).
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY scripts scripts
 
 # ---------------------------------------------------------------------------
@@ -97,12 +101,11 @@ CMD ["node", "apps/worker/dist/main.js"]
 # ---------------------------------------------------------------------------
 # Shared production runtime base (web app + API)
 # ---------------------------------------------------------------------------
-FROM docker.io/library/node:26.15.0-alpine AS runtime-base
-WORKDIR /repo
-RUN apk add --no-cache openssl supervisor && corepack enable
+FROM pnpm-base AS runtime-base
+RUN apk add --no-cache openssl supervisor
 
 # Workspace manifests and lockfile
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY scripts scripts
 # API: manifest, Next.js build output, and startup configuration
 COPY --from=api-build /repo/apps/api/package.json apps/api/package.json
