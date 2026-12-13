@@ -1,0 +1,22 @@
+apps/web/Dockerfile
+  s_92dba7617aaf7a::t_51c0dd4eda7a0d 5-7
+  s_92dba7617aaf7a::t_1df08436400d63 17-18
+Dockerfile.app
+  s_92dba7617aaf7a::t_51c0dd4eda7a0d 16,18-23,28,104-105,108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d41f85a9fe613b96df03431ac25a5bbba8c0bd79",
+  "prompts": {},
+  "sessions": {
+    "s_92dba7617aaf7a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26cec-08fc-7363-a1f2-67535f2e91a3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
