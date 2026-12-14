@@ -1,0 +1,23 @@
+packages/ui/src/components/password-input.tsx
+  s_8fb4890e0688a0::t_2bcd891c572f48 7-9,11-16,18-48
+apps/web/components/paypal-gateway-drawer.tsx
+  s_8fb4890e0688a0::t_2bcd891c572f48 13,269,272,274-275,278,281-283
+  s_8fb4890e0688a0::t_d543c3af1ea059 21,81
+  s_8fb4890e0688a0::t_754df31233ff9b 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bf7e1c789dc66083fe13ad0cd7bf547b2ee1be90",
+  "prompts": {},
+  "sessions": {
+    "s_8fb4890e0688a0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2686e-3f92-7393-b9e1-5b886ffb003c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
