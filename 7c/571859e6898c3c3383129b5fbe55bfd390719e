@@ -1,0 +1,32 @@
+apps/api/src/stripe/checkout-client.ts
+  s_8fb4890e0688a0::t_47d0a1120e9bae 1-3,6-15,17,19-21,30,35,37-44,60-64,97-98,104-107,112
+  s_8fb4890e0688a0::t_f2f7a5a6d0a92d 50
+  s_8fb4890e0688a0::t_768cd09a4d1736 4,16,22,31-34,45-49,51-59,72,75-79,85-87,94,99-103,108-111
+  s_8fb4890e0688a0::t_ee7458dbb291f0 18
+  s_8fb4890e0688a0::t_40599484b94d94 5,36
+  s_8fb4890e0688a0::t_3eccb4666da66b 23-29,65-71,73-74,80-84,88-93,95-96
+packages/schemas/src/stripe.ts
+  s_8fb4890e0688a0::t_e0663a54d2657b 45-46
+  s_8fb4890e0688a0::t_62eb7330bbf718 19,35-44,47-48
+  s_8fb4890e0688a0::t_acba1e3ff507ae 20-34
+apps/api/src/stripe/api-headers.ts
+  s_8fb4890e0688a0::t_40599484b94d94 1
+  s_8fb4890e0688a0::t_2b0e39d6690642 2,6-7
+  s_8fb4890e0688a0::t_3615b723bae807 3-5,8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c571859e6898c3c3383129b5fbe55bfd390719e",
+  "prompts": {},
+  "sessions": {
+    "s_8fb4890e0688a0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2686e-3f92-7393-b9e1-5b886ffb003c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
