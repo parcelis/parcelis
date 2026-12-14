@@ -1,0 +1,29 @@
+packages/schemas/src/index.ts
+  s_8fb4890e0688a0::t_c63d9ca62f2616 1399
+packages/schemas/src/invoice-checkout.ts
+  s_8fb4890e0688a0::t_c63d9ca62f2616 1-2,4
+  s_8fb4890e0688a0::t_62eb7330bbf718 18-24
+  s_8fb4890e0688a0::t_e0663a54d2657b 3,5-7,9,14
+  s_8fb4890e0688a0::t_ef5801061e4508 8,10-13,16
+  s_8fb4890e0688a0::t_fadc7881d86dc5 15,17
+packages/schemas/src/paypal.ts
+  s_8fb4890e0688a0::t_ee7458dbb291f0 2,25-27
+  s_8fb4890e0688a0::t_62eb7330bbf718 3
+  s_8fb4890e0688a0::t_acba1e3ff507ae 64-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b592768ce87e590e39ac2c219af9c1ae09495f1a",
+  "prompts": {},
+  "sessions": {
+    "s_8fb4890e0688a0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2686e-3f92-7393-b9e1-5b886ffb003c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
