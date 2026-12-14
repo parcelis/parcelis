@@ -1,0 +1,49 @@
+apps/web/components/stripe-gateway-drawer.tsx
+  s_8fb4890e0688a0::t_bca21eab6a8f18 367,374
+  s_8fb4890e0688a0::t_a56ad4521714a7 35
+  s_8fb4890e0688a0::t_829a63ab1e514b 368-373
+apps/api/src/stripe/webhook-subscriptions.ts
+  s_8fb4890e0688a0::t_c393f34b86706a 24-25,91-106
+  s_8fb4890e0688a0::t_40599484b94d94 4,51,89
+  s_8fb4890e0688a0::t_02da17b6358ff3 1-3,5-23,26-50,52-88,90,107-109
+apps/web/components/stripe-webhook-subscriptions.tsx
+  s_8fb4890e0688a0::t_0835a0a8312aee 35-37
+  s_8fb4890e0688a0::t_834b608ab8ed00 46-48
+  s_8fb4890e0688a0::t_6c29d17ede98d2 34,38,101,110,112
+  s_8fb4890e0688a0::t_a56ad4521714a7 1-7,9-33,39-41,54-60,68-71,76-78,82,86-88,92,96-100,102-109,119-124,126-127
+  s_8fb4890e0688a0::t_829a63ab1e514b 8,42-45,49,51-53,72,125
+  s_8fb4890e0688a0::t_06e4297d35b133 61-67,73-75,79-81,83-85,89-91,93-95,113-118
+  s_8fb4890e0688a0::t_2165fc52d9ac5a 50
+  s_8fb4890e0688a0::t_c06bd0f62644bb 111
+ARCHITECTURE.md
+  s_8fb4890e0688a0::t_aa754dd19a7389 66-67,71-72
+  s_8fb4890e0688a0::t_3f17d56e4230d1 75
+  s_8fb4890e0688a0::t_b9483a64af9c31 73-74
+  s_8fb4890e0688a0::t_b85caf4d9bff82 68-70
+apps/api/src/router/stripe.router.ts
+  s_8fb4890e0688a0::t_06e4297d35b133 3-5
+  s_8fb4890e0688a0::t_40599484b94d94 12,53-60
+  s_8fb4890e0688a0::t_968f1b1c5882b9 2,6-7,61
+apps/api/src/tests/invoices/stripe-connect.integration.test.ts
+  s_8fb4890e0688a0::t_3f17d56e4230d1 38-39,42-53,62-72,77-81,86-88,188-190,320-328,333-334
+  s_8fb4890e0688a0::t_06e4297d35b133 73-76,82-85,176-178,329-332
+  s_8fb4890e0688a0::t_7fac0bc4e5afde 54-61
+apps/web/components/gateway-settings-layout.tsx
+  s_8fb4890e0688a0::t_829a63ab1e514b 67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "faa280ceb5fd2deecc9d99c783741ba61a977e6b",
+  "prompts": {},
+  "sessions": {
+    "s_8fb4890e0688a0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2686e-3f92-7393-b9e1-5b886ffb003c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
