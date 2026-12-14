@@ -1,0 +1,39 @@
+apps/api/src/router/stripe.router.ts
+  s_8fb4890e0688a0::t_3eccb4666da66b 7-10,12,73-74,103-106,129-139
+  s_8fb4890e0688a0::t_9add6750ebba01 48-53
+  s_8fb4890e0688a0::t_08f214fd9d201a 61,79,91-97
+  s_8fb4890e0688a0::t_afb75dbb40bd67 62,68,70-72,107-115,128
+  s_8fb4890e0688a0::t_f08b81236e7fff 11,75-76,83-90,98-102,124
+  s_8fb4890e0688a0::t_ca34858d4079b3 6,39,47,78,82,123,163
+packages/schemas/src/stripe.ts
+  s_8fb4890e0688a0::t_08f214fd9d201a 59-62
+  s_8fb4890e0688a0::t_c63d9ca62f2616 43-44,57
+  s_8fb4890e0688a0::t_3eccb4666da66b 51-56
+  s_8fb4890e0688a0::t_f08b81236e7fff 45-50,58
+  s_8fb4890e0688a0::t_2b0e39d6690642 6-18
+apps/api/src/stripe/settings.ts
+  s_8fb4890e0688a0::t_3615b723bae807 2,73-84
+  s_8fb4890e0688a0::t_c63d9ca62f2616 47,55-58,63-67,71-72,85-86,99-107,136
+  s_8fb4890e0688a0::t_08f214fd9d201a 13-15
+  s_8fb4890e0688a0::t_3eccb4666da66b 8-10,68-70
+  s_8fb4890e0688a0::t_f08b81236e7fff 11-12,16,59-62,127,137
+apps/api/src/tests/invoices/stripe-connect.integration.test.ts
+  s_8fb4890e0688a0::t_9add6750ebba01 172,176-177,209-211
+  s_8fb4890e0688a0::t_c14908ee448e13 8,178-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "28fdf7de0994cbc3b3003f02b93a387ca268fc4b",
+  "prompts": {},
+  "sessions": {
+    "s_8fb4890e0688a0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2686e-3f92-7393-b9e1-5b886ffb003c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
