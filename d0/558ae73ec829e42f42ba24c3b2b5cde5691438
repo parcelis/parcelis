@@ -1,0 +1,25 @@
+apps/api/src/app/api/stripe/webhook/route.ts
+  s_8fb4890e0688a0::t_06e4297d35b133 54
+  s_8fb4890e0688a0::t_4eb8b24f8c5288 1,3-8,10-12,17-25,29-34,37-53,55-62
+  s_8fb4890e0688a0::t_2b0e39d6690642 2,9
+  s_8fb4890e0688a0::t_3eccb4666da66b 13-16,26-28,35-36
+apps/web/next.config.ts
+  s_8fb4890e0688a0::t_702a348e2cfe4c 99-100
+  s_8fb4890e0688a0::t_2aace899100f15 98,101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d0558ae73ec829e42f42ba24c3b2b5cde5691438",
+  "prompts": {},
+  "sessions": {
+    "s_8fb4890e0688a0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2686e-3f92-7393-b9e1-5b886ffb003c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
