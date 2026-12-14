@@ -1,0 +1,31 @@
+scripts/postgres-integration-changes.test.mjs
+  s_8fb4890e0688a0::t_c1cecb48513451 20-21
+.github/workflows/postgres-integration.yml
+  s_8fb4890e0688a0::t_c1cecb48513451 97-98
+apps/api/src/tests/invoices/stripe-checkout.integration.test.ts
+  s_8fb4890e0688a0::t_3b55833867ba8a 236-238,300-309,318-321
+  s_8fb4890e0688a0::t_776f9479acd703 1-86,88-105,107,111,113-115,123-132,134,136-139,143-144,148-149,158-162,169,189-193,195,198-209,226-232,234-235,239-253,256-258,263-292,432-433
+  s_8fb4890e0688a0::t_8d8acef233e50d 87,108-110,133,142,150,167-168,175-177,194,210-219,233,322-337,343-344,350-351,358-364,370,377-381,388-389
+  s_8fb4890e0688a0::t_ee6e6488b5737d 106,140,145-146,179,254-255,259-262,398-412,414-417,421-429
+  s_8fb4890e0688a0::t_58916e2845e811 112
+  s_8fb4890e0688a0::t_bc13ee19aca3cc 116-122,135,141,147,151-157,163-166,170-174,178,180-188,196-197,220-225,293-299,310-317,413,418-420,430-431
+  s_8fb4890e0688a0::t_acba1e3ff507ae 338-342,345-349,352-357,365-369,371-376,382-387,390-397
+scripts/postgres-integration-changes.mjs
+  s_8fb4890e0688a0::t_c1cecb48513451 48-49,52,54,56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "26c3cd7294c7a995b905ae35a8bd2dd348cba5ff",
+  "prompts": {},
+  "sessions": {
+    "s_8fb4890e0688a0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2686e-3f92-7393-b9e1-5b886ffb003c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
