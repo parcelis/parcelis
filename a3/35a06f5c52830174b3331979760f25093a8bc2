@@ -1,0 +1,28 @@
+apps/api/src/router/invoice-checkout.router.ts
+  s_8fb4890e0688a0::t_4da96fdae599d3 30
+  s_8fb4890e0688a0::t_62eb7330bbf718 6-7,46,58-59
+  s_8fb4890e0688a0::t_4eb8b24f8c5288 9-11,13-15,17-29,31,34,37-38,63-71
+  s_8fb4890e0688a0::t_3eccb4666da66b 32-33,35-36,39-44,54-57,60-62
+  s_8fb4890e0688a0::t_fadc7881d86dc5 1-5,8,12,16,45,47-53
+apps/web/components/invoice-detail-view.tsx
+  s_8fb4890e0688a0::t_8d2db71f914128 606
+apps/api/src/router/app.router.ts
+  s_8fb4890e0688a0::t_702a348e2cfe4c 161,922,3658
+  s_8fb4890e0688a0::t_be22253aad97ba 3650-3655,3661-3664
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a335a06f5c52830174b3331979760f25093a8bc2",
+  "prompts": {},
+  "sessions": {
+    "s_8fb4890e0688a0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2686e-3f92-7393-b9e1-5b886ffb003c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
