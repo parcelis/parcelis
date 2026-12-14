@@ -1,0 +1,21 @@
+apps/api/src/router/paypal.router.ts
+  s_8fb4890e0688a0::t_fbac097b3fb440 394-396,400
+  s_8fb4890e0688a0::t_702a348e2cfe4c 74,114,138,406
+  s_8fb4890e0688a0::t_be22253aad97ba 106-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d8b42ed360933f05ee384805aea1466929c78c9d",
+  "prompts": {},
+  "sessions": {
+    "s_8fb4890e0688a0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2686e-3f92-7393-b9e1-5b886ffb003c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
