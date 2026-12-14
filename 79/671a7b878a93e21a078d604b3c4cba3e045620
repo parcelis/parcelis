@@ -1,0 +1,38 @@
+apps/web/components/stripe-gateway-drawer.tsx
+  s_8fb4890e0688a0::t_9add6750ebba01 48-50
+  s_8fb4890e0688a0::t_2bcd891c572f48 96,272,331
+  s_8fb4890e0688a0::t_fb57056788e64e 36,65,333-334,340-343
+  s_8fb4890e0688a0::t_d543c3af1ea059 25,97
+  s_8fb4890e0688a0::t_fadc7881d86dc5 55,81,99,289,293-306
+  s_8fb4890e0688a0::t_06e4297d35b133 4-8
+  s_8fb4890e0688a0::t_3eccb4666da66b 277,310,317-318,320-322,330,335,337-338,346
+  s_8fb4890e0688a0::t_71dd9f3b9ce978 19,54,273,325-329,332,336,339
+  s_8fb4890e0688a0::t_5cc4ce5ddd35fc 147
+  s_8fb4890e0688a0::t_a56ad4521714a7 66,278,314,319,344
+  s_8fb4890e0688a0::t_4da96fdae599d3 82,85-86,315-316,323-324
+  s_8fb4890e0688a0::t_96b78ac113b486 3
+  s_8fb4890e0688a0::t_73e3e04d886e7d 276
+  s_8fb4890e0688a0::t_d1e6e2043668c4 279
+  s_8fb4890e0688a0::t_b9ad7661d2b685 287-288
+  s_8fb4890e0688a0::t_b805107ef067cd 307-309
+  s_8fb4890e0688a0::t_41f84327511e93 345
+  s_8fb4890e0688a0::t_3b8e5fdde9ed78 347-348
+apps/web/components/connected-account-settings.tsx
+  s_8fb4890e0688a0::t_9add6750ebba01 274
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "79671a7b878a93e21a078d604b3c4cba3e045620",
+  "prompts": {},
+  "sessions": {
+    "s_8fb4890e0688a0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2686e-3f92-7393-b9e1-5b886ffb003c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
