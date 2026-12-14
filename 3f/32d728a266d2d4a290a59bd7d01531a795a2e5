@@ -1,0 +1,66 @@
+apps/web/components/invoice-actions.tsx
+  s_3939b8327cac8a::t_06719c80862d85 150,202,213,268-281,288,291-292,385-388
+  s_3939b8327cac8a::t_507b3aa215f802 82-86
+  s_3939b8327cac8a::t_3690e5b9a29925 24-27,64-81,92-98
+  s_3939b8327cac8a::t_78af38cb706f2c 8,148-149,170,172-173,194,196,258-267,282
+  s_3939b8327cac8a::t_6a881623ae4dbf 87-91
+  s_4b7b0c3c5ab109::t_a9fd6749d3bfe4 151,177-190,217-222,240,244
+  s_3939b8327cac8a::t_fa329e8bbe2a39 253-257,283-287,289-290,293-315,318-353,355,358,361-362,364-366
+apps/web/components/invoice-properties-rail.tsx
+  s_4b7b0c3c5ab109::t_923b0c1b25305e 102
+  s_3939b8327cac8a::t_41fde594069034 103-104
+  s_3939b8327cac8a::t_fb16e69ae25fb2 1-101,105-174
+tests/e2e/invoice-actions-responsive.spec.ts
+  s_3939b8327cac8a::t_c37d4fa2675e3a 102,117-118,156
+  s_3939b8327cac8a::t_84048ef6fa467e 238,279
+  s_3939b8327cac8a::t_da2eb1de153773 71,77-79,83-84,86-89,97-98
+  s_3939b8327cac8a::t_024ae315897ad1 103-108,110-112,116
+  s_3939b8327cac8a::t_362b80790c0a97 199-205
+  s_3939b8327cac8a::t_f5d36e35ef84f2 90-91
+  s_3939b8327cac8a::t_24af23c19d51c2 109
+  s_3939b8327cac8a::t_986c4ae2ce72f4 85,113-115
+  s_3939b8327cac8a::t_3413c44f9d9086 44-50,73,119-123,125-155
+  s_3939b8327cac8a::t_82267ece38e8fe 80-82
+  s_3939b8327cac8a::t_0229152df44e33 180-181,189,194,223,251-252,256-278,280-283,312-314
+  s_3939b8327cac8a::t_9c283a12fa80ce 51-53,55,72,74-76,92-96,99-101,157
+  s_4b7b0c3c5ab109::t_416b7a5c45eb1e 329-369
+  s_3939b8327cac8a::t_05a08285348a12 54,64,124
+  s_3939b8327cac8a::t_2f38890aa0f9f3 158
+apps/web/components/navigation-rail.tsx
+  s_3939b8327cac8a::t_694f1d61e00ef8 9,14,25,27-29
+  s_3939b8327cac8a::t_e26499c74cb733 22,24
+  s_3939b8327cac8a::t_533705dce69c17 30-31
+  s_3939b8327cac8a::t_6433acdb9e1ae1 11,15,19,23,26
+  s_3939b8327cac8a::t_95739a7204e166 18,20
+tests/e2e/invoice-delete-accessibility.spec.ts
+  s_3939b8327cac8a::t_e2cf4ff94a8f1c 81,93-98
+  s_3939b8327cac8a::t_b5ed86e8d93f0a 50-74,80,86,89-90,92,100-101,104,107,110-128
+  s_3939b8327cac8a::t_ddf1d75c28bf92 76,83-85,87-88,91,99,102-103,105-106
+apps/web/components/invoice-detail-view.tsx
+  s_3939b8327cac8a::t_1dbf47260007d6 290-292,345
+  s_3939b8327cac8a::t_41fde594069034 8,28,30,346-355
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f32d728a266d2d4a290a59bd7d01531a795a2e5",
+  "prompts": {},
+  "sessions": {
+    "s_3939b8327cac8a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27285-6e41-7512-b44f-7583b9f5090e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    },
+    "s_4b7b0c3c5ab109": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "ce25b71d-069b-4f1c-bc5d-2d2832448abd",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
