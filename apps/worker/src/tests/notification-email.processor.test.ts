@@ -662,3 +662,39 @@ const classificationPayload = {
   body: "Hello",
   outboxEventId: 42,
 };
+
+test("processNotificationEmailJob skips sending lease reminders when no longer eligible", async () => {
+  const failed: Array<{ outboxEventId: number; error: string }> = [];
+  const result = await processNotificationEmailJob(
+    {
+      organizationId: 7,
+      recipientId: 2,
+      recipientType: "organization_admin",
+      email: "admin@oak.test",
+      subject: "Upcoming lease start: Oak Manor · Unit 2B (2026-07-10)",
+      body: "Lease #42 is scheduled to start.",
+      outboxEventId: 88,
+      template: {
+        kind: "lease-admin-reminder",
+        reminderKind: "start",
+        propertyName: "Oak Manor",
+        unitLabel: "2B",
+        leaseId: 42,
+        relevantDate: "2026-07-10",
+        leaseUrl: "https://app.parcelis.example/o/oak-mgmt/leases/42",
+      },
+    },
+    {
+      verifyReminderEligibility: async () => false,
+      rememberAccepted: async () => {},
+      getEmailConfig: async () => assert.fail("Ineligible reminder must not load SMTP settings"),
+      send: async () => assert.fail("Ineligible reminder must not send email"),
+      markDeliveryFailed: async (input) => {
+        failed.push(input);
+      },
+    },
+  );
+
+  assert.deepEqual(result, { outboxEventId: 88, skipped: true });
+  assert.deepEqual(failed, [{ outboxEventId: 88, error: "Lease reminder is no longer eligible." }]);
+});

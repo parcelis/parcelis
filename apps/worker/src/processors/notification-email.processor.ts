@@ -26,6 +26,7 @@ import {
 } from "@parcelis/jobs";
 import { UnrecoverableError, type Job } from "bullmq";
 import { isDeepStrictEqual } from "node:util";
+import { verifyQueuedLeaseReminderEligibility } from "../lease-reminders.js";
 
 const permanentEmailErrorCodes = new Set([
   "EAUTH",
@@ -64,6 +65,7 @@ export type ProcessNotificationEmailJobDependencies = {
   markDeliverySent?: (input: { messageId: string; outboxEventId: number }) => Promise<void>;
   rememberAccepted: (messageId: string) => Promise<void>;
   rememberAcceptedDelivery?: (input: { messageId: string; outboxEventId: number }) => Promise<void>;
+  verifyReminderEligibility?: (payload: NotificationEmailOutboxJob) => Promise<boolean>;
 };
 
 function getErrorCode(error: unknown) {
@@ -107,6 +109,17 @@ export async function processNotificationEmailJob(
       messageId: acceptedMessageId,
     });
     return { messageId: acceptedMessageId, outboxEventId: payload.outboxEventId };
+  }
+
+  if (payload.template?.kind === "lease-admin-reminder" && dependencies.verifyReminderEligibility) {
+    const stillEligible = await dependencies.verifyReminderEligibility(payload);
+    if (!stillEligible) {
+      await dependencies.markDeliveryFailed?.({
+        outboxEventId: payload.outboxEventId,
+        error: "Lease reminder is no longer eligible.",
+      });
+      return { outboxEventId: payload.outboxEventId, skipped: true };
+    }
   }
 
   let result;
@@ -217,6 +230,7 @@ export async function processQueuedNotificationEmail(prisma: PrismaClient, job: 
       {
         send: sendEmail,
         getEmailConfig: (organizationId) => getOrganizationEmailConfig(prisma, organizationId),
+        verifyReminderEligibility: (emailPayload) => verifyQueuedLeaseReminderEligibility(prisma, emailPayload),
         rememberAccepted: (acceptedMessageId) => job.updateData({ ...jobReference, acceptedMessageId }),
         rememberAcceptedDelivery: ({ outboxEventId, messageId }) =>
           markNotificationDeliveryAccepted(prisma, { outboxEventId, providerMessageId: messageId }),

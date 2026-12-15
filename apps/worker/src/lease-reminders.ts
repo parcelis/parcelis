@@ -8,11 +8,15 @@ import {
 import {
   getEarlyLeaseReminderRetryAt,
   getLeaseReminderEmailIdempotencyKey,
+  isLeaseReminderEligibleForConfig,
   isLeaseReminderEligibleNow,
   outboxEventTypes,
+  subtractCalendarDays,
   syncLeaseReminders,
   type LeaseReminderOutboxPayload,
+  type NotificationEmailOutboxJob,
 } from "@parcelis/jobs";
+import { getBillingCalendarDate } from "@parcelis/schemas/invoice-balances";
 
 const batchSize = 100;
 
@@ -34,6 +38,78 @@ export function getLeaseUrl(slug: string, leaseId: number) {
   }
 
   return new URL(`/o/${slug}/leases/${leaseId}`, parsed).toString();
+}
+
+export async function verifyQueuedLeaseReminderEligibility(
+  prisma: PrismaClient,
+  payload: Pick<NotificationEmailOutboxJob, "organizationId" | "recipientId" | "template">,
+  now = new Date(),
+) {
+  if (payload.template?.kind !== "lease-admin-reminder") {
+    return true;
+  }
+
+  const template = payload.template;
+  const [organization, lease, membership] = await Promise.all([
+    prisma.organization.findUnique({
+      where: { id: payload.organizationId },
+      select: {
+        id: true,
+        timeZone: true,
+        leaseStartReminderDays: true,
+        leaseExpirationReminderDays: true,
+      },
+    }),
+    prisma.lease.findFirst({
+      where: { id: template.leaseId, organizationId: payload.organizationId },
+      select: {
+        id: true,
+        organizationId: true,
+        status: true,
+        termType: true,
+        startsOn: true,
+        endsOn: true,
+        continueMonthToMonthAfterEnd: true,
+        archivedAt: true,
+        renewal: { select: { id: true } },
+      },
+    }),
+    prisma.organizationMembership.findFirst({
+      where: {
+        organizationId: payload.organizationId,
+        userId: payload.recipientId,
+        role: { in: ["owner", "administrator"] },
+        user: { accountStatus: "active" },
+      },
+      select: { id: true },
+    }),
+  ]);
+
+  if (!organization || !lease || !membership) {
+    return false;
+  }
+
+  const reminderDays =
+    template.reminderKind === "start"
+      ? organization.leaseStartReminderDays
+      : organization.leaseExpirationReminderDays;
+  if (reminderDays === null) {
+    return false;
+  }
+
+  const today = getBillingCalendarDate(organization.timeZone, now);
+  if (today >= template.relevantDate) {
+    return false;
+  }
+
+  const remindOn = subtractCalendarDays(template.relevantDate, reminderDays);
+  return isLeaseReminderEligibleForConfig(lease, organization, {
+    organizationId: payload.organizationId,
+    leaseId: template.leaseId,
+    kind: template.reminderKind,
+    targetDate: template.relevantDate,
+    remindOn,
+  });
 }
 
 export async function processLeaseReminder(

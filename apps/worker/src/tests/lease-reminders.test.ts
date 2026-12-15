@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PrismaClient } from "@parcelis/db";
-import { getLeaseUrl, processLeaseReminder } from "../lease-reminders.js";
+import { getLeaseUrl, processLeaseReminder, verifyQueuedLeaseReminderEligibility } from "../lease-reminders.js";
 
 test("processLeaseReminder enqueues emails only for active organization administrators with idempotency keys", async () => {
   const recorded: Array<{ idempotencyKey: string; payload: { email: string; recipientId: number } }> = [];
@@ -208,4 +208,64 @@ test("getLeaseUrl requires a valid public URL in production and uses WEB_ORIGIN 
     if (previousWebOrigin === undefined) delete process.env.WEB_ORIGIN;
     else process.env.WEB_ORIGIN = previousWebOrigin;
   }
+});
+
+test("verifyQueuedLeaseReminderEligibility rejects archived leases or demoted recipients", async () => {
+  const basePayload = {
+    organizationId: 7,
+    recipientId: 2,
+    template: {
+      kind: "lease-admin-reminder" as const,
+      reminderKind: "start" as const,
+      propertyName: "Oak Manor",
+      unitLabel: "2B",
+      leaseId: 42,
+      relevantDate: "2026-07-10",
+      leaseUrl: "https://app.parcelis.example/o/oak-mgmt/leases/42",
+    },
+  };
+
+  const eligiblePrisma = {
+    organization: {
+      findUnique: async () => ({
+        id: 7,
+        timeZone: "UTC",
+        leaseStartReminderDays: 7,
+        leaseExpirationReminderDays: 30,
+      }),
+    },
+    lease: {
+      findFirst: async () => ({
+        id: 42,
+        organizationId: 7,
+        status: "scheduled",
+        termType: "fixed",
+        startsOn: new Date("2026-07-10T00:00:00.000Z"),
+        endsOn: new Date("2027-07-09T00:00:00.000Z"),
+        continueMonthToMonthAfterEnd: false,
+        archivedAt: null,
+        renewal: null,
+      }),
+    },
+    organizationMembership: {
+      findFirst: async () => ({ id: 100 }),
+    },
+  } as unknown as PrismaClient;
+
+  assert.equal(
+    await verifyQueuedLeaseReminderEligibility(eligiblePrisma, basePayload, new Date("2026-07-03T10:00:00.000Z")),
+    true,
+  );
+
+  const demotedPrisma = {
+    ...eligiblePrisma,
+    organizationMembership: {
+      findFirst: async () => null,
+    },
+  } as unknown as PrismaClient;
+
+  assert.equal(
+    await verifyQueuedLeaseReminderEligibility(demotedPrisma, basePayload, new Date("2026-07-03T10:00:00.000Z")),
+    false,
+  );
 });
