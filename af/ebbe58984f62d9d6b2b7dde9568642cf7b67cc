@@ -1,0 +1,24 @@
+ARCHITECTURE.md
+  s_a84c58bd9184fe::t_71364d18863451 110,112
+apps/api/src/tests/auth/password-session.router.test.ts
+  s_a84c58bd9184fe::t_df924191304d00 85,108-109,179,215-216
+apps/api/src/router/auth.router.ts
+  s_a84c58bd9184fe::t_71364d18863451 349,379
+  s_a84c58bd9184fe::t_3d45068d308dcb 21,74-75,83,100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "afebbe58984f62d9d6b2b7dde9568642cf7b67cc",
+  "prompts": {},
+  "sessions": {
+    "s_a84c58bd9184fe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277dc-74d7-7051-870c-259c8d2985a0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
