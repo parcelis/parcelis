@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PrismaClient } from "@parcelis/db";
-import { processLeaseReminder } from "../lease-reminders.js";
+import { getLeaseUrl, processLeaseReminder } from "../lease-reminders.js";
 
 test("processLeaseReminder enqueues emails only for active organization administrators with idempotency keys", async () => {
   const recorded: Array<{ idempotencyKey: string; payload: { email: string; recipientId: number } }> = [];
@@ -179,4 +179,33 @@ test("processLeaseReminder returns retryAt when dispatched early relative to org
   assert.equal(result.sent, 0);
   assert.equal(result.skipped, true);
   assert.equal("retryAt" in result ? result.retryAt?.toISOString() : undefined, "2026-07-03T07:00:00.000Z");
+});
+
+test("getLeaseUrl requires a valid public URL in production and uses WEB_ORIGIN fallback", () => {
+  const previousEnvironment = process.env.ENVIRONMENT;
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousNextAuthUrl = process.env.NEXTAUTH_URL;
+  const previousWebOrigin = process.env.WEB_ORIGIN;
+
+  try {
+    process.env.ENVIRONMENT = "production";
+    delete process.env.NEXTAUTH_URL;
+    delete process.env.WEB_ORIGIN;
+    assert.throws(() => getLeaseUrl("oak-mgmt", 42), /NEXTAUTH_URL or WEB_ORIGIN/);
+
+    process.env.WEB_ORIGIN = "https://app.parcelis.example";
+    assert.equal(getLeaseUrl("oak-mgmt", 42), "https://app.parcelis.example/o/oak-mgmt/leases/42");
+
+    process.env.NEXTAUTH_URL = "ftp://invalid.example";
+    assert.throws(() => getLeaseUrl("oak-mgmt", 42), /http or https/);
+  } finally {
+    if (previousEnvironment === undefined) delete process.env.ENVIRONMENT;
+    else process.env.ENVIRONMENT = previousEnvironment;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousNextAuthUrl === undefined) delete process.env.NEXTAUTH_URL;
+    else process.env.NEXTAUTH_URL = previousNextAuthUrl;
+    if (previousWebOrigin === undefined) delete process.env.WEB_ORIGIN;
+    else process.env.WEB_ORIGIN = previousWebOrigin;
+  }
 });

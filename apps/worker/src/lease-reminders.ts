@@ -16,9 +16,24 @@ import {
 
 const batchSize = 100;
 
-function getLeaseUrl(slug: string, leaseId: number) {
-  const baseUrl = process.env.NEXTAUTH_URL?.trim() || "http://localhost:30000";
-  return new URL(`/o/${slug}/leases/${leaseId}`, baseUrl).toString();
+export function getLeaseUrl(slug: string, leaseId: number) {
+  const environment = process.env.ENVIRONMENT?.trim() || process.env.NODE_ENV?.trim();
+  const rawBaseUrl = process.env.NEXTAUTH_URL?.trim() || process.env.WEB_ORIGIN?.trim();
+  const baseUrl =
+    rawBaseUrl || (environment === "production" ? "" : "http://localhost:30000");
+
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    throw new Error("NEXTAUTH_URL or WEB_ORIGIN must be a valid public HTTP or HTTPS URL.");
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("NEXTAUTH_URL or WEB_ORIGIN must use the http or https protocol.");
+  }
+
+  return new URL(`/o/${slug}/leases/${leaseId}`, parsed).toString();
 }
 
 export async function processLeaseReminder(
