@@ -339,26 +339,26 @@ function MaintenancePageContent() {
         subjectLabel={notesTicket?.title ?? "Maintenance Ticket"}
       />
       <section className="transition-[padding] duration-200 lg:pl-[var(--parcelis-sidebar-width)]">
-        <header className="parcelis-mobile-nav-header sticky top-0 z-10 flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-parcelis-border bg-white/90 px-4 py-2 backdrop-blur md:px-8">
-          <div className="flex items-center gap-2">
-            <Button asChild className="min-w-40" variant="secondary">
-              <Link href="/">Portfolio</Link>
-            </Button>
-          </div>
-          <div className="flex flex-wrap gap-2">
+        <header className="parcelis-mobile-nav-header sticky top-0 z-10 flex min-h-16 items-center justify-between gap-2 border-b border-parcelis-border bg-white/90 px-4 backdrop-blur md:px-8">
+          <Button asChild className="shrink-0 px-3 sm:min-w-40 sm:px-4" variant="secondary">
+            <Link href="/">Portfolio</Link>
+          </Button>
+          <div className="flex shrink-0 items-center gap-2">
             {canManageWebhooks ? (
-              <Button asChild className="min-w-40" variant="secondary">
+              <Button asChild className="w-10 px-0 sm:w-auto sm:min-w-40 sm:px-4" variant="secondary">
                 <Link
                   href={`${organizationSlug ? `/o/${organizationSlug}` : ""}/settings/organization/webhooks?event=${maintenanceTicketCreatedWebhookType}`}
+                  title="Manage webhooks"
                 >
-                  <Webhook className="size-4" />
-                  Manage webhooks
+                  <Webhook aria-hidden="true" className="size-4" />
+                  <span className="sr-only sm:not-sr-only">Manage webhooks</span>
                 </Link>
               </Button>
             ) : null}
-            <Button className="min-w-40" onClick={() => setDrawerOpen(true)}>
-              <Plus className="h-4 w-4" />
-              New Maintenance Item
+            <Button className="whitespace-nowrap px-3 sm:min-w-40 sm:px-4" onClick={() => setDrawerOpen(true)}>
+              <Plus aria-hidden="true" className="size-4" />
+              <span className="sm:hidden">New Item</span>
+              <span className="hidden sm:inline">New Maintenance Item</span>
             </Button>
           </div>
         </header>
