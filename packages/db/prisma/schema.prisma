@@ -205,9 +205,11 @@ model Organization {
   id                    Int                      @id @default(autoincrement())
   name                  String
   slug                  String                   @unique
-  timeZone              String                   @default("UTC")
-  currencyCode          String                   @default("USD")
-  currencyLockedAt      DateTime?
+  timeZone                    String                   @default("UTC")
+  currencyCode                String                   @default("USD")
+  currencyLockedAt            DateTime?
+  leaseStartReminderDays      Int?                     @default(7)
+  leaseExpirationReminderDays Int?                     @default(30)
   seedKey               String?                  @unique
   avatarObjectKey       String?
   darkAvatarObjectKey   String?

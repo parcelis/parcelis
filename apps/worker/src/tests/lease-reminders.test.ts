@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { PrismaClient } from "@parcelis/db";
+import { processLeaseReminder } from "../lease-reminders.js";
+
+test("processLeaseReminder enqueues emails only for active organization administrators with idempotency keys", async () => {
+  const recorded: Array<{ idempotencyKey: string; payload: { email: string; recipientId: number } }> = [];
+  const prisma = {
+    organization: {
+      findUnique: async () => ({
+        id: 7,
+        slug: "oak-mgmt",
+        timeZone: "UTC",
+        leaseStartReminderDays: 7,
+        leaseExpirationReminderDays: 30,
+      }),
+    },
+    lease: {
+      findFirst: async () => ({
+        id: 42,
+        organizationId: 7,
+        status: "scheduled",
+        termType: "fixed",
+        startsOn: new Date("2026-07-10T00:00:00.000Z"),
+        endsOn: new Date("2027-07-09T00:00:00.000Z"),
+        continueMonthToMonthAfterEnd: false,
+        archivedAt: null,
+        property: { name: "Oak Manor" },
+        unit: { name: "2B" },
+        renewal: null,
+      }),
+    },
+    organizationMembership: {
+      findMany: async ({ where }: { where: { organizationId: number; role: { in: string[] } } }) => {
+        assert.equal(where.organizationId, 7);
+        assert.deepEqual(where.role.in, ["owner", "administrator"]);
+        return [
+          { user: { id: 1, email: "owner@oak.test", name: "Owner" } },
+          { user: { id: 2, email: "admin@oak.test", name: "Admin" } },
+        ];
+      },
+    },
+    $transaction: async (callback: (tx: unknown) => Promise<void>) => {
+      const tx = {
+        outboxEvent: {
+          createMany: async ({ data }: { data: { idempotencyKey: string; payload: { email: string; recipientId: number } } }) => {
+            recorded.push(data);
+          },
+          findUniqueOrThrow: async ({
+            where,
+          }: {
+            where: { organizationId_idempotencyKey: { idempotencyKey: string } };
+          }) => {
+            const match = recorded.find((item) => item.idempotencyKey === where.organizationId_idempotencyKey.idempotencyKey);
+            return {
+              id: recorded.length,
+              eventType: "notification.email",
+              schemaVersion: 1,
+              payload: match?.payload,
+              idempotencyKey: where.organizationId_idempotencyKey.idempotencyKey,
+            };
+          },
+        },
+        notificationDelivery: {
+          createMany: async () => undefined,
+          findUniqueOrThrow: async ({ where }: { where: { outboxEventId: number } }) => ({
+            id: where.outboxEventId,
+            outboxEventId: where.outboxEventId,
+            status: "queued",
+          }),
+        },
+      };
+      await callback(tx);
+    },
+  } as unknown as PrismaClient;
+
+  const result = await processLeaseReminder(
+    prisma,
+    {
+      organizationId: 7,
+      leaseId: 42,
+      kind: "start",
+      targetDate: "2026-07-10",
+      remindOn: "2026-07-03",
+    },
+    new Date("2026-07-03T10:00:00.000Z"),
+  );
+
+  assert.deepEqual(result, { sent: 2, skipped: false });
+  assert.equal(recorded.length, 2);
+  assert.equal(recorded[0]?.idempotencyKey, "lease-reminder:42:start:2026-07-10:2026-07-03:user:1");
+  assert.equal(recorded[1]?.idempotencyKey, "lease-reminder:42:start:2026-07-10:2026-07-03:user:2");
+});
+
+test("processLeaseReminder suppresses reminder when lease is archived or ineligible", async () => {
+  const prisma = {
+    organization: {
+      findUnique: async () => ({
+        id: 7,
+        slug: "oak-mgmt",
+        timeZone: "UTC",
+        leaseStartReminderDays: 7,
+        leaseExpirationReminderDays: 30,
+      }),
+    },
+    lease: {
+      findFirst: async () => ({
+        id: 42,
+        organizationId: 7,
+        status: "ended",
+        termType: "fixed",
+        startsOn: new Date("2026-07-10T00:00:00.000Z"),
+        endsOn: new Date("2027-07-09T00:00:00.000Z"),
+        continueMonthToMonthAfterEnd: false,
+        archivedAt: null,
+        property: { name: "Oak Manor" },
+        unit: { name: "2B" },
+        renewal: null,
+      }),
+    },
+  } as unknown as PrismaClient;
+
+  const result = await processLeaseReminder(
+    prisma,
+    {
+      organizationId: 7,
+      leaseId: 42,
+      kind: "start",
+      targetDate: "2026-07-10",
+      remindOn: "2026-07-03",
+    },
+    new Date("2026-07-03T10:00:00.000Z"),
+  );
+
+  assert.deepEqual(result, { sent: 0, skipped: true });
+});

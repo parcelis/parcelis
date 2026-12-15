@@ -11,6 +11,7 @@ import {
   getOrganizationEmailConfig,
   renderEmailChangeNoticeEmail,
   renderEmailChangeVerificationEmail,
+  renderLeaseAdminReminderEmail,
   renderPasswordResetEmail,
   renderVerificationEmail,
   sendEmail,
@@ -121,7 +122,16 @@ export async function processNotificationEmailJob(
             ? await renderEmailChangeVerificationEmail(template.url)
             : template?.kind === "email-change-notice"
               ? await renderEmailChangeNoticeEmail()
-              : { text: payload.body, html: formatPlainTextAsHtml(payload.body) };
+              : template?.kind === "lease-admin-reminder"
+                ? await renderLeaseAdminReminderEmail({
+                    reminderKind: template.reminderKind,
+                    propertyName: template.propertyName,
+                    unitLabel: template.unitLabel,
+                    leaseId: template.leaseId,
+                    relevantDate: template.relevantDate,
+                    leaseUrl: template.leaseUrl,
+                  })
+                : { text: payload.body, html: formatPlainTextAsHtml(payload.body) };
     result = await dependencies.send({
       emailConfig,
       to: payload.email,

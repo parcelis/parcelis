@@ -386,6 +386,10 @@ export const organizationTimeZoneSchema = z
       return false;
     }
   }, "Select a valid timezone.");
+export const DEFAULT_LEASE_START_REMINDER_DAYS = 7;
+export const DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS = 30;
+export const leaseReminderLeadDaysSchema = z.number().int().min(1).max(365).nullable();
+
 export const updateOrganizationInputSchema = z.object({
   name: z.string().trim().min(2).max(100),
   slug: z
@@ -398,6 +402,8 @@ export const updateOrganizationInputSchema = z.object({
   phone: z.string().trim().max(50).nullable(),
   email: z.string().trim().email({ pattern: z.regexes.html5Email }).max(320).nullable().optional(),
   timeZone: organizationTimeZoneSchema.optional(),
+  leaseStartReminderDays: leaseReminderLeadDaysSchema.optional(),
+  leaseExpirationReminderDays: leaseReminderLeadDaysSchema.optional(),
 });
 export const organizationAvatarUploadInputSchema = z.object({
   contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]),

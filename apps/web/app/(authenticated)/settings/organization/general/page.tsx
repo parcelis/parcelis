@@ -7,7 +7,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Building2 } from "lucide-react";
-import { AddressField, Badge, Button, Card, CardContent, CardHeader, Input, Label, TimezoneSelect } from "@parcelis/ui";
+import {
+  DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS,
+  DEFAULT_LEASE_START_REMINDER_DAYS,
+} from "@parcelis/schemas";
+import { AddressField, Badge, Button, Card, CardContent, CardHeader, Input, Label, Switch, TimezoneSelect } from "@parcelis/ui";
 import { OrganizationContactInformation } from "../../../../../components/organization-contact-information";
 import { apiClient, queryKeys } from "../../../../../components/api-client";
 import { assertImageFileSize, uploadPresignedFile, type ImageContentType } from "../../../../../components/image-upload";
@@ -48,6 +52,12 @@ export default function OrganizationSettingsPage() {
   const [phone, setPhone] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [timeZone, setTimeZone] = React.useState("UTC");
+  const [leaseStartReminderDays, setLeaseStartReminderDays] = React.useState<number | null>(
+    DEFAULT_LEASE_START_REMINDER_DAYS,
+  );
+  const [leaseExpirationReminderDays, setLeaseExpirationReminderDays] = React.useState<number | null>(
+    DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS,
+  );
   const updateAddressField = React.useCallback((field: keyof typeof addressForm, value: string) => {
     setAddressForm((current) => ({ ...current, [field]: value }));
   }, []);
@@ -91,6 +101,16 @@ export default function OrganizationSettingsPage() {
       setPhone(activeOrganizationQuery.data.phone ?? "");
       setEmail(activeOrganizationQuery.data.email ?? "");
       setTimeZone(activeOrganizationQuery.data.timeZone);
+      setLeaseStartReminderDays(
+        activeOrganizationQuery.data.leaseStartReminderDays !== undefined
+          ? activeOrganizationQuery.data.leaseStartReminderDays
+          : DEFAULT_LEASE_START_REMINDER_DAYS,
+      );
+      setLeaseExpirationReminderDays(
+        activeOrganizationQuery.data.leaseExpirationReminderDays !== undefined
+          ? activeOrganizationQuery.data.leaseExpirationReminderDays
+          : DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS,
+      );
     }
   }, [activeOrganizationQuery.data]);
   const canManageOrganization = ["owner", "administrator"].includes(activeOrganizationQuery.data?.role ?? "");
@@ -104,6 +124,8 @@ export default function OrganizationSettingsPage() {
       phone,
       email,
       timeZone,
+      leaseStartReminderDays,
+      leaseExpirationReminderDays,
       avatarChanges,
     }: {
       name: string;
@@ -112,6 +134,8 @@ export default function OrganizationSettingsPage() {
       phone: string;
       email: string;
       timeZone: string;
+      leaseStartReminderDays: number | null;
+      leaseExpirationReminderDays: number | null;
       avatarChanges: AvatarChanges;
     }) => {
       await Promise.all(
@@ -144,6 +168,8 @@ export default function OrganizationSettingsPage() {
         phone: phone.trim() || null,
         email: email.trim() || null,
         timeZone,
+        leaseStartReminderDays,
+        leaseExpirationReminderDays,
       });
       return organization;
     },
@@ -224,6 +250,8 @@ export default function OrganizationSettingsPage() {
                         phone,
                         email,
                         timeZone,
+                        leaseStartReminderDays,
+                        leaseExpirationReminderDays,
                         avatarChanges,
                       });
                     }}
@@ -329,6 +357,97 @@ export default function OrganizationSettingsPage() {
                         Notes and lease lifecycle dates use this timezone.
                       </p>
                     </div>
+                    <div className="space-y-6 rounded-md border border-parcelis-border p-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-parcelis-charcoal">Lease admin reminders</h3>
+                        <p className="mt-1 text-xs text-parcelis-gray">
+                          Send advance email notices to organization administrators before scheduled leases start or
+                          fixed-term leases expire.
+                        </p>
+                      </div>
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-4">
+                          <div>
+                            <Label htmlFor="lease-start-reminder-days">Lease start reminder</Label>
+                            <p className="text-xs text-parcelis-gray">
+                              Default: {DEFAULT_LEASE_START_REMINDER_DAYS} days before start
+                            </p>
+                          </div>
+                          <Switch
+                            aria-label="Enable lease start reminder"
+                            checked={leaseStartReminderDays !== null}
+                            disabled={saveOrganizationDetails.isPending}
+                            onCheckedChange={(checked) =>
+                              setLeaseStartReminderDays(checked ? DEFAULT_LEASE_START_REMINDER_DAYS : null)
+                            }
+                          />
+                        </div>
+                        {leaseStartReminderDays !== null ? (
+                          <div className="flex items-center gap-2">
+                            <Input
+                              className="w-28"
+                              disabled={saveOrganizationDetails.isPending}
+                              id="lease-start-reminder-days"
+                              max={365}
+                              min={1}
+                              onChange={(event) => {
+                                const parsed = Number.parseInt(event.target.value, 10);
+                                if (Number.isFinite(parsed)) {
+                                  setLeaseStartReminderDays(Math.min(365, Math.max(1, parsed)));
+                                }
+                              }}
+                              required
+                              type="number"
+                              value={leaseStartReminderDays}
+                            />
+                            <span className="text-sm text-parcelis-gray">days before start date</span>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-parcelis-gray">Disabled</p>
+                        )}
+                      </div>
+                      <div className="space-y-2 border-t border-parcelis-border pt-4">
+                        <div className="flex items-center justify-between gap-4">
+                          <div>
+                            <Label htmlFor="lease-expiration-reminder-days">Lease expiration reminder</Label>
+                            <p className="text-xs text-parcelis-gray">
+                              Default: {DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS} days before expiration
+                            </p>
+                          </div>
+                          <Switch
+                            aria-label="Enable lease expiration reminder"
+                            checked={leaseExpirationReminderDays !== null}
+                            disabled={saveOrganizationDetails.isPending}
+                            onCheckedChange={(checked) =>
+                              setLeaseExpirationReminderDays(checked ? DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS : null)
+                            }
+                          />
+                        </div>
+                        {leaseExpirationReminderDays !== null ? (
+                          <div className="flex items-center gap-2">
+                            <Input
+                              className="w-28"
+                              disabled={saveOrganizationDetails.isPending}
+                              id="lease-expiration-reminder-days"
+                              max={365}
+                              min={1}
+                              onChange={(event) => {
+                                const parsed = Number.parseInt(event.target.value, 10);
+                                if (Number.isFinite(parsed)) {
+                                  setLeaseExpirationReminderDays(Math.min(365, Math.max(1, parsed)));
+                                }
+                              }}
+                              required
+                              type="number"
+                              value={leaseExpirationReminderDays}
+                            />
+                            <span className="text-sm text-parcelis-gray">days before end date</span>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-parcelis-gray">Disabled</p>
+                        )}
+                      </div>
+                    </div>
                     <Button className="min-w-40 self-start" disabled={saveOrganizationDetails.isPending} type="submit">
                       Update organization
                     </Button>
@@ -375,6 +494,24 @@ export default function OrganizationSettingsPage() {
                     <div>
                       <p className="font-medium text-parcelis-charcoal">Timezone for lease dates</p>
                       <p className="mt-1 text-parcelis-gray">{activeOrganizationQuery.data?.timeZone}</p>
+                    </div>
+                    <div>
+                      <p className="font-medium text-parcelis-charcoal">Lease start reminder</p>
+                      <p className="mt-1 text-parcelis-gray">
+                        {activeOrganizationQuery.data?.leaseStartReminderDays !== null &&
+                        activeOrganizationQuery.data?.leaseStartReminderDays !== undefined
+                          ? `${activeOrganizationQuery.data.leaseStartReminderDays} days before start (default: ${DEFAULT_LEASE_START_REMINDER_DAYS})`
+                          : `Disabled (default: ${DEFAULT_LEASE_START_REMINDER_DAYS} days)`}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="font-medium text-parcelis-charcoal">Lease expiration reminder</p>
+                      <p className="mt-1 text-parcelis-gray">
+                        {activeOrganizationQuery.data?.leaseExpirationReminderDays !== null &&
+                        activeOrganizationQuery.data?.leaseExpirationReminderDays !== undefined
+                          ? `${activeOrganizationQuery.data.leaseExpirationReminderDays} days before expiration (default: ${DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS})`
+                          : `Disabled (default: ${DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS} days)`}
+                      </p>
                     </div>
                   </div>
                 )}

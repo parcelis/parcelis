@@ -58,7 +58,9 @@ function getOutboxJob(event: OutboxEvent) {
       "activateAt" in payload &&
       typeof payload.activateAt === "string"
         ? Math.max(0, Date.parse(payload.activateAt) - Date.now())
-        : 0,
+        : event.eventType === outboxEventTypes.leaseReminder
+          ? Math.max(0, event.availableAt.getTime() - Date.now())
+          : 0,
   };
 }
 

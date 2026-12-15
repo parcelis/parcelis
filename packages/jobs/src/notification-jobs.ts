@@ -11,6 +11,17 @@ const notificationEmailTemplateSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("password-reset"), url: z.url() }).strict(),
   z.object({ kind: z.literal("email-change-verification"), url: z.url() }).strict(),
   z.object({ kind: z.literal("email-change-notice") }).strict(),
+  z
+    .object({
+      kind: z.literal("lease-admin-reminder"),
+      reminderKind: z.enum(["start", "expiration"]),
+      propertyName: z.string().min(1),
+      unitLabel: z.string().min(1),
+      leaseId: z.number().int().positive(),
+      relevantDate: z.iso.date(),
+      leaseUrl: z.url(),
+    })
+    .strict(),
 ]);
 
 // Schema for the notification email job.

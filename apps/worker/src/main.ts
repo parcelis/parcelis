@@ -6,6 +6,8 @@ import {
   leaseActivationJobSchema,
   leaseExpirationJobName,
   leaseExpirationJobSchema,
+  leaseReminderJobName,
+  leaseReminderJobSchema,
   leaseReconciliationJobName,
   notificationEmailJobName,
   queueNames,
@@ -30,6 +32,7 @@ import {
   startLeaseReconciler,
 } from "./lease-activation.js";
 import { startOutboxDispatcher } from "./outbox-dispatcher.js";
+import { processLeaseReminder } from "./lease-reminders.js";
 import { processQueuedNotificationEmail } from "./processors/notification-email.processor.js";
 import { processEmailHealthJob } from "./processors/email-health.processor.js";
 import { processQueuedWebhook } from "./processors/webhook.processor.js";
@@ -92,6 +95,10 @@ const leaseActivationWorker = new Worker(
         }
         throw error;
       }
+    }
+    if (job.name === leaseReminderJobName) {
+      const payload = leaseReminderJobSchema.parse(job.data);
+      return processLeaseReminder(prisma, payload);
     }
     if (job.name !== leaseActivationJobName) {
       throw new Error(`Unsupported lease activation job: ${job.name}.`);
