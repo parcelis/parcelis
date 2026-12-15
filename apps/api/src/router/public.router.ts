@@ -110,7 +110,14 @@ export const publicRouter = router({
       })),
     archive: publicProcedure
       .meta({
-        openapi: { protect: true, method: "PATCH", path: "/properties/{id}/archive", tags: ["Properties"] },
+        openapi: {
+          protect: true,
+          method: "PATCH",
+          path: "/properties/{id}/archive",
+          tags: ["Properties"],
+          description:
+            "Archives the property and blocks new lease assignments to its units. Existing leases and outstanding invoices remain in effect.",
+        },
       })
       .input(propertyByIdInputSchema)
       .output(dataObjectSchema)
@@ -119,7 +126,14 @@ export const publicRouter = router({
       })),
     inactivate: publicProcedure
       .meta({
-        openapi: { protect: true, method: "POST", path: "/properties/{id}/inactive", tags: ["Properties"] },
+        openapi: {
+          protect: true,
+          method: "POST",
+          path: "/properties/{id}/inactive",
+          tags: ["Properties"],
+          description:
+            "Archives the property and blocks new lease assignments to its units. Existing leases and outstanding invoices remain in effect.",
+        },
       })
       .input(propertyStatusInputSchema)
       .output(dataObjectSchema)
@@ -128,7 +142,14 @@ export const publicRouter = router({
       })),
     reactivate: publicProcedure
       .meta({
-        openapi: { protect: true, method: "POST", path: "/properties/{id}/reactivate", tags: ["Properties"] },
+        openapi: {
+          protect: true,
+          method: "POST",
+          path: "/properties/{id}/reactivate",
+          tags: ["Properties"],
+          description:
+            "Restores the property to active status. Its unarchived units become eligible for new leases, subject to normal lease checks.",
+        },
       })
       .input(propertyStatusInputSchema)
       .output(dataObjectSchema)
@@ -261,12 +282,30 @@ export const publicRouter = router({
         data: await appRouter.createCaller(ctx).units.update(input),
       })),
     archive: publicProcedure
-      .meta({ openapi: { protect: true, method: "POST", path: "/units/{id}/archive", tags: ["Units"] } })
+      .meta({
+        openapi: {
+          protect: true,
+          method: "POST",
+          path: "/units/{id}/archive",
+          tags: ["Units"],
+          description:
+            "Archives the unit and blocks new lease assignments. Existing leases and outstanding invoices remain in effect.",
+        },
+      })
       .input(unitByIdInputSchema)
       .output(dataObjectSchema)
       .mutation(async ({ ctx, input }) => ({ data: await appRouter.createCaller(ctx).units.archive(input) })),
     reactivate: publicProcedure
-      .meta({ openapi: { protect: true, method: "POST", path: "/units/{id}/reactivate", tags: ["Units"] } })
+      .meta({
+        openapi: {
+          protect: true,
+          method: "POST",
+          path: "/units/{id}/reactivate",
+          tags: ["Units"],
+          description:
+            "Restores eligibility for new leases when the property's status and normal lease checks allow it.",
+        },
+      })
       .input(unitByIdInputSchema)
       .output(dataObjectSchema)
       .mutation(async ({ ctx, input }) => ({ data: await appRouter.createCaller(ctx).units.reactivate(input) })),

@@ -3,6 +3,7 @@ import test from "node:test";
 import { Prisma } from "@parcelis/db";
 import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
+import { withLeaseSelectionQueries } from "./lease-selection-fixture";
 
 function createCaller(prisma: unknown) {
   return appRouter.createCaller({
@@ -229,7 +230,9 @@ function createDatabase(
       },
     },
   };
-  const prisma = { $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx) };
+  const prisma = {
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
+  };
   return {
     caller: createCaller(prisma),
     counts: () => ({ occupiedIncrements, outboxWrites }),

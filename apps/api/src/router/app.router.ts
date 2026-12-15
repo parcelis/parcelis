@@ -1,4 +1,5 @@
-import { changeUnitArchiveState, requireAvailableLeaseUnit } from "../units/unit-lifecycle";
+import { changeUnitArchiveState } from "../units/unit-lifecycle";
+import { isLeaseWriteConflict, requireLeaseLocation, requireLeaseResidents } from "../leases/lease-eligibility";
 import { leaseOperationsRouter } from "./lease-operations.router";
 import {
   getReceivableStatus,
@@ -2283,7 +2284,7 @@ export const appRouter = router({
 
         return withPropertyNotes(property);
       }),
-    /** Marks a property as archived. */
+    /** Archives a property while preserving existing leases and receivables. */
     archive: apiPermissionProcedure("properties", "archive")
       .input(propertyByIdInputSchema)
       .mutation(async ({ ctx, input }) => {
@@ -2604,7 +2605,7 @@ export const appRouter = router({
 
         return tenant;
       }),
-    /** Archives a tenant without removing their lease history. */
+    /** Archives a tenant while preserving existing leases and receivables. */
     archive: permissionProcedure("tenants", "archive")
       .input(tenantByIdInputSchema)
       .mutation(async ({ ctx, input }) => {
@@ -2808,32 +2809,14 @@ export const appRouter = router({
         try {
           return await ctx.prisma.$transaction(
             async (tx) => {
-              // Verify tenant exists
-              await tx.tenant.findFirstOrThrow({
-                where: { id: input.tenantIds[0], organizationId: ctx.organization.organizationId },
+              const organizationId = ctx.organization.organizationId;
+              const updatesOccupancy = input.status === LeaseStatus.active || input.status === LeaseStatus.notice;
+              const property = await requireLeaseLocation(tx, organizationId, {
+                propertyId: input.propertyId,
+                unitId: input.unitId,
+                updatesOccupancy,
               });
-
-              // Verify all tenants exist
-              const tenants = await tx.tenant.findMany({
-                where: {
-                  id: { in: input.tenantIds },
-                  organizationId: ctx.organization.organizationId,
-                },
-              });
-
-              if (tenants.length !== input.tenantIds.length) {
-                throw new TRPCError({
-                  code: "NOT_FOUND",
-                  message: "One or more tenants not found.",
-                });
-              }
-
-              // Verify property and unit exist
-              const property = await tx.property.findFirstOrThrow({
-                where: { id: input.propertyId, organizationId: ctx.organization.organizationId },
-              });
-
-              await requireAvailableLeaseUnit(tx, { id: input.unitId, propertyId: input.propertyId });
+              await requireLeaseResidents(tx, organizationId, input.tenantIds);
 
               if (input.status !== LeaseStatus.draft) {
                 const existingLease = await tx.lease.findFirst({
@@ -2891,7 +2874,6 @@ export const appRouter = router({
                       const allocation = allocationsByTenantId.get(tenantId);
 
                       return {
-                        organizationId: ctx.organization.organizationId,
                         tenantId,
                         rentShareCents: allocation?.rentShareCents,
                         depositShareCents: allocation?.depositShareCents,
@@ -2925,7 +2907,7 @@ export const appRouter = router({
                 });
               }
 
-              if (input.status === LeaseStatus.active || input.status === LeaseStatus.notice) {
+              if (updatesOccupancy) {
                 await recordActivityEvent(tx, {
                   organizationId: ctx.organization.organizationId,
                   subjectType: ActivitySubjectType.lease,
@@ -2946,7 +2928,7 @@ export const appRouter = router({
             { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
           );
         } catch (error) {
-          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+          if (isLeaseWriteConflict(error)) {
             throw new TRPCError({ code: "CONFLICT", message: "The selected unit changed. Please try again." });
           }
           throw error;
@@ -4727,8 +4709,7 @@ export const appRouter = router({
                 return existing;
               }
 
-              await tx.property.findFirstOrThrow({ where: { id: input.propertyId, organizationId } });
-              await requireAvailableLeaseUnit(tx, { id: input.unitId, propertyId: input.propertyId });
+              await requireLeaseLocation(tx, organizationId, input);
 
               const unitDraft = await tx.lease.findFirst({
                 where: { organizationId, unitId: input.unitId, status: LeaseStatus.draft, archivedAt: null },
@@ -4788,7 +4769,7 @@ export const appRouter = router({
             { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
           );
         } catch (error) {
-          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+          if (isLeaseWriteConflict(error)) {
             throw new TRPCError({ code: "CONFLICT", message: "The unit's drafts changed. Select the unit again." });
           }
           if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -5026,8 +5007,8 @@ export const appRouter = router({
           );
         } catch (error) {
           if (
-            error instanceof Prisma.PrismaClientKnownRequestError &&
-            ["P2002", "P2003", "P2025", "P2034"].includes(error.code)
+            isLeaseWriteConflict(error) ||
+            (error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2003", "P2025"].includes(error.code))
           ) {
             throw new TRPCError({
               code: "CONFLICT",
@@ -5130,33 +5111,26 @@ export const appRouter = router({
               if (!parsed.success)
                 throw new TRPCError({ code: "BAD_REQUEST", message: parsed.error.issues[0]?.message });
 
-              if (parsed.data.propertyId !== null) {
-                await tx.property.findFirstOrThrow({ where: { id: parsed.data.propertyId, organizationId } });
+              if (
+                parsed.data.propertyId != null &&
+                (propertyChanged || (parsed.data.unitId != null && parsed.data.unitId !== current.unitId))
+              ) {
+                await requireLeaseLocation(tx, organizationId, {
+                  propertyId: parsed.data.propertyId,
+                  unitId: parsed.data.unitId ?? null,
+                });
               }
               if (parsed.data.rentChargeId !== null && parsed.data.rentChargeId !== undefined) {
                 await tx.invoiceCharge.findFirstOrThrow({ where: { id: parsed.data.rentChargeId, organizationId } });
               }
-              if (parsed.data.unitId !== null) {
-                await requireAvailableLeaseUnit(tx, { id: parsed.data.unitId, propertyId: parsed.data.propertyId! });
-              }
-
-              if (data.tenantIds !== undefined) {
-                const tenants = await tx.tenant.findMany({
-                  where: { id: { in: data.tenantIds }, organizationId },
-                  select: { id: true },
-                });
-                if (tenants.length !== data.tenantIds.length) {
-                  throw new TRPCError({ code: "NOT_FOUND", message: "One or more residents not found." });
-                }
-              }
-
               const currentTenantIds = new Set(current.tenants.map(({ tenantId }) => tenantId));
-              const addedTenant = parsed.data.tenantIds?.some((tenantId) => !currentTenantIds.has(tenantId));
+              const addedTenantIds = data.tenantIds?.filter((tenantId) => !currentTenantIds.has(tenantId)) ?? [];
+              await requireLeaseResidents(tx, organizationId, addedTenantIds);
               if (
                 parsed.data.billingResponsibility === "individual" &&
                 (parsed.data.tenantIds?.length ?? 0) > 0 &&
                 data.tenantAllocations === undefined &&
-                (billingResponsibilityChanged || addedTenant)
+                (billingResponsibilityChanged || addedTenantIds.length > 0)
               ) {
                 throw new TRPCError({
                   code: "BAD_REQUEST",
@@ -5244,7 +5218,7 @@ export const appRouter = router({
             { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
           );
         } catch (error) {
-          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+          if (isLeaseWriteConflict(error)) {
             throw new TRPCError({ code: "CONFLICT", message: "The unit's drafts changed. Select the unit again." });
           }
           throw error;
@@ -5327,17 +5301,21 @@ export const appRouter = router({
                 }
                 const completeLease = validation.data;
                 const rentChargeId = lease.rentChargeId;
-                await tx.property.findFirstOrThrow({
-                  where: { id: completeLease.propertyId, organizationId },
+                const organization = await tx.organization.findUniqueOrThrow({
+                  where: { id: organizationId },
+                  select: { timeZone: true, currencyCode: true },
                 });
-                await requireAvailableLeaseUnit(tx, { id: completeLease.unitId, propertyId: completeLease.propertyId });
-                const tenants = await tx.tenant.findMany({
-                  where: { id: { in: completeLease.tenantIds }, organizationId },
-                  select: { id: true },
+                const today = getCalendarDate(new Date(), organization.timeZone);
+                const status =
+                  completeLease.startsOn.toISOString().slice(0, 10) > today
+                    ? LeaseStatus.scheduled
+                    : LeaseStatus.active;
+                await requireLeaseLocation(tx, organizationId, {
+                  propertyId: completeLease.propertyId,
+                  unitId: completeLease.unitId,
+                  updatesOccupancy: status === LeaseStatus.active,
                 });
-                if (tenants.length !== completeLease.tenantIds.length) {
-                  throw new TRPCError({ code: "NOT_FOUND", message: "One or more residents not found." });
-                }
+                await requireLeaseResidents(tx, organizationId, completeLease.tenantIds);
 
                 const overlappingLease = await tx.lease.findFirst({
                   where: leaseOverlapWhere(
@@ -5372,11 +5350,6 @@ export const appRouter = router({
                   }
                 }
 
-                const organization = await tx.organization.findUniqueOrThrow({
-                  where: { id: organizationId },
-                  select: { timeZone: true, currencyCode: true },
-                });
-                const today = getCalendarDate(new Date(), organization.timeZone);
                 const depositTerms = leaseDepositTermsSchema.safeParse(lease.depositTerms ?? []);
                 if (!depositTerms.success) {
                   throw new TRPCError({
@@ -5432,10 +5405,6 @@ export const appRouter = router({
                   },
                   ctx.user,
                 );
-                const status =
-                  completeLease.startsOn.toISOString().slice(0, 10) > today
-                    ? LeaseStatus.scheduled
-                    : LeaseStatus.active;
                 const updated = await tx.lease.updateMany({
                   where: {
                     id: lease.id,
@@ -5533,8 +5502,8 @@ export const appRouter = router({
             );
           } catch (error) {
             if (
-              error instanceof Prisma.PrismaClientKnownRequestError &&
-              (error.code === "P2034" || error.code === "P2002")
+              isLeaseWriteConflict(error) ||
+              (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
             ) {
               if (attempt < 2) continue;
               throw new TRPCError({ code: "CONFLICT", message: "The lease changed. Please try again." });
@@ -5683,22 +5652,20 @@ export const appRouter = router({
           try {
             return await ctx.prisma.$transaction(
               async (tx) => {
-                const property = await tx.property.findFirstOrThrow({
-                  where: { id: propertyId, organizationId: ctx.organization.organizationId },
+                const organizationId = ctx.organization.organizationId;
+                const updatesOccupancy =
+                  leaseData.status === LeaseStatus.active || leaseData.status === LeaseStatus.notice;
+                const property = await requireLeaseLocation(tx, organizationId, {
+                  propertyId,
+                  unitId,
+                  updatesOccupancy,
                 });
-                await requireAvailableLeaseUnit(tx, { id: unitId, propertyId });
+                await requireLeaseResidents(tx, organizationId, tenantIds);
                 if (rentChargeId != null) {
                   await tx.invoiceCharge.findFirstOrThrow({
                     where: { id: rentChargeId, organizationId: ctx.organization.organizationId },
                   });
                 }
-                const tenants = await tx.tenant.findMany({
-                  where: { id: { in: tenantIds }, organizationId: ctx.organization.organizationId },
-                });
-                if (tenants.length !== tenantIds.length) {
-                  throw new TRPCError({ code: "NOT_FOUND", message: "One or more tenants not found." });
-                }
-
                 if (leaseData.status !== LeaseStatus.draft) {
                   const existingLease = await tx.lease.findFirst({
                     where: leaseOverlapWhere(
@@ -5766,7 +5733,6 @@ export const appRouter = router({
                         const allocation = allocationsByTenantId.get(tenantId);
 
                         return {
-                          organizationId: ctx.organization.organizationId,
                           tenantId,
                           rentShareCents: allocation?.rentShareCents,
                           depositShareCents: allocation?.depositShareCents,
@@ -5786,7 +5752,7 @@ export const appRouter = router({
                   });
                 }
 
-                if (leaseData.status === LeaseStatus.active || leaseData.status === LeaseStatus.notice) {
+                if (updatesOccupancy) {
                   await tx.property.update({
                     where: { id: propertyId },
                     data: { occupiedUnits: property.occupiedUnits + 1 },
@@ -5821,7 +5787,7 @@ export const appRouter = router({
                   });
                 }
 
-                if (leaseData.status === LeaseStatus.active || leaseData.status === LeaseStatus.notice) {
+                if (updatesOccupancy) {
                   await recordActivityEvent(tx, {
                     organizationId: ctx.organization.organizationId,
                     subjectType: ActivitySubjectType.lease,
@@ -5841,7 +5807,7 @@ export const appRouter = router({
               { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
             );
           } catch (error) {
-            if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034")) {
+            if (!isLeaseWriteConflict(error)) {
               throw error;
             }
 

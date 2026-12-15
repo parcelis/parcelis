@@ -12,6 +12,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { requirePermission } from "../modules/permissions";
 import { createLeaseRentInvoices } from "./lease-rent-invoices";
+import { requireLeaseLocation, requireLeaseResidents } from "./lease-eligibility";
 
 const amendableLeaseStatuses: LeaseStatus[] = [LeaseStatus.active, LeaseStatus.notice, LeaseStatus.scheduled];
 
@@ -339,6 +340,7 @@ export async function planLeaseAmendment(
   return {
     leaseId: lease.id,
     propertyId: lease.propertyId,
+    unitId: lease.unitId,
     currencyCode: lease.currencyCode ?? lease.organization.currencyCode ?? "USD",
     before,
     after,
@@ -367,6 +369,12 @@ export async function applyLeaseAmendment(
   ) {
     throw new TRPCError({ code: "CONFLICT", message: "The billing date changed. Preview the amendment again." });
   }
+  await requireLeaseLocation(tx, organizationId, plan);
+  await requireLeaseResidents(
+    tx,
+    organizationId,
+    after.tenantIds.filter((id) => !before.tenantIds.includes(id)),
+  );
   const updated = await tx.lease.updateMany({
     where: {
       id: leaseId,

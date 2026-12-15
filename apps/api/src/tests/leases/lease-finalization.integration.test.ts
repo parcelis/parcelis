@@ -38,8 +38,10 @@ test(
     };
 
     try {
+      const connectionUrl = new URL(databaseUrl!);
+      connectionUrl.searchParams.set("options", `-c search_path=${isolated.schema}`);
       prisma = new PrismaClient({
-        adapter: new PrismaPg({ connectionString: databaseUrl! }, { schema: isolated.schema }),
+        adapter: new PrismaPg({ connectionString: connectionUrl.href }, { schema: isolated.schema }),
       });
       const testId = randomUUID();
       const organization = await prisma.organization.create({
@@ -64,6 +66,17 @@ test(
           unitCount: 3,
         },
       });
+      const archiveProperty = await prisma.property.create({
+        data: {
+          organizationId: organization.id,
+          name: "Archive integration property",
+          line1: property.line1,
+          city: property.city,
+          region: property.region,
+          postalCode: property.postalCode,
+          unitCount: 2,
+        },
+      });
       const tenant = await prisma.tenant.create({
         data: {
           organizationId: organization.id,
@@ -72,18 +85,32 @@ test(
           email: `lease-billing-${testId}@example.test`,
         },
       });
+      const archiveTenant = await prisma.tenant.create({
+        data: {
+          organizationId: organization.id,
+          firstName: "Archive",
+          lastName: "Resident",
+          email: `archive-${testId}@example.test`,
+        },
+      });
       const futureYear = new Date().getUTCFullYear() + 1;
       const futureStart = new Date(Date.UTC(futureYear, 0, 1));
       const futureEnd = new Date(Date.UTC(futureYear, 11, 31));
       const paymentDate = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-      const createDraft = async (unitName: string, startsOn = futureStart, endsOn = futureEnd) => {
+      const createDraft = async (
+        unitName: string,
+        startsOn = futureStart,
+        endsOn = futureEnd,
+        selection = { tenantId: tenant.id, propertyId: property.id },
+      ) => {
+        const { tenantId, propertyId } = selection;
         const unit = await prisma!.unit.create({
-          data: { propertyId: property.id, name: unitName, marketRateCents: 120_000 },
+          data: { propertyId, name: unitName, marketRateCents: 120_000 },
         });
         const lease = await prisma!.lease.create({
           data: {
             organizationId: organization.id,
-            propertyId: property.id,
+            propertyId,
             unitId: unit.id,
             startsOn,
             endsOn,
@@ -95,7 +122,7 @@ test(
           },
         });
         await prisma!.leaseTenant.create({
-          data: { organizationId: organization.id, leaseId: lease.id, tenantId: tenant.id },
+          data: { organizationId: organization.id, leaseId: lease.id, tenantId },
         });
         return lease;
       };
@@ -106,6 +133,162 @@ test(
         session: { user: { id: 1, role: "administrator" } },
         organization: { organizationId: organization.id, organization },
       } as unknown as Context);
+      const archiveSelection = { tenantId: archiveTenant.id, propertyId: archiveProperty.id };
+
+      await t.test("blocks archived selections in every creation flow and restores draft eligibility", async () => {
+        const draft = await createDraft("Archive eligibility", futureStart, futureEnd, archiveSelection);
+        const unassigned = await prisma!.lease.create({ data: { organizationId: organization.id } });
+        const unitId = draft.unitId!;
+        const finalize = { leaseId: draft.id, expectedRevision: draft.revision };
+        const direct = {
+          propertyId: archiveProperty.id,
+          unitId,
+          tenantIds: [archiveTenant.id],
+          startsOn: new Date(Date.now() - 86_400_000),
+          endsOn: null,
+          termType: "month_to_month" as const,
+          monthlyRentCents: 120_000,
+          billingResponsibility: "joint" as const,
+          status: "active" as const,
+        };
+        const targets = [
+          { router: caller.properties, id: archiveProperty.id, label: "property" },
+          { router: caller.units, id: unitId, label: "unit" },
+          { router: caller.tenants, id: archiveTenant.id, label: "residents" },
+        ] as const;
+        for (const { router, id, label } of targets) {
+          await router.archive({ id });
+          const expected = { code: "BAD_REQUEST", message: new RegExp(label, "i") };
+          await assert.rejects(caller.leases.finalizeDraft(finalize), expected);
+          await assert.rejects(caller.leases.create(direct), expected);
+          await assert.rejects(caller.tenants.createLease(direct), expected);
+          if (label !== "residents") {
+            await assert.rejects(
+              caller.leases.createDraft({ leaseDraftKey: randomUUID(), propertyId: archiveProperty.id, unitId }),
+              expected,
+            );
+          } else {
+            await assert.rejects(
+              caller.leases.updateDraft({
+                leaseId: unassigned.id,
+                expectedRevision: unassigned.revision,
+                data: { tenantIds: [archiveTenant.id] },
+              }),
+              expected,
+            );
+          }
+          assert.deepEqual(await prisma!.lease.findUniqueOrThrow({ where: { id: draft.id } }), draft);
+          assert.equal(await prisma!.invoice.count({ where: { leaseId: draft.id } }), 0);
+          await router.reactivate({ id });
+        }
+        const scheduled = await caller.leases.finalizeDraft(finalize);
+        assert.equal(scheduled.status, "scheduled");
+        const activeUnit = await prisma!.unit.create({
+          data: { propertyId: archiveProperty.id, name: "Active archive eligibility", marketRateCents: 120_000 },
+        });
+        const active = await caller.leases.create({ ...direct, unitId: activeUnit.id });
+        const denied = appRouter.createCaller({
+          prisma,
+          session: { user: { id: 1, role: "property_manager" } },
+          organization: { organizationId: organization.id, organization },
+        } as unknown as Context);
+        const foreign = appRouter.createCaller({
+          prisma,
+          session: { user: { id: 1, role: "administrator" } },
+          organization: { organizationId: organization.id + 1, organization },
+        } as unknown as Context);
+        const leaseWhere = { id: { in: [scheduled.id, active.id] } };
+        const invoiceWhere = { leaseId: { in: [scheduled.id, active.id] } };
+        const savedLeases = await prisma!.lease.findMany({
+          where: leaseWhere,
+          include: { tenants: true },
+          orderBy: { id: "asc" },
+        });
+        const receivables = await prisma!.invoice.findMany({ where: invoiceWhere, orderBy: { id: "asc" } });
+        assert.ok(receivables.some(({ balanceCents }) => balanceCents > 0));
+        for (const [entity, id] of [
+          ["properties", archiveProperty.id],
+          ["units", activeUnit.id],
+          ["tenants", archiveTenant.id],
+        ] as const) {
+          await assert.rejects(denied[entity].archive({ id }), { code: "FORBIDDEN" });
+          await assert.rejects(foreign[entity].archive({ id }));
+          await caller[entity].archive({ id });
+          await assert.rejects(denied[entity].reactivate({ id }), { code: "FORBIDDEN" });
+          await assert.rejects(foreign[entity].reactivate({ id }));
+        }
+        assert.deepEqual(
+          await prisma!.lease.findMany({ where: leaseWhere, include: { tenants: true }, orderBy: { id: "asc" } }),
+          savedLeases,
+        );
+        assert.deepEqual(await prisma!.invoice.findMany({ where: invoiceWhere, orderBy: { id: "asc" } }), receivables);
+        const renewInput = {
+          id: scheduled.id,
+          expectedRevision: scheduled.revision,
+          startsOn: new Date(Date.UTC(futureYear + 1, 0, 1)),
+        };
+        await assert.rejects(caller.leaseOperations.renew(renewInput), { code: "BAD_REQUEST", message: /property/ });
+        await caller.properties.reactivate({ id: archiveProperty.id });
+        await caller.units.reactivate({ id: activeUnit.id });
+        await caller.units.archive({ id: unitId });
+        await assert.rejects(caller.leaseOperations.renew(renewInput), { code: "BAD_REQUEST", message: /unit/ });
+        await caller.units.reactivate({ id: unitId });
+        const renewal = await caller.leaseOperations.renew(renewInput);
+        assert.equal(await prisma!.leaseTenant.count({ where: { leaseId: renewal.id } }), 0);
+        await caller.tenants.reactivate({ id: archiveTenant.id });
+      });
+
+      await t.test("rechecks a resident archived after the finalization transaction reads its draft", async () => {
+        const draft = await createDraft("Concurrent archive", futureStart, futureEnd, archiveSelection);
+        let markDraftRead!: () => void;
+        let releaseFinalization!: () => void;
+        const draftRead = new Promise<void>((resolve) => {
+          markDraftRead = resolve;
+        });
+        const archiveCommitted = new Promise<void>((resolve) => {
+          releaseFinalization = resolve;
+        });
+        let paused = false;
+        const gatedPrisma = prisma!.$extends({
+          query: {
+            lease: {
+              async findFirst({ args, query }) {
+                const result = await query(args);
+                if (!paused && args.where?.id === draft.id) {
+                  paused = true;
+                  markDraftRead();
+                  await archiveCommitted;
+                }
+                return result;
+              },
+            },
+          },
+        });
+        const gatedCaller = appRouter.createCaller({
+          prisma: gatedPrisma,
+          session: { user: { id: 1, role: "administrator" } },
+          organization: { organizationId: organization.id, organization },
+        } as unknown as Context);
+        const finalize = { leaseId: draft.id, expectedRevision: draft.revision };
+        const rejected = assert.rejects(gatedCaller.leases.finalizeDraft(finalize), {
+          code: "BAD_REQUEST",
+          message: /archived residents/,
+        });
+        try {
+          await Promise.race([draftRead, rejected.then(() => assert.fail("Draft was never read"))]);
+          await caller.tenants.archive({ id: archiveTenant.id });
+        } finally {
+          releaseFinalization();
+        }
+        try {
+          await rejected;
+          assert.deepEqual(await prisma!.lease.findUniqueOrThrow({ where: { id: draft.id } }), draft);
+          assert.equal(await prisma!.invoice.count({ where: { leaseId: draft.id } }), 0);
+        } finally {
+          await caller.tenants.reactivate({ id: archiveTenant.id });
+        }
+        assert.equal((await caller.leases.finalizeDraft(finalize)).status, "scheduled");
+      });
 
       await t.test("property counts follow saved units and distinct occupied units", async () => {
         const propertyInput = {
@@ -391,9 +574,14 @@ test(
         organization: { organizationId: organization.id + 1, organization },
       } as unknown as Context);
       await assert.rejects(foreign.leases.previewAmendment(amendment), { code: "NOT_FOUND" });
-      await prisma.tenant.update({ where: { id: nextResident.id }, data: { archivedAt: new Date() } });
+      const previewBeforeArchive = await caller.leases.previewAmendment(amendment);
+      await caller.tenants.archive({ id: nextResident.id });
       await assert.rejects(caller.leases.previewAmendment(amendment), /unarchived residents/);
-      await prisma.tenant.update({ where: { id: nextResident.id }, data: { archivedAt: null } });
+      await assert.rejects(
+        caller.leases.applyAmendment({ ...amendment, previewToken: previewBeforeArchive.previewToken }),
+        { code: "BAD_REQUEST", message: /unarchived residents/ },
+      );
+      await caller.tenants.reactivate({ id: nextResident.id });
 
       await prisma.lease.create({
         data: {

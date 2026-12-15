@@ -3,6 +3,7 @@ import test from "node:test";
 import { Prisma } from "@parcelis/db";
 import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
+import { withLeaseSelectionQueries } from "./lease-selection-fixture";
 
 function createCaller(prisma: unknown) {
   return appRouter.createCaller({
@@ -58,7 +59,7 @@ test("returns a unit's unfinished draft without creating or changing it", async 
   const caller = createCaller({
     $transaction: async (callback: (client: typeof tx) => Promise<unknown>, options: unknown) => {
       assert.deepEqual(options, { isolationLevel: "Serializable" });
-      return callback(tx);
+      return callback(withLeaseSelectionQueries(tx));
     },
   });
   assert.equal(await caller.leases.createDraft(newDraftInput), existing);
@@ -84,7 +85,7 @@ test("replaces only the confirmed unchanged draft in the creation transaction", 
     unit: { findFirstOrThrow: async () => ({ id: 3 }) },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
   const result = await caller.leases.createDraft({ ...newDraftInput, replaceDraft: { id: 9, expectedRevision: 4 } });
   assert.equal(result.id, 10);
@@ -103,7 +104,8 @@ for (const current of [null, draft({ id: 10 }), draft({ revision: 1 })]) {
       unit: { findFirstOrThrow: async () => ({ id: 3 }) },
     };
     const caller = createCaller({
-      $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+      $transaction: async (callback: (client: typeof tx) => Promise<unknown>) =>
+        callback(withLeaseSelectionQueries(tx)),
     });
     await assert.rejects(
       caller.leases.createDraft({ ...newDraftInput, replaceDraft: { id: 9, expectedRevision: 0 } }),
@@ -146,7 +148,7 @@ test("creates a draft from the first property selection", async () => {
     unit: { findFirstOrThrow: async () => ({ id: 3 }) },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   const result = await caller.leases.createDraft({
@@ -172,7 +174,7 @@ test("returns the existing draft when the first save is retried", async () => {
     },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   const result = await caller.leases.createDraft({
@@ -201,7 +203,7 @@ test("updates a draft and increments its revision", async () => {
     unit: { findFirstOrThrow: async () => ({ id: 3 }) },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   const result = await caller.leases.updateDraft({
@@ -233,7 +235,7 @@ test("moves a draft to an available unit in a serializable transaction", async (
   const caller = createCaller({
     $transaction: async (callback: (client: typeof tx) => Promise<unknown>, options: unknown) => {
       assert.deepEqual(options, { isolationLevel: "Serializable" });
-      return callback(tx);
+      return callback(withLeaseSelectionQueries(tx));
     },
   });
   const result = await caller.leases.updateDraft({
@@ -277,7 +279,7 @@ test("does not move a draft onto a unit with another unfinished lease", async ()
     },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
   await assert.rejects(caller.leases.updateDraft({ leaseId: 9, expectedRevision: 0, data: { unitId: 4 } }), {
     code: "CONFLICT",
@@ -296,7 +298,7 @@ test("does not replace a draft that has invoices", async () => {
     unit: { findFirstOrThrow: async () => ({ id: 3 }) },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
   await assert.rejects(caller.leases.createDraft({ ...newDraftInput, replaceDraft: { id: 9, expectedRevision: 0 } }), {
     code: "CONFLICT",
@@ -316,7 +318,7 @@ test("rejects a stale draft revision before writing", async () => {
     },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   await assert.rejects(
@@ -329,7 +331,7 @@ test("rejects a stale draft revision before writing", async () => {
 test("does not update a draft outside the organization", async () => {
   const tx = { lease: { findFirst: async () => null } };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   await assert.rejects(
@@ -362,7 +364,7 @@ test("preserves allocations when only resident IDs are patched", async () => {
     },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   await caller.leases.updateDraft({ leaseId: 9, expectedRevision: 0, data: { tenantIds: [11] } });
@@ -390,7 +392,7 @@ test("individual billing requires allocations when adding a resident", async () 
     },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   await assert.rejects(caller.leases.updateDraft({ leaseId: 9, expectedRevision: 0, data: { tenantIds: [11, 12] } }), {
@@ -412,8 +414,8 @@ test("unknown residents are reported before missing individual allocations", asy
     unit: { findFirstOrThrow: async () => ({ id: 3 }) },
     tenant: {
       findMany: async ({ where }: { where: { organizationId: number; id: { in: number[] } } }) => {
-        assert.deepEqual(where, { organizationId: 7, id: { in: [11, 999] } });
-        return [{ id: 11 }];
+        assert.deepEqual(where, { organizationId: 7, id: { in: [999] } });
+        return [];
       },
     },
     leaseTenant: {
@@ -424,7 +426,7 @@ test("unknown residents are reported before missing individual allocations", asy
     },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   await assert.rejects(caller.leases.updateDraft({ leaseId: 9, expectedRevision: 0, data: { tenantIds: [11, 999] } }), {
@@ -451,7 +453,8 @@ for (const billingResponsibility of [null, "individual"] as const) {
       },
     };
     const caller = createCaller({
-      $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+      $transaction: async (callback: (client: typeof tx) => Promise<unknown>) =>
+        callback(withLeaseSelectionQueries(tx)),
     });
 
     await assert.rejects(
@@ -490,7 +493,7 @@ test("accepts joint billing without individual allocations", async () => {
     },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   await caller.leases.updateDraft({
@@ -527,7 +530,7 @@ test("changing a draft to joint billing clears saved individual shares", async (
     },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   await caller.leases.updateDraft({
@@ -556,7 +559,7 @@ test("changing a draft to individual billing requires tenant allocations", async
     },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   await assert.rejects(
@@ -586,7 +589,7 @@ test("changing a draft to individual billing saves supplied tenant allocations",
     },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   await caller.leases.updateDraft({
