@@ -1,0 +1,61 @@
+packages/jobs/src/notification-jobs.ts
+  s_a84c58bd9184fe::t_72a02eb2596590 14
+apps/worker/src/processors/notification-email.processor.ts
+  s_a84c58bd9184fe::t_7a58b244c44a67 14,56-72,132
+packages/email/src/index.ts
+  s_a84c58bd9184fe::t_6e979e862c725d 5-9
+apps/worker/src/tests/notification-recovery.integration.ts
+  s_a84c58bd9184fe::t_6e979e862c725d 106-111,113-125,127-153,155,157,159-163,165-176,178-179,181-206,209-222,224-246,248-265,269-272
+  s_a84c58bd9184fe::t_f77989a5f1f51f 105,273
+  s_a84c58bd9184fe::t_0942924e2617d3 266-268
+apps/api/src/tests/auth/email-change.integration.ts
+  s_a84c58bd9184fe::t_61b7b276eeec82 40,42,186,194,203
+  s_a84c58bd9184fe::t_6e979e862c725d 172-185,187-193,195-202,204-216
+  s_a84c58bd9184fe::t_a456e3e726225b 217
+packages/email/src/templates/account-security-notice.tsx
+  s_a84c58bd9184fe::t_0942924e2617d3 31,34
+  s_a84c58bd9184fe::t_7a58b244c44a67 20-27,29,37-39,45
+packages/jobs/src/notification-jobs.test.ts
+  s_a84c58bd9184fe::t_e1bdb09d6a614c 156-166
+apps/api/src/router/auth.router.ts
+  s_bc1a86f9161e60::t_55bf7846660809 22-26,79-80,88-91,93-94,110-112,114,122-132,134,357,375-380,382-386,404,416-421,423-427
+  s_a84c58bd9184fe::t_7a58b244c44a67 96-99
+  s_a84c58bd9184fe::t_d1af52f1ec8ae4 77-78,113,115-121,133,361,364,366,403,407,410,412,551
+  s_a84c58bd9184fe::t_6e979e862c725d 105-109
+  s_bc1a86f9161e60::t_b5458922670402 21
+  s_bc1a86f9161e60::t_1714a4ce8ce1f0 135
+ARCHITECTURE.md
+  s_a84c58bd9184fe::t_f087c146d36aa9 110,112
+apps/api/src/tests/auth/password-session.router.test.ts
+  s_a84c58bd9184fe::t_2c55da8590d53e 4,10-12,14-25,30-34,40-42,48,50,54,56,67,82,119,121,140,142,178
+  s_bc1a86f9161e60::t_3c8ec48ebb6b56 83,85-112,179-221
+  s_a84c58bd9184fe::t_02106e0fb8a095 26-29,35-39
+  s_a84c58bd9184fe::t_e1bdb09d6a614c 13
+  s_bc1a86f9161e60::t_f10a12e4de825d 84
+packages/email/src/email-change.tsx
+  s_a84c58bd9184fe::t_7a58b244c44a67 3,11-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "87bf5fa838d4dc3acb10c162a8272cd92ee6cf18",
+  "prompts": {},
+  "sessions": {
+    "s_a84c58bd9184fe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277dc-74d7-7051-870c-259c8d2985a0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    },
+    "s_bc1a86f9161e60": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "a4855a6c-74b9-4c7e-99d9-418694813f06",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
