@@ -23,6 +23,23 @@ import { getBillingCalendarDate } from "@parcelis/schemas/invoice-balances";
 const batchSize = 100;
 const maxReminderLeadDays = 365;
 const reconciliationLeadWindowDays = 2;
+const maxNotificationEmailSubjectLength = 300;
+
+export function formatLeaseReminderSubject(
+  kind: "start" | "expiration",
+  propertyName: string,
+  unitLabel: string,
+  targetDate: string,
+) {
+  const fullSubject =
+    kind === "start"
+      ? `Upcoming lease start: ${propertyName} · Unit ${unitLabel} (${targetDate})`
+      : `Upcoming lease expiration: ${propertyName} · Unit ${unitLabel} (${targetDate})`;
+  if (fullSubject.length <= maxNotificationEmailSubjectLength) {
+    return fullSubject;
+  }
+  return `${fullSubject.slice(0, maxNotificationEmailSubjectLength - 1)}…`;
+}
 
 function addUtcDays(date: Date, days: number) {
   return new Date(date.getTime() + days * 86_400_000);
@@ -230,10 +247,7 @@ export async function processLeaseReminder(
   const propertyName = lease.property?.name ?? "Property";
   const unitLabel = lease.unit?.name ?? "Unit";
   const leaseUrl = getLeaseUrl(organization.slug, lease.id);
-  const subject =
-    payload.kind === "start"
-      ? `Upcoming lease start: ${propertyName} · Unit ${unitLabel} (${payload.targetDate})`
-      : `Upcoming lease expiration: ${propertyName} · Unit ${unitLabel} (${payload.targetDate})`;
+  const subject = formatLeaseReminderSubject(payload.kind, propertyName, unitLabel, payload.targetDate);
   const body =
     payload.kind === "start"
       ? `Lease #${lease.id} for ${propertyName} (Unit ${unitLabel}) is scheduled to start on ${payload.targetDate}. Review it at ${leaseUrl}.`

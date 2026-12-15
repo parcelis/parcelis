@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PrismaClient } from "@parcelis/db";
+import { notificationEmailOutboxPayloadSchema } from "@parcelis/jobs";
 import {
+  formatLeaseReminderSubject,
   getLeaseUrl,
   processLeaseReminder,
   reconcileLeaseReminders,
@@ -351,4 +353,32 @@ test("reconcileLeaseReminders skips leases outside the due-date window and syncs
 
   assert.ok(capturedWhere && typeof capturedWhere === "object" && "OR" in capturedWhere);
   assert.deepEqual(syncedLeaseIds, [1]);
+});
+
+test("formatLeaseReminderSubject bounds long subjects to 300 characters while keeping full names valid", () => {
+  const longProperty = "P".repeat(250);
+  const longUnit = "U".repeat(120);
+  const subject = formatLeaseReminderSubject("expiration", longProperty, longUnit, "2026-07-10");
+
+  assert.equal(subject.length, 300);
+  assert.ok(subject.endsWith("…"));
+
+  const parsed = notificationEmailOutboxPayloadSchema.safeParse({
+    organizationId: 7,
+    recipientId: 2,
+    recipientType: "organization_admin",
+    email: "admin@oak.test",
+    subject,
+    body: `Lease #42 for ${longProperty} (Unit ${longUnit}) is scheduled to expire on 2026-07-10.`,
+    template: {
+      kind: "lease-admin-reminder",
+      reminderKind: "expiration",
+      propertyName: longProperty,
+      unitLabel: longUnit,
+      leaseId: 42,
+      relevantDate: "2026-07-10",
+      leaseUrl: "https://app.parcelis.example/o/oak-mgmt/leases/42",
+    },
+  });
+  assert.equal(parsed.success, true);
 });
