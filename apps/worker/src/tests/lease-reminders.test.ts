@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PrismaClient } from "@parcelis/db";
-import { getLeaseUrl, processLeaseReminder, verifyQueuedLeaseReminderEligibility } from "../lease-reminders.js";
+import {
+  getLeaseUrl,
+  processLeaseReminder,
+  reconcileLeaseReminders,
+  verifyQueuedLeaseReminderEligibility,
+} from "../lease-reminders.js";
 
 test("processLeaseReminder enqueues emails only for active organization administrators with idempotency keys", async () => {
   const recorded: Array<{ idempotencyKey: string; payload: { email: string; recipientId: number } }> = [];
@@ -268,4 +273,82 @@ test("verifyQueuedLeaseReminderEligibility rejects archived leases or demoted re
     await verifyQueuedLeaseReminderEligibility(demotedPrisma, basePayload, new Date("2026-07-03T10:00:00.000Z")),
     false,
   );
+});
+
+test("reconcileLeaseReminders skips leases outside the due-date window and syncs due leases", async () => {
+  const syncedLeaseIds: number[] = [];
+  let capturedWhere: unknown;
+  const now = new Date("2026-07-01T12:00:00.000Z");
+
+  const prisma = {
+    organization: {
+      findUnique: async () => ({
+        id: 7,
+        timeZone: "UTC",
+        leaseStartReminderDays: 7,
+        leaseExpirationReminderDays: 30,
+      }),
+    },
+    lease: {
+      findMany: async ({ where }: { where: unknown }) => {
+        capturedWhere = where;
+        return [
+          {
+            id: 1,
+            organizationId: 7,
+            status: "scheduled",
+            termType: "fixed",
+            startsOn: new Date("2026-07-08T00:00:00.000Z"), // remindOn = 2026-07-01 (due now)
+            endsOn: new Date("2027-07-07T00:00:00.000Z"),
+            continueMonthToMonthAfterEnd: false,
+            renewal: null,
+            organization: {
+              timeZone: "UTC",
+              leaseStartReminderDays: 7,
+              leaseExpirationReminderDays: 30,
+            },
+          },
+          {
+            id: 2,
+            organizationId: 7,
+            status: "scheduled",
+            termType: "fixed",
+            startsOn: new Date("2026-11-15T00:00:00.000Z"), // remindOn = 2026-11-08 (months away)
+            endsOn: new Date("2027-11-14T00:00:00.000Z"),
+            continueMonthToMonthAfterEnd: false,
+            renewal: null,
+            organization: {
+              timeZone: "UTC",
+              leaseStartReminderDays: 7,
+              leaseExpirationReminderDays: 30,
+            },
+          },
+        ];
+      },
+      findFirst: async ({ where }: { where: { id: number } }) => {
+        syncedLeaseIds.push(where.id);
+        return {
+          id: where.id,
+          organizationId: 7,
+          status: "scheduled",
+          termType: "fixed",
+          startsOn: new Date("2026-07-08T00:00:00.000Z"),
+          endsOn: new Date("2027-07-07T00:00:00.000Z"),
+          continueMonthToMonthAfterEnd: false,
+          archivedAt: null,
+          renewal: null,
+        };
+      },
+    },
+    outboxEvent: {
+      deleteMany: async () => undefined,
+      createMany: async () => undefined,
+      updateMany: async () => undefined,
+    },
+  } as unknown as PrismaClient;
+
+  await reconcileLeaseReminders(prisma, now);
+
+  assert.ok(capturedWhere && typeof capturedWhere === "object" && "OR" in capturedWhere);
+  assert.deepEqual(syncedLeaseIds, [1]);
 });

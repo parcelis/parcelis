@@ -101,8 +101,9 @@ function createDatabase(input: {
       findMany: async ({
         where,
       }: {
-        where: { status: string | { in: string[] }; startsOn?: { lt: Date }; endsOn?: { lt: Date } };
+        where: { status?: string | { in: string[] }; startsOn?: { lt: Date }; endsOn?: { lt: Date }; OR?: unknown[] };
       }) => {
+        if (where.OR) return [];
         if (typeof where.status === "object") {
           return previousStatus === "active" && input.previousEndsOn && input.previousEndsOn < where.endsOn!.lt
             ? [{ id: input.occupiedLeaseId, organizationId: 7 }]

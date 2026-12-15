@@ -6,10 +6,12 @@ import {
   type PrismaClient,
 } from "@parcelis/db";
 import {
+  addCalendarDays,
   getEarlyLeaseReminderRetryAt,
   getLeaseReminderEmailIdempotencyKey,
   isLeaseReminderEligibleForConfig,
   isLeaseReminderEligibleNow,
+  LEASE_REMINDER_GRACE_DAYS,
   outboxEventTypes,
   subtractCalendarDays,
   syncLeaseReminders,
@@ -19,6 +21,65 @@ import {
 import { getBillingCalendarDate } from "@parcelis/schemas/invoice-balances";
 
 const batchSize = 100;
+const maxReminderLeadDays = 365;
+const reconciliationLeadWindowDays = 2;
+
+function addUtcDays(date: Date, days: number) {
+  return new Date(date.getTime() + days * 86_400_000);
+}
+
+function isWithinReconciliationWindow(
+  lease: {
+    status: string;
+    termType: string | null;
+    startsOn: Date | null;
+    endsOn: Date | null;
+    continueMonthToMonthAfterEnd: boolean;
+    renewal: { id: number } | null;
+    organization?: {
+      timeZone: string;
+      leaseStartReminderDays: number | null;
+      leaseExpirationReminderDays: number | null;
+    } | null;
+  },
+  now: Date,
+) {
+  const organization = lease.organization;
+  if (!organization) return true;
+
+  const today = getBillingCalendarDate(organization.timeZone, now);
+  const windowStart = subtractCalendarDays(today, LEASE_REMINDER_GRACE_DAYS + 1);
+  const windowEnd = addCalendarDays(today, reconciliationLeadWindowDays);
+
+  if (lease.status === "scheduled" && lease.startsOn && organization.leaseStartReminderDays !== null) {
+    const remindOn = subtractCalendarDays(
+      lease.startsOn.toISOString().slice(0, 10),
+      organization.leaseStartReminderDays,
+    );
+    if (remindOn >= windowStart && remindOn <= windowEnd) {
+      return true;
+    }
+  }
+
+  if (
+    (lease.status === "active" || lease.status === "notice") &&
+    lease.termType === "fixed" &&
+    !lease.continueMonthToMonthAfterEnd &&
+    !lease.renewal &&
+    lease.endsOn &&
+    organization.leaseExpirationReminderDays !== null
+  ) {
+    const remindOn = subtractCalendarDays(
+      lease.endsOn.toISOString().slice(0, 10),
+      organization.leaseExpirationReminderDays,
+    );
+    if (remindOn >= windowStart && remindOn <= windowEnd) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 export function getLeaseUrl(slug: string, leaseId: number) {
   const environment = process.env.ENVIRONMENT?.trim() || process.env.NODE_ENV?.trim();
@@ -227,20 +288,53 @@ export async function processLeaseReminder(
 }
 
 export async function reconcileLeaseReminders(prisma: PrismaClient, now = new Date()) {
+  const minDate = addUtcDays(now, -reconciliationLeadWindowDays);
+  const maxDate = addUtcDays(now, maxReminderLeadDays + reconciliationLeadWindowDays);
   let lastId = 0;
   while (true) {
     const leases = await prisma.lease.findMany({
       where: {
         id: { gt: lastId },
         archivedAt: null,
-        status: { in: ["scheduled", "active", "notice"] },
+        OR: [
+          {
+            status: "scheduled",
+            startsOn: { gte: minDate, lte: maxDate },
+            organization: { leaseStartReminderDays: { not: null } },
+          },
+          {
+            status: { in: ["active", "notice"] },
+            termType: "fixed",
+            continueMonthToMonthAfterEnd: false,
+            renewal: { is: null },
+            endsOn: { gte: minDate, lte: maxDate },
+            organization: { leaseExpirationReminderDays: { not: null } },
+          },
+        ],
       },
-      select: { id: true, organizationId: true },
+      select: {
+        id: true,
+        organizationId: true,
+        status: true,
+        termType: true,
+        startsOn: true,
+        endsOn: true,
+        continueMonthToMonthAfterEnd: true,
+        renewal: { select: { id: true } },
+        organization: {
+          select: {
+            timeZone: true,
+            leaseStartReminderDays: true,
+            leaseExpirationReminderDays: true,
+          },
+        },
+      },
       orderBy: { id: "asc" },
       take: batchSize,
     });
     for (const lease of leases) {
       lastId = lease.id;
+      if (!isWithinReconciliationWindow(lease, now)) continue;
       await syncLeaseReminders(prisma, { organizationId: lease.organizationId, leaseId: lease.id, now }).catch(
         (error) => console.error(`[parcelis] Could not reconcile reminders for lease ${lease.id}:`, error),
       );
