@@ -37,9 +37,9 @@ test("sign-in email changes are verified and serialized", { skip: !databaseUrl, 
   const organization = await prisma.organization.create({ data: { name: "Test", slug: "test" } });
   const password = randomUUID();
   const passwordHash = await hashPassword(password);
-  const createCaller = (user: NonNullable<Context["session"]>["user"] | null) =>
+  const createCaller = (user: NonNullable<Context["session"]>["user"] | null, database = prisma) =>
     appRouter.createCaller({
-      prisma,
+      prisma: database,
       req: { headers: {}, ip: user ? `192.0.2.${user.id}` : undefined },
       session: user ? { userId: user.id, user } : null,
       organization: user ? { organizationId: organization.id, role: "administrator", organization } : null,
@@ -168,6 +168,52 @@ test("sign-in email changes are verified and serialized", { skip: !databaseUrl, 
     assert.equal(await prisma.user.count({ where: { email: "allowed@example.test" } }), 1);
     assert.equal(await prisma.pendingEmailChange.count(), 1);
   });
+
+  await t.test(
+    "rolls back a password reset if the notice fails and sends one notice when the reset is retried",
+    async () => {
+      const { user, auth } = await createAccount("reset-notice@example.test");
+      await auth.changeEmail(replacement("reset-notice-pending@example.test"));
+      await prisma.user.update({ where: { id: user.id }, data: { defaultOrganizationId: null } });
+      const token = createPasswordResetToken();
+      const reset = await prisma.passwordResetToken.create({
+        data: { userId: user.id, tokenHash: hashPasswordResetToken(token), expiresAt: new Date(Date.now() + 60_000) },
+      });
+      const newPassword = randomUUID();
+      const input = { token, password: newPassword, reenterPassword: newPassword };
+      const idempotencyKey = `auth.reset-password:notice:${reset.id}`;
+      const where = { organizationId_idempotencyKey: { organizationId: organization.id, idempotencyKey } };
+
+      const failingDatabase = prisma.$extends({
+        query: {
+          notificationDelivery: {
+            createMany: async () => {
+              throw new Error("Simulated delivery write failure");
+            },
+          },
+        },
+      });
+      await assert.rejects(createCaller(null, failingDatabase as unknown as typeof prisma).auth.resetPassword(input), {
+        message: "Could not record notification email.",
+      });
+      assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).passwordHash, passwordHash);
+      assert.equal((await prisma.passwordResetToken.findUniqueOrThrow({ where: { id: reset.id } })).usedAt, null);
+      assert.ok(await auth.pendingEmailChange());
+      assert.equal(await prisma.outboxEvent.findUnique({ where }), null);
+
+      const results = await Promise.allSettled([auth.resetPassword(input), auth.resetPassword(input)]);
+      assert.equal(results.filter(({ status }) => status === "fulfilled").length, 1);
+      assert.equal(await auth.pendingEmailChange(), null);
+      const event = await prisma.outboxEvent.findUniqueOrThrow({ where, include: { notificationDelivery: true } });
+      const payload = notificationEmailJobSchema.parse(event.payload);
+      assert.deepEqual(payload.template, { kind: "password-change-notice" });
+      assert.equal(payload.email, user.email);
+      assert.equal(event.notificationDelivery?.destination, user.email);
+      assert.equal(event.notificationDelivery?.status, "queued");
+      assert.equal(event.notificationDelivery?.idempotencyKey, idempotencyKey);
+      for (const secret of [newPassword, token, reset.tokenHash]) assert.ok(!JSON.stringify(event).includes(secret));
+    },
+  );
 
   await t.test(
     "password resets revoke pending links and successful reauthentication does not reset the send limit",
