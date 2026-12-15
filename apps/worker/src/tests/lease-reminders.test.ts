@@ -134,3 +134,49 @@ test("processLeaseReminder suppresses reminder when lease is archived or ineligi
 
   assert.deepEqual(result, { sent: 0, skipped: true });
 });
+
+test("processLeaseReminder returns retryAt when dispatched early relative to organization timezone", async () => {
+  const prisma = {
+    organization: {
+      findUnique: async () => ({
+        id: 7,
+        slug: "oak-mgmt",
+        timeZone: "America/Los_Angeles",
+        leaseStartReminderDays: 7,
+        leaseExpirationReminderDays: 30,
+      }),
+    },
+    lease: {
+      findFirst: async () => ({
+        id: 42,
+        organizationId: 7,
+        status: "scheduled",
+        termType: "fixed",
+        startsOn: new Date("2026-07-10T00:00:00.000Z"),
+        endsOn: new Date("2027-07-09T00:00:00.000Z"),
+        continueMonthToMonthAfterEnd: false,
+        archivedAt: null,
+        property: { name: "Oak Manor" },
+        unit: { name: "2B" },
+        renewal: null,
+      }),
+    },
+  } as unknown as PrismaClient;
+
+  // 2026-07-03T02:00:00Z is still 2026-07-02 19:00 in America/Los_Angeles (before 2026-07-03).
+  const result = await processLeaseReminder(
+    prisma,
+    {
+      organizationId: 7,
+      leaseId: 42,
+      kind: "start",
+      targetDate: "2026-07-10",
+      remindOn: "2026-07-03",
+    },
+    new Date("2026-07-03T02:00:00.000Z"),
+  );
+
+  assert.equal(result.sent, 0);
+  assert.equal(result.skipped, true);
+  assert.equal("retryAt" in result ? result.retryAt?.toISOString() : undefined, "2026-07-03T07:00:00.000Z");
+});

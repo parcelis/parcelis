@@ -142,19 +142,12 @@ export function planLeaseReminders(
   return planned;
 }
 
-export function isLeaseReminderEligibleNow(
+export function isLeaseReminderEligibleForConfig(
   lease: LeaseReminderLeaseSnapshot | null,
   organization: LeaseReminderOrganizationSnapshot | null,
   payload: LeaseReminderOutboxPayload,
-  now = new Date(),
 ) {
   if (!lease || !organization || lease.archivedAt || lease.organizationId !== organization.id) {
-    return false;
-  }
-
-  const today = getCalendarDate(now, organization.timeZone);
-  const graceCutoff = addCalendarDays(payload.remindOn, LEASE_REMINDER_GRACE_DAYS);
-  if (today < payload.remindOn || today >= payload.targetDate || today > graceCutoff) {
     return false;
   }
 
@@ -176,6 +169,37 @@ export function isLeaseReminderEligibleNow(
     toCalendarDateString(lease.endsOn) === payload.targetDate &&
     subtractCalendarDays(payload.targetDate, organization.leaseExpirationReminderDays) === payload.remindOn
   );
+}
+
+export function getEarlyLeaseReminderRetryAt(
+  lease: LeaseReminderLeaseSnapshot | null,
+  organization: LeaseReminderOrganizationSnapshot | null,
+  payload: LeaseReminderOutboxPayload,
+  now = new Date(),
+) {
+  if (!isLeaseReminderEligibleForConfig(lease, organization, payload) || !organization) {
+    return null;
+  }
+  const today = getCalendarDate(now, organization.timeZone);
+  if (today >= payload.remindOn || payload.remindOn >= payload.targetDate) {
+    return null;
+  }
+  return getStartOfCalendarDate(payload.remindOn, organization.timeZone);
+}
+
+export function isLeaseReminderEligibleNow(
+  lease: LeaseReminderLeaseSnapshot | null,
+  organization: LeaseReminderOrganizationSnapshot | null,
+  payload: LeaseReminderOutboxPayload,
+  now = new Date(),
+) {
+  if (!isLeaseReminderEligibleForConfig(lease, organization, payload) || !organization) {
+    return false;
+  }
+
+  const today = getCalendarDate(now, organization.timeZone);
+  const graceCutoff = addCalendarDays(payload.remindOn, LEASE_REMINDER_GRACE_DAYS);
+  return today >= payload.remindOn && today < payload.targetDate && today <= graceCutoff;
 }
 
 export type LeaseReminderSyncClient = {
@@ -239,8 +263,55 @@ export type LeaseReminderSyncClient = {
       }>;
       skipDuplicates: true;
     }) => Promise<unknown>;
+    updateMany?: (args: {
+      where: {
+        organizationId: number;
+        eventType: string;
+        status: "pending";
+        idempotencyKey: string;
+      };
+      data: {
+        availableAt: Date;
+      };
+    }) => Promise<unknown>;
   };
 };
+
+async function upsertPlannedReminders(
+  client: Pick<LeaseReminderSyncClient, "outboxEvent">,
+  organizationId: number,
+  planned: PlannedLeaseReminder[],
+) {
+  if (planned.length === 0) return;
+
+  await client.outboxEvent.createMany({
+    data: planned.map((item) => ({
+      organizationId,
+      eventType: outboxEventTypes.leaseReminder,
+      schemaVersion: 1,
+      payload: item.payload,
+      idempotencyKey: item.idempotencyKey,
+      availableAt: item.availableAt,
+    })),
+    skipDuplicates: true,
+  });
+
+  if (typeof client.outboxEvent.updateMany === "function") {
+    for (const item of planned) {
+      await client.outboxEvent.updateMany({
+        where: {
+          organizationId,
+          eventType: outboxEventTypes.leaseReminder,
+          status: "pending",
+          idempotencyKey: item.idempotencyKey,
+        },
+        data: {
+          availableAt: item.availableAt,
+        },
+      });
+    }
+  }
+}
 
 async function applyPlannedReminders(
   client: Pick<LeaseReminderSyncClient, "outboxEvent">,
@@ -260,19 +331,7 @@ async function applyPlannedReminders(
     },
   });
 
-  if (planned.length > 0) {
-    await client.outboxEvent.createMany({
-      data: planned.map((item) => ({
-        organizationId,
-        eventType: outboxEventTypes.leaseReminder,
-        schemaVersion: 1,
-        payload: item.payload,
-        idempotencyKey: item.idempotencyKey,
-        availableAt: item.availableAt,
-      })),
-      skipDuplicates: true,
-    });
-  }
+  await upsertPlannedReminders(client, organizationId, planned);
 }
 
 export async function syncLeaseReminders(
@@ -364,17 +423,5 @@ export async function syncOrganizationLeaseReminders(
     },
   });
 
-  if (allPlanned.length > 0) {
-    await client.outboxEvent.createMany({
-      data: allPlanned.map((item) => ({
-        organizationId,
-        eventType: outboxEventTypes.leaseReminder,
-        schemaVersion: 1,
-        payload: item.payload,
-        idempotencyKey: item.idempotencyKey,
-        availableAt: item.availableAt,
-      })),
-      skipDuplicates: true,
-    });
-  }
+  await upsertPlannedReminders(client, organizationId, allPlanned);
 }

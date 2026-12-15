@@ -6,6 +6,7 @@ import {
   type PrismaClient,
 } from "@parcelis/db";
 import {
+  getEarlyLeaseReminderRetryAt,
   getLeaseReminderEmailIdempotencyKey,
   isLeaseReminderEligibleNow,
   outboxEventTypes,
@@ -55,7 +56,8 @@ export async function processLeaseReminder(
   ]);
 
   if (!isLeaseReminderEligibleNow(lease, organization, payload, now) || !lease || !organization) {
-    return { sent: 0, skipped: true };
+    const retryAt = getEarlyLeaseReminderRetryAt(lease, organization, payload, now);
+    return retryAt ? { sent: 0, skipped: true, retryAt } : { sent: 0, skipped: true };
   }
 
   const memberships = await prisma.organizationMembership.findMany({

@@ -22,7 +22,7 @@ import {
   workerHeartbeatIntervalMs,
   webhookDeliveryJobName,
 } from "@parcelis/jobs";
-import { UnrecoverableError, Worker } from "bullmq";
+import { DelayedError, UnrecoverableError, Worker } from "bullmq";
 import {
   activateScheduledLease,
   endExpiredLease,
@@ -98,7 +98,12 @@ const leaseActivationWorker = new Worker(
     }
     if (job.name === leaseReminderJobName) {
       const payload = leaseReminderJobSchema.parse(job.data);
-      return processLeaseReminder(prisma, payload);
+      const result = await processLeaseReminder(prisma, payload);
+      if ("retryAt" in result && result.retryAt && job.token) {
+        await job.moveToDelayed(Math.max(result.retryAt.getTime(), Date.now() + 1_000), job.token);
+        throw new DelayedError();
+      }
+      return result;
     }
     if (job.name !== leaseActivationJobName) {
       throw new Error(`Unsupported lease activation job: ${job.name}.`);

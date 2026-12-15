@@ -158,3 +158,40 @@ test("syncLeaseReminders deletes obsolete pending reminders and creates desired 
   assert.equal(deleted.length, 1);
   assert.equal(created.length, 1);
 });
+
+test("syncLeaseReminders updates pending availableAt when organization timezone changes", async () => {
+  const updated: Array<{ where: { idempotencyKey: string }; data: { availableAt: Date } }> = [];
+  await syncLeaseReminders(
+    {
+      organization: {
+        findUnique: async () => ({ ...org, timeZone: "America/Los_Angeles" }),
+      },
+      lease: {
+        findFirst: async () => ({
+          id: 10,
+          organizationId: 1,
+          status: "scheduled",
+          termType: "fixed",
+          startsOn: new Date("2026-06-15T00:00:00.000Z"),
+          endsOn: new Date("2027-06-14T00:00:00.000Z"),
+          continueMonthToMonthAfterEnd: false,
+          archivedAt: null,
+          renewal: null,
+        }),
+        findMany: async () => [],
+      },
+      outboxEvent: {
+        deleteMany: async () => undefined,
+        createMany: async () => undefined,
+        updateMany: async (args) => {
+          updated.push(args);
+        },
+      },
+    },
+    { organizationId: 1, leaseId: 10, now: new Date("2026-06-01T12:00:00.000Z") },
+  );
+
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0]?.where.idempotencyKey, "lease:10:reminder:start:2026-06-15:2026-06-08");
+  assert.equal(updated[0]?.data.availableAt.toISOString(), "2026-06-08T07:00:00.000Z");
+});
