@@ -82,7 +82,7 @@ test("change password records the time used to invalidate existing JWTs", async 
   assertNotice(/^auth\.change-password:notice:7:[a-f0-9-]{36}$/);
 });
 
-test("change password succeeds when the account has no organization for queued notices", async () => {
+test("change password requires an organization for the security notice", async () => {
   const currentPassword = fixturePassword("current-no-org");
   const recipientWithoutOrganization = { id: 7, email: "orphaned@example.test", defaultOrganizationId: null };
   const transaction = {
@@ -105,10 +105,8 @@ test("change password succeeds when the account has no organization for queued n
   } as never);
 
   const newPassword = fixturePassword("new-no-org");
-  await caller.auth.changePassword({
-    currentPassword,
-    newPassword,
-    reenterPassword: newPassword,
+  await assert.rejects(caller.auth.changePassword({ currentPassword, newPassword, reenterPassword: newPassword }), {
+    code: "PRECONDITION_FAILED",
   });
 });
 
@@ -178,7 +176,7 @@ test("reset password records the time used to invalidate existing JWTs", async (
   assertNotice(/^auth\.reset-password:notice:12$/);
 });
 
-test("reset password succeeds when the account has no organization for queued notices", async () => {
+test("reset password requires an organization for the security notice", async () => {
   const token = "B".repeat(43);
   const recipientWithoutOrganization = { id: 7, email: "orphaned@example.test", defaultOrganizationId: null };
   const transaction = {
@@ -214,9 +212,7 @@ test("reset password succeeds when the account has no organization for queued no
   } as never);
 
   const resetPassword = fixturePassword("reset-no-org");
-  await caller.auth.resetPassword({
-    token,
-    password: resetPassword,
-    reenterPassword: resetPassword,
+  await assert.rejects(caller.auth.resetPassword({ token, password: resetPassword, reenterPassword: resetPassword }), {
+    code: "PRECONDITION_FAILED",
   });
 });

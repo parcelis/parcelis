@@ -18,12 +18,7 @@ import {
   seedOrganizationDemoData,
 } from "@parcelis/db";
 import { TRPCError } from "@trpc/server";
-import {
-  renderPasswordChangeNoticeEmail,
-  sendEmail,
-  sendPasswordResetEmail,
-  sendVerificationEmail,
-} from "@parcelis/email";
+import { sendPasswordResetEmail, sendVerificationEmail } from "@parcelis/email";
 import {
   createEmailVerificationToken,
   getEmailChangeUrl,
@@ -76,8 +71,8 @@ const emailAlreadyUsed = new TRPCError({
 
 type AccountEmailRecipient = { id: number; email: string; defaultOrganizationId: number | null };
 
-async function findAccountEmailOrganization(tx: Prisma.TransactionClient, user: AccountEmailRecipient) {
-  return (
+async function getAccountEmailOrganization(tx: Prisma.TransactionClient, user: AccountEmailRecipient) {
+  const organizationId =
     user.defaultOrganizationId ??
     (
       await tx.organizationMembership.findFirst({
@@ -85,13 +80,7 @@ async function findAccountEmailOrganization(tx: Prisma.TransactionClient, user: 
         orderBy: { organizationId: "asc" },
         select: { organizationId: true },
       })
-    )?.organizationId ??
-    null
-  );
-}
-
-async function getAccountEmailOrganization(tx: Prisma.TransactionClient, user: AccountEmailRecipient) {
-  const organizationId = await findAccountEmailOrganization(tx, user);
+    )?.organizationId;
   if (!organizationId) {
     throw new TRPCError({
       code: "PRECONDITION_FAILED",
@@ -107,11 +96,8 @@ async function queuePasswordChangeNotice(
   user: AccountEmailRecipient,
   idempotencyKey: string,
 ) {
-  const organizationId = await findAccountEmailOrganization(tx, user);
-  if (!organizationId) return false;
-
   await queueNotificationEmailOutboxEvent(tx, {
-    organizationId,
+    organizationId: await getAccountEmailOrganization(tx, user),
     recipientId: user.id,
     recipientType: "user",
     email: user.email,
@@ -119,17 +105,6 @@ async function queuePasswordChangeNotice(
     body: "Your Parcelis password changed. If you did not make this change, reset your password and contact your Parcelis administrator.",
     template: { kind: "password-change-notice" },
     idempotencyKey,
-  });
-
-  return true;
-}
-
-async function sendPasswordChangeNoticeEmail(to: string) {
-  const content = await renderPasswordChangeNoticeEmail();
-  await sendEmail({
-    to,
-    subject: "Your Parcelis password changed",
-    ...content,
   });
 }
 
@@ -354,7 +329,6 @@ export const authRouter = router({
     }
 
     const passwordHash = await hashPassword(input.password);
-    let directNoticeEmail: string | null = null;
     await ctx.prisma.$transaction(async (tx) => {
       await lockUserIdentity(tx, passwordResetToken.userId);
       const usedAt = new Date();
@@ -372,18 +346,8 @@ export const authRouter = router({
       if (!consumedToken.count) throw invalidPasswordResetToken;
 
       await tx.pendingEmailChange.deleteMany({ where: { userId: passwordResetToken.userId } });
-      const noticeQueued = await queuePasswordChangeNotice(
-        tx,
-        updatedUser,
-        `auth.reset-password:notice:${passwordResetToken.id}`,
-      );
-      if (!noticeQueued) directNoticeEmail = updatedUser.email;
+      await queuePasswordChangeNotice(tx, updatedUser, `auth.reset-password:notice:${passwordResetToken.id}`);
     });
-    if (directNoticeEmail) {
-      void sendPasswordChangeNoticeEmail(directNoticeEmail).catch(() => {
-        console.error("Unable to send password change notice email.");
-      });
-    }
 
     return { success: true };
   }),
@@ -401,7 +365,6 @@ export const authRouter = router({
 
     const passwordHash = await hashPassword(input.newPassword);
     const changeId = randomUUID();
-    let directNoticeEmail: string | null = null;
     await ctx.prisma.$transaction(async (tx) => {
       await lockUserIdentity(tx, ctx.user.id);
       const [updatedUser] = await tx.user.updateManyAndReturn({
@@ -413,18 +376,8 @@ export const authRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Please sign in and try again." });
       }
       await tx.pendingEmailChange.deleteMany({ where: { userId: ctx.user.id } });
-      const noticeQueued = await queuePasswordChangeNotice(
-        tx,
-        updatedUser,
-        `auth.change-password:notice:${ctx.user.id}:${changeId}`,
-      );
-      if (!noticeQueued) directNoticeEmail = updatedUser.email;
+      await queuePasswordChangeNotice(tx, updatedUser, `auth.change-password:notice:${ctx.user.id}:${changeId}`);
     });
-    if (directNoticeEmail) {
-      void sendPasswordChangeNoticeEmail(directNoticeEmail).catch(() => {
-        console.error("Unable to send password change notice email.");
-      });
-    }
     clearLoginRateLimit(rateLimitKey);
     return { success: true };
   }),
