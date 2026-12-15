@@ -1,4 +1,5 @@
 node_modules
+/apps/mobile/src-tauri/target/
 .turbo
 .next
 dist
