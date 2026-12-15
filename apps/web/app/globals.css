@@ -122,7 +122,8 @@ body {
 }
 
 .dark .hover\:bg-parcelis-porcelain:hover,
-.dark .hover\:bg-parcelis-porcelain\/60:hover {
+.dark .hover\:bg-parcelis-porcelain\/60:hover,
+.dark .hover\:bg-parcelis-porcelain\/80:hover {
   background-color: rgb(var(--parcelis-charcoal-rgb) / 0.72);
 }
 
