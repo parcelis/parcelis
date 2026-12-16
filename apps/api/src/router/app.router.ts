@@ -1,5 +1,6 @@
 import { changeUnitArchiveState, requireAvailableLeaseUnit } from "../units/unit-lifecycle";
 import { leaseOperationsRouter } from "./lease-operations.router";
+import { resolveLeasePartialPayments } from "../leases/partial-payments";
 import {
   getReceivableStatus,
   summarizeInvoiceBalances,
@@ -80,6 +81,7 @@ import {
   switchOrganizationInputSchema,
   supportsPermissionAction,
   updateOrganizationInputSchema,
+  updateOrganizationLeasingSettingsInputSchema,
   saveOrganizationEmailSettingsInputSchema,
   imageUploadMaxSizeBytes,
   imageUploadMaxSizeMessage,
@@ -1075,6 +1077,7 @@ export const appRouter = router({
       name: ctx.organization.organization.name,
       slug: ctx.organization.organization.slug,
       timeZone: ctx.organization.organization.timeZone,
+      allowPartialPayments: ctx.organization.organization.allowPartialPayments,
       avatarObjectKey: ctx.organization.organization.avatarObjectKey,
       avatarUrl: await createPropertyImageDownloadUrl(ctx.organization.organization.avatarObjectKey),
       darkAvatarObjectKey: ctx.organization.organization.darkAvatarObjectKey,
@@ -1155,6 +1158,16 @@ export const appRouter = router({
         throw error;
       }
     }),
+    updateLeasingSettings: organizationProcedure
+      .input(updateOrganizationLeasingSettingsInputSchema)
+      .mutation(({ ctx, input }) => {
+        requireOrganizationAdministrator(ctx.organization.role);
+        return ctx.prisma.organization.update({
+          where: { id: ctx.organization.organizationId },
+          data: { allowPartialPayments: input.allowPartialPayments },
+          select: { allowPartialPayments: true },
+        });
+      }),
     emailSettings: organizationProcedure.query(async ({ ctx }) => {
       requireOrganizationAdministrator(ctx.organization.role);
       const settings = await ctx.prisma.organizationEmailSettings.findUnique({
@@ -2879,7 +2892,8 @@ export const appRouter = router({
                   unitId: input.unitId,
                   securityDepositCents: input.securityDepositCents,
                   billingResponsibility: input.billingResponsibility,
-                  allowPartialPayments: input.allowPartialPayments,
+                  allowPartialPayments:
+                    ctx.organization.organization.allowPartialPayments && input.allowPartialPayments,
                   rentDueDay: input.rentDueDay,
                   continueMonthToMonthAfterEnd: input.continueMonthToMonthAfterEnd,
                   monthlyRentCents: input.monthlyRentCents,
@@ -3264,7 +3278,8 @@ export const appRouter = router({
       if (input.paidCents > amountCents) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Already paid cannot exceed the invoice total." });
       }
-      if (!lease.allowPartialPayments && input.paidCents > 0 && input.paidCents !== amountCents) {
+      const allowPartialPayments = ctx.organization.organization.allowPartialPayments && lease.allowPartialPayments;
+      if (!allowPartialPayments && input.paidCents > 0 && input.paidCents !== amountCents) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "This lease requires the invoice to be paid in full.",
@@ -3405,7 +3420,9 @@ export const appRouter = router({
             if (input.amountCents > invoice.balanceCents) {
               throw new TRPCError({ code: "BAD_REQUEST", message: "Payment cannot exceed the remaining balance." });
             }
-            if (!invoice.lease.allowPartialPayments && input.amountCents !== invoice.balanceCents) {
+            const allowPartialPayments =
+              ctx.organization.organization.allowPartialPayments && invoice.lease.allowPartialPayments;
+            if (!allowPartialPayments && input.amountCents !== invoice.balanceCents) {
               throw new TRPCError({
                 code: "BAD_REQUEST",
                 message: "This lease requires the invoice to be paid in full.",
@@ -3488,7 +3505,9 @@ export const appRouter = router({
             if (paymentTotalCents > invoice.balanceCents) {
               throw new TRPCError({ code: "BAD_REQUEST", message: "Payments cannot exceed the remaining balance." });
             }
-            if (!invoice.lease.allowPartialPayments && paymentTotalCents !== invoice.balanceCents) {
+            const allowPartialPayments =
+              ctx.organization.organization.allowPartialPayments && invoice.lease.allowPartialPayments;
+            if (!allowPartialPayments && paymentTotalCents !== invoice.balanceCents) {
               throw new TRPCError({
                 code: "BAD_REQUEST",
                 message: "This lease requires the invoice to be paid in full.",
@@ -4782,6 +4801,7 @@ export const appRouter = router({
                   propertyId: input.propertyId,
                   unitId: input.unitId,
                   status: LeaseStatus.draft,
+                  allowPartialPayments: ctx.organization.organization.allowPartialPayments,
                 },
               });
             },
@@ -5078,6 +5098,11 @@ export const appRouter = router({
               const billingResponsibilityChanged =
                 data.billingResponsibility !== undefined &&
                 data.billingResponsibility !== current.billingResponsibility;
+              const allowPartialPayments = resolveLeasePartialPayments(
+                ctx.organization.organization.allowPartialPayments,
+                current.allowPartialPayments,
+                data.allowPartialPayments,
+              );
               const effective = {
                 propertyId: data.propertyId === undefined ? current.propertyId : data.propertyId,
                 unitId:
@@ -5102,8 +5127,7 @@ export const appRouter = router({
                     : data.continueMonthToMonthAfterEnd,
                 billingResponsibility:
                   data.billingResponsibility === undefined ? current.billingResponsibility : data.billingResponsibility,
-                allowPartialPayments:
-                  data.allowPartialPayments === undefined ? current.allowPartialPayments : data.allowPartialPayments,
+                allowPartialPayments,
                 draftStep: data.draftStep === undefined ? current.draftStep : data.draftStep,
                 tenantIds:
                   data.tenantIds === undefined ? current.tenants.map(({ tenantId }) => tenantId) : data.tenantIds,
@@ -5191,7 +5215,7 @@ export const appRouter = router({
                 rentDueDay: parsed.data.rentDueDay ?? 1,
                 continueMonthToMonthAfterEnd: parsed.data.continueMonthToMonthAfterEnd ?? false,
                 billingResponsibility: parsed.data.billingResponsibility ?? null,
-                allowPartialPayments: parsed.data.allowPartialPayments ?? true,
+                allowPartialPayments,
                 draftStep: parsed.data.draftStep ?? "property",
                 revision: { increment: 1 },
               };
@@ -5374,7 +5398,7 @@ export const appRouter = router({
 
                 const organization = await tx.organization.findUniqueOrThrow({
                   where: { id: organizationId },
-                  select: { timeZone: true, currencyCode: true },
+                  select: { timeZone: true, currencyCode: true, allowPartialPayments: true },
                 });
                 const today = getCalendarDate(new Date(), organization.timeZone);
                 const depositTerms = leaseDepositTermsSchema.safeParse(lease.depositTerms ?? []);
@@ -5386,7 +5410,14 @@ export const appRouter = router({
                 }
                 let depositCharges;
                 try {
-                  depositCharges = planLeaseDeposits({ ...completeLease, depositTerms: depositTerms.data }, today);
+                  depositCharges = planLeaseDeposits(
+                    {
+                      ...completeLease,
+                      allowPartialPayments: organization.allowPartialPayments && completeLease.allowPartialPayments,
+                      depositTerms: depositTerms.data,
+                    },
+                    today,
+                  );
                 } catch (error) {
                   throw new TRPCError({
                     code: "BAD_REQUEST",
@@ -5752,6 +5783,8 @@ export const appRouter = router({
                     propertyId,
                     unitId,
                     ...leaseData,
+                    allowPartialPayments:
+                      ctx.organization.organization.allowPartialPayments && leaseData.allowPartialPayments,
                     rentChargeId:
                       rentChargeId ??
                       (rentCharges
