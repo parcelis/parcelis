@@ -1,0 +1,23 @@
+apps/web/components/settings-rail.tsx
+  s_866931999e492b::t_c8fe3b437bc3ad 35,77-86
+  s_866931999e492b::t_0c5458b8833547 5-15,91-93
+  s_866931999e492b::t_27912ababc9e9c 87
+apps/web/app/(authenticated)/settings/leasing/general/page.tsx
+  s_866931999e492b::t_c8fe3b437bc3ad 1-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "562a2bfd950f3c3ab45f7f20ea7a3eaba35d5e0a",
+  "prompts": {},
+  "sessions": {
+    "s_866931999e492b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27d6b-75df-7010-91e6-551c70119a0b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
