@@ -1,0 +1,21 @@
+packages/db/prisma/schema.prisma
+  s_866931999e492b::t_528d861bfb1346 209
+packages/db/prisma/migrations/20261216000000_add_organization_partial_payments/migration.sql
+  s_866931999e492b::t_528d861bfb1346 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bd93bfeb01ac168f2f1def291e7407b8d9f750df",
+  "prompts": {},
+  "sessions": {
+    "s_866931999e492b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27d6b-75df-7010-91e6-551c70119a0b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
