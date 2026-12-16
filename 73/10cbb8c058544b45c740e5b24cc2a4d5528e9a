@@ -1,0 +1,50 @@
+apps/api/src/router/app.router.ts
+  s_866931999e492b::t_25ee40943c4da1 84,1080,1161-1170,3281-3282,3423-3425,3508-3510,4804,5401,5413-5420
+  s_866931999e492b::t_e097c5d8489ec2 2895-2896,5786-5787
+  s_866931999e492b::t_83a42219e81ae8 5101-5105,5130,5218
+  s_866931999e492b::t_737f67ec4f1160 3
+apps/api/src/leases/partial-payments.ts
+  s_866931999e492b::t_737f67ec4f1160 1-12
+apps/web/app/(authenticated)/leases/new/page.tsx
+  s_7c50a3600e16ab::t_610f249a9ee0d5 1620,1636,2924
+  s_866931999e492b::t_14a7459d003713 187,201,639,660,1206-1209,1211-1212,1960,2261,2273,2295,2335,2433,2801,2803,2915
+  s_7c50a3600e16ab::t_646322a0509eea 209-216,640-642,661-663,1186-1204,1210,1839,1953-1959,1961-1969,2216,2221,2252,2288,2317-2319,2453-2457,2804-2808
+  s_866931999e492b::t_6abbd59983b980 48
+  s_866931999e492b::t_9461d785ada787 1183-1185
+  s_866931999e492b::t_6d0b21c40a925b 2353
+apps/web/app/(authenticated)/leases/components/lease-operation-drawer.tsx
+  s_866931999e492b::t_14a7459d003713 101,119,175-177,182-186
+apps/api/src/router/lease-operations.router.ts
+  s_866931999e492b::t_25ee40943c4da1 78,90-94,149,156,238
+  s_866931999e492b::t_737f67ec4f1160 14
+apps/web/app/(authenticated)/settings/leasing/general/page.tsx
+  s_866931999e492b::t_e097c5d8489ec2 83-85,88-90
+  s_866931999e492b::t_6d0b21c40a925b 32
+  s_866931999e492b::t_bc4bc71542a3a5 4-7,9,13-14,17-31,33-34,56-82,86-87,91-95
+packages/schemas/src/index.ts
+  s_866931999e492b::t_528d861bfb1346 368,803
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7310cbb8c058544b45c740e5b24cc2a4d5528e9a",
+  "prompts": {},
+  "sessions": {
+    "s_7c50a3600e16ab": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "fd99a95c-6f41-4c70-85d2-87f71ac85f12",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    },
+    "s_866931999e492b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27d6b-75df-7010-91e6-551c70119a0b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
