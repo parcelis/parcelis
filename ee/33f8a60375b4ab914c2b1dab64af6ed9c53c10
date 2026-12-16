@@ -1,0 +1,50 @@
+apps/api/src/tests/leases/lease-draft.router.test.ts
+  s_866931999e492b::t_e097c5d8489ec2 134-144,146-154,156-160,162-164,246-249
+  s_866931999e492b::t_6abbd59983b980 7,11,165,224-243
+  s_866931999e492b::t_0d6b7d0cae8eac 133,166,223,244-245
+  s_866931999e492b::t_66a1b04230353e 250-251
+apps/api/src/tests/invoices/invoices.router.test.ts
+  s_866931999e492b::t_0d6b7d0cae8eac 9,13,417-427,441,444-446
+  s_866931999e492b::t_e097c5d8489ec2 428-440,442-443,447-456
+  s_866931999e492b::t_11d775462bd04f 457-458
+apps/api/src/tests/leases/leases.router.test.ts
+  s_866931999e492b::t_0d6b7d0cae8eac 13
+apps/api/src/tests/organizations/leasing-settings.router.test.ts
+  s_866931999e492b::t_ee52975c2a983f 1-6,11-18,25-38
+  s_866931999e492b::t_e097c5d8489ec2 7-10,19-24
+apps/api/src/tests/leases/lease-finalization.router.test.ts
+  s_7c50a3600e16ab::t_0c1481427eb49a 51,154,266-298
+  s_7c50a3600e16ab::t_7f577fbdf7e752 550,566
+  s_7c50a3600e16ab::t_206fef41976ba9 299-300
+apps/api/src/tests/leases/lease-lifecycle.router.test.ts
+  s_866931999e492b::t_e097c5d8489ec2 40-42
+  s_866931999e492b::t_83a42219e81ae8 6,10,14-37,43-47
+  s_7c50a3600e16ab::t_3180517bc4018a 38-39
+  s_866931999e492b::t_642a63ff4f879e 48
+apps/api/src/tests/leases/lease-terms.router.test.ts
+  s_866931999e492b::t_0d6b7d0cae8eac 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ee33f8a60375b4ab914c2b1dab64af6ed9c53c10",
+  "prompts": {},
+  "sessions": {
+    "s_7c50a3600e16ab": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "fd99a95c-6f41-4c70-85d2-87f71ac85f12",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    },
+    "s_866931999e492b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27d6b-75df-7010-91e6-551c70119a0b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
