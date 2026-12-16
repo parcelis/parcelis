@@ -3,13 +3,48 @@ import test from "node:test";
 import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
 
-function createCaller(prisma: unknown) {
+function createCaller(prisma: unknown, allowPartialPayments = true) {
   return appRouter.createCaller({
     prisma,
     session: { user: { id: 1, role: "administrator" } },
-    organization: { organizationId: 7 },
+    organization: { organizationId: 7, organization: { allowPartialPayments } },
   } as unknown as Context);
 }
+
+test("lease edits respect the organization setting and preserve an omitted partial payments preference", async () => {
+  const lease = {
+    id: 9,
+    organizationId: 7,
+    status: "active",
+    archivedAt: null,
+    revision: 0,
+    endsOn: null,
+    allowPartialPayments: false,
+    continueMonthToMonthAfterEnd: false,
+  };
+  const tx = {
+    lease: {
+      findFirst: async () => lease,
+      update: async ({ data }: { data: { allowPartialPayments: boolean } }) => {
+        lease.allowPartialPayments = data.allowPartialPayments;
+        return lease;
+      },
+    },
+    activityEvent: { create: async () => ({ id: 1 }) },
+  };
+  const prisma = { $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx) };
+  const input = { id: 9, expectedRevision: 0, endsOn: null, continueMonthToMonthAfterEnd: false };
+  const disabled = createCaller(prisma, false);
+  await createCaller(prisma).leaseOperations.edit(input);
+  assert.equal(lease.allowPartialPayments, false);
+  await assert.rejects(disabled.leaseOperations.edit({ ...input, allowPartialPayments: true }), {
+    code: "BAD_REQUEST",
+  });
+  assert.equal(lease.allowPartialPayments, false);
+  await createCaller(prisma).leaseOperations.edit({ ...input, allowPartialPayments: true });
+  await disabled.leaseOperations.edit(input);
+  assert.equal(lease.allowPartialPayments, true);
+});
 
 test("authorized retry records one immediate activation request for a due lease", async () => {
   let payload: unknown;

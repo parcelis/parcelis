@@ -6,11 +6,11 @@ import { leaseRosterWhere } from "../../leases/lease-amendments";
 import { appRouter, getMonthlyDueDate } from "../../router/app.router";
 import type { Context } from "../../router/context";
 
-function createCaller(prisma: unknown) {
+function createCaller(prisma: unknown, allowPartialPayments = true) {
   return appRouter.createCaller({
     prisma,
     session: { user: { id: 1, name: "Administrator", role: "administrator" } },
-    organization: { organizationId: 7, organization: { timeZone: "UTC" } },
+    organization: { organizationId: 7, organization: { timeZone: "UTC", allowPartialPayments } },
   } as unknown as Context);
 }
 
@@ -411,6 +411,48 @@ test("payment batches must clear the balance when partial payments are disabled"
   await assert.rejects(
     () => caller.invoices.recordPayments({ id: 4, payments: [paymentInput] }),
     (error: unknown) => error instanceof TRPCError && error.code === "BAD_REQUEST",
+  );
+});
+
+test("the organization can require payment in full even for a lease that allows partial payments", async () => {
+  const tx = {
+    invoice: {
+      findFirstOrThrow: async () => ({
+        dueOn: new Date("2026-09-15"),
+        balanceCents: 10_000,
+        recipients: [{ tenantId: 12 }],
+        lease: { allowPartialPayments: true },
+      }),
+    },
+  };
+  const caller = createCaller(
+    {
+      lease: {
+        findFirst: async () => ({
+          id: 3,
+          propertyId: 2,
+          status: "active",
+          allowPartialPayments: true,
+          billingResponsibility: "joint",
+          tenants: [{ tenantId: 12 }],
+        }),
+      },
+      $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    },
+    false,
+  );
+  const requiresFullPayment = { code: "BAD_REQUEST", message: /invoice to be paid in full/ };
+  await assert.rejects(caller.invoices.recordPayment(paymentInput), requiresFullPayment);
+  await assert.rejects(caller.invoices.recordPayments({ id: 4, payments: [paymentInput] }), requiresFullPayment);
+  await assert.rejects(
+    caller.invoices.createManual({
+      propertyId: 2,
+      leaseId: 3,
+      dueOn: new Date("2026-09-15"),
+      paidCents: 5_000,
+      items: [{ item: "Rent", quantity: 1, rateCents: 10_000 }],
+    }),
+    requiresFullPayment,
   );
 });
 

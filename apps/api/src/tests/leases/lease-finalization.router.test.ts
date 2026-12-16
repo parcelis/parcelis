@@ -48,6 +48,7 @@ function createDatabase(
   existingLease?: ExistingLease,
   predecessorOccupiedUnits = 1,
   timeZone = "UTC",
+  allowPartialPayments = true,
   invoiceFailureAt?: number,
   simulateConcurrentFinalization = false,
 ) {
@@ -150,7 +151,7 @@ function createDatabase(
       },
     },
     unit: { findFirstOrThrow: async () => ({ id: 3 }) },
-    organization: { findUniqueOrThrow: async () => ({ timeZone }) },
+    organization: { findUniqueOrThrow: async () => ({ timeZone, allowPartialPayments }) },
     tenant: { findMany: async () => lease.tenants.map(({ tenantId }) => ({ id: tenantId })) },
     outboxEvent: {
       createMany: async ({
@@ -260,6 +261,41 @@ test("finalizes today's draft in place and increments occupancy once", async () 
       .map(({ metadata }) => metadata),
     [{ previousStatus: "draft", nextStatus: "active", startsOn: start.toISOString().slice(0, 10) }],
   );
+});
+
+test("rejects partial deposit collection when organization partial payments are disabled", async () => {
+  const start = calendarDay(0);
+  const { caller, invoiceWrites, counts, status } = createDatabase(
+    start,
+    false,
+    {
+      securityDepositCents: 10_000,
+      allowPartialPayments: true,
+      depositTerms: [
+        {
+          tenantId: null,
+          dueOn: start.toISOString().slice(0, 10),
+          payment: {
+            amountCents: 5_000,
+            paidByTenantId: 11,
+            paidOn: start.toISOString().slice(0, 10),
+            paymentMethod: "cash",
+          },
+        },
+      ],
+    },
+    undefined,
+    1,
+    "UTC",
+    false,
+  );
+  await assert.rejects(caller.leases.finalizeDraft({ leaseId: 9, expectedRevision: 4 }), {
+    code: "BAD_REQUEST",
+    message: /paid in full/,
+  });
+  assert.equal(invoiceWrites(), 0);
+  assert.deepEqual(counts(), { occupiedIncrements: 0, outboxWrites: 0 });
+  assert.equal(status(), "draft");
 });
 
 test("records the effective start date when a past draft becomes active", async () => {
@@ -511,7 +547,7 @@ test("month-to-month finalization creates twelve initial rent invoices", async (
 });
 
 test("a failed invoice write leaves the draft unchanged", async () => {
-  const { caller, counts, status } = createDatabase(calendarDay(0), false, {}, undefined, 1, "UTC", 2);
+  const { caller, counts, status } = createDatabase(calendarDay(0), false, {}, undefined, 1, "UTC", true, 2);
 
   await assert.rejects(caller.leases.finalizeDraft({ leaseId: 9, expectedRevision: 4 }), /Invoice write failed/);
 
@@ -527,6 +563,7 @@ test("a concurrent invoice identity conflict rereads the finalized lease", async
     undefined,
     1,
     "UTC",
+    true,
     undefined,
     true,
   );
