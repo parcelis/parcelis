@@ -118,3 +118,7 @@ f3431a6969c9dcd7989cf29758b392b64b24b28a:apps/docs/content/api-reference/unit-op
 8812a14efc32c37650e30a5ebf90b4443a192282:apps/docs/content/api-reference/units-by-id.api.mdx:generic-api-key:8
 8812a14efc32c37650e30a5ebf90b4443a192282:apps/docs/content/api-reference/units-create.api.mdx:generic-api-key:8
 8812a14efc32c37650e30a5ebf90b4443a192282:apps/docs/content/api-reference/units-list.api.mdx:generic-api-key:8
+
+# Synthetic lease draft keys in upstream unit tests; these are not authentication credentials.
+ee33f8a60375b4ab914c2b1dab64af6ed9c53c10:apps/api/src/tests/leases/lease-draft.router.test.ts:generic-api-key:136
+ee33f8a60375b4ab914c2b1dab64af6ed9c53c10:apps/api/src/tests/leases/lease-draft.router.test.ts:generic-api-key:157
