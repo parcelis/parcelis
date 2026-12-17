@@ -71,9 +71,29 @@ test(
     assert.equal(await first.outboxEvent.count(), 0);
     assert.deepEqual(await createCaller(first).setupStatus(), { available: true });
 
+    let releaseSetupReads!: () => void;
+    const setupReads = new Promise<void>((resolve) => {
+      releaseSetupReads = resolve;
+    });
+    let setupReadsRemaining = 2;
+    const synchronizeSetupRead = (prisma: PrismaClient) =>
+      prisma.$extends({
+        query: {
+          user: {
+            async findMany({ args, query }) {
+              const users = await query(args);
+              // This is the final setup read before registration can write.
+              setupReadsRemaining -= 1;
+              if (setupReadsRemaining === 0) releaseSetupReads();
+              await setupReads;
+              return users;
+            },
+          },
+        },
+      }) as unknown as PrismaClient;
     const accounts = await Promise.allSettled([
-      register(first, "first-account@example.test"),
-      register(second, "second-account@example.test"),
+      register(synchronizeSetupRead(first), "first-account@example.test"),
+      register(synchronizeSetupRead(second), "second-account@example.test"),
     ]);
     const [success] = accounts.filter((result) => result.status === "fulfilled");
     const [failure] = accounts.filter((result) => result.status === "rejected");
