@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { OutboxEvent, PrismaClient } from "@parcelis/db";
+import type { OutboxEvent, Prisma, PrismaClient } from "@parcelis/db";
 import type { Queue } from "bullmq";
 import {
   dispatchOutboxEvent,
@@ -276,7 +276,8 @@ test("notification email events dispatch to account-notifications", async () => 
   assert.equal(getEvent().claimToken, null);
 });
 
-test("reconciles dispatched email deliveries when their BullMQ job is missing", async () => {
+test("reconciles dispatched email deliveries when their BullMQ job is missing", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-07-03T12:00:00Z").getTime() });
   const event = createEvent({
     eventType: "notification.email",
     status: "dispatched",
@@ -301,11 +302,19 @@ test("reconciles dispatched email deliveries when their BullMQ job is missing", 
   const prisma = {
     notificationDelivery: {
       findMany: async (args: {
-        where: { id: { gt: number }; OR: Array<{ status: { in: string[] } }>; outboxEvent: { is: { status: string } } };
+        where: Prisma.NotificationDeliveryWhereInput & { id: { gt: number } };
         take: number;
       }) => {
-        assert.deepEqual(args.where.OR[0]?.status.in, ["queued", "sending"]);
-        assert.equal(args.where.outboxEvent.is.status, "dispatched");
+        assert.deepEqual(args.where.OR, [
+          { status: { in: ["queued", "sending"] } },
+          {
+            status: "failed",
+            lastError: "Lease reminder is no longer eligible.",
+            providerMessageId: null,
+            failedAt: { gte: new Date("2026-06-30T12:00:00Z") },
+          },
+        ]);
+        assert.deepEqual(args.where.outboxEvent, { is: { status: "dispatched" } });
         assert.equal(args.take, 100);
         assert.equal(args.where.id.gt, [0, 113][cursors.length]);
         cursors.push(args.where.id.gt);
