@@ -1,10 +1,9 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import * as argon2 from "argon2";
-import { randomBytes } from "node:crypto";
 import { seedApiTokens } from "./seed-api-tokens.mjs";
-import { initializeInstallationIdentity } from "../src/installation.ts";
 import { seedOrganizationBootstrapData } from "../src/organization-bootstrap.ts";
+import { provisionSeedOrganization } from "../src/seed-provisioning.ts";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
@@ -287,58 +286,26 @@ async function main() {
     throw new Error("SEED_ORGANIZATION_NAME must be set to the bootstrap organization name.");
   }
 
-  const organizationSeedKey = "parcelis-demo";
-  const existingOrganization = await prisma.organization.findUnique({
-    where: { seedKey: organizationSeedKey },
-  });
-  const organization = existingOrganization
-    ? await prisma.organization.update({
-        where: { id: existingOrganization.id },
-        data: {
-          name: organizationName,
-          ...(existingOrganization.slug === "default" ? { slug: randomBytes(10).toString("hex") } : {}),
-        },
-      })
-    : await prisma.organization.create({
-        data: { name: organizationName, slug: randomBytes(10).toString("hex"), seedKey: organizationSeedKey },
-      });
-  const administrator = await prisma.user.findUnique({ where: { email: administratorEmail } });
-
-  if (administrator) {
-    await prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id: administrator.id },
-        data: { name: "Administrator", role: "administrator" },
-      });
-      await initializeInstallationIdentity(tx);
-    });
-  } else {
+  const existingAdministrator = await prisma.user.findUnique({ where: { email: administratorEmail }, select: { id: true } });
+  let administratorPasswordHash = null;
+  if (!existingAdministrator) {
     const administratorPassword = process.env.SEED_ADMIN_PASSWORD;
     if (!administratorPassword || administratorPassword.length < 12) {
       throw new Error("SEED_ADMIN_PASSWORD must be set to at least 12 characters to create the seed administrator.");
     }
-
-    const passwordHash = await argon2.hash(administratorPassword, {
+    administratorPasswordHash = await argon2.hash(administratorPassword, {
       type: argon2.argon2id,
       memoryCost: 19 * 1024,
       timeCost: 2,
       parallelism: 1,
     });
-    await prisma.$transaction(async (tx) => {
-      await tx.user.create({
-        data: { name: "Administrator", email: administratorEmail, passwordHash, role: "administrator" },
-      });
-      await initializeInstallationIdentity(tx);
-    });
   }
 
-  const seededAdministrator = await prisma.user.findUniqueOrThrow({ where: { email: administratorEmail } });
-  await prisma.organizationMembership.upsert({
-    where: { userId_organizationId: { userId: seededAdministrator.id, organizationId: organization.id } },
-    update: { role: "owner" },
-    create: { userId: seededAdministrator.id, organizationId: organization.id, role: "owner" },
+  const { organization, seededAdministrator } = await provisionSeedOrganization(prisma, {
+    administratorEmail,
+    administratorPasswordHash,
+    organizationName,
   });
-  await prisma.user.update({ where: { id: seededAdministrator.id }, data: { defaultOrganizationId: organization.id } });
 
   const { defaultInvoiceCharge, applicationStatusByLabel } = await seedOrganizationBootstrapData(
     prisma,

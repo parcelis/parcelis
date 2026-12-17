@@ -5,6 +5,7 @@ export * from "./webhook-endpoint.ts";
 export * from "./installation.ts";
 export * from "./organization-bootstrap.ts";
 export * from "./organization-demo.ts";
+export * from "./seed-provisioning.ts";
 export {
   ActivitySubjectType,
   LeaseStatus,
