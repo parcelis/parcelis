@@ -1,7 +1,9 @@
 import { createIsolatedTestSchema } from "../../../../../scripts/outbox-test-database.mjs";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { promisify } from "node:util";
 import { PrismaClient, PrismaPg } from "@parcelis/db";
 import { planLeaseRentCharges } from "@parcelis/schemas";
 import {
@@ -40,6 +42,22 @@ test(
 
     try {
       prisma = createPrismaClient(databaseUrl!, isolated.schema);
+      const migrationUrl = new URL(databaseUrl!);
+      migrationUrl.searchParams.set("schema", isolated.schema);
+      await promisify(execFile)(
+        process.execPath,
+        [
+          "node_modules/prisma/build/index.js",
+          "db",
+          "execute",
+          "--file",
+          "prisma/migrations/20261216010000_enforce_organization_partial_payments/migration.sql",
+        ],
+        {
+          cwd: new URL("../../../../../packages/db/", import.meta.url),
+          env: { ...process.env, DATABASE_URL: migrationUrl.href },
+        },
+      );
       const testId = randomUUID();
       const organization = await prisma.organization.create({
         data: {
@@ -833,7 +851,52 @@ test(
           });
           assert.equal(saved.balanceCents, invoice.balanceCents - input.amountCents);
           assert.equal(saved.payments.length, 1);
-          await caller.invoices.recordPayment({ ...input, amountCents: saved.balanceCents });
+          // Exercise an older writer that posts payments without reading the organization policy.
+          const payWithoutPolicy = (amounts: number[]) =>
+            prisma!.$transaction(async (tx) => {
+              for (const amountCents of amounts) {
+                await tx.invoicePayment.create({
+                  data: {
+                    organizationId: organization.id,
+                    invoiceId: invoice.id,
+                    tenantId: tenant.id,
+                    amountCents,
+                    paidOn: input.paidOn,
+                    paymentMethod: input.paymentMethod,
+                  },
+                });
+                await tx.invoice.update({
+                  where: { id: invoice.id },
+                  data: { balanceCents: { decrement: amountCents } },
+                });
+              }
+            });
+          await assert.rejects(payWithoutPolicy([input.amountCents]), /requires the invoice to be paid in full/);
+          const afterRejection = await prisma!.invoice.findUniqueOrThrow({
+            where: { id: invoice.id },
+            include: { payments: true },
+          });
+          assert.equal(afterRejection.balanceCents, saved.balanceCents);
+          assert.equal(afterRejection.payments.length, 1);
+          const manualDueOn = new Date(Date.UTC(futureYear + 1, 0, 1));
+          await assert.rejects(
+            prisma!.invoice.create({
+              data: {
+                organizationId: organization.id,
+                leaseId: cutoffLease.id,
+                propertyId: property.id,
+                tenantId: tenant.id,
+                dueOn: manualDueOn,
+                periodStartsOn: manualDueOn,
+                periodEndsOn: manualDueOn,
+                amountCents: 10_000,
+                balanceCents: 5_000,
+              },
+            }),
+            /requires the invoice to be paid in full/,
+          );
+          await payWithoutPolicy([input.amountCents, saved.balanceCents - input.amountCents]);
+          assert.equal((await prisma!.invoice.findUniqueOrThrow({ where: { id: invoice.id } })).balanceCents, 0);
         } finally {
           await caller.organizations.updateLeasingSettings({ allowPartialPayments: true });
         }
