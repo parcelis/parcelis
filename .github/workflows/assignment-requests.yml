@@ -23,6 +23,7 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
+          permission-pull-requests: read
 
       - name: Send assignment request
         uses: scoobs-mystery-bytes/assign-issue-action@8b29ce69a33e6c66b6872793f06d78ec8e5701a8
