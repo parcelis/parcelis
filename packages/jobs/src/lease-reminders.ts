@@ -2,6 +2,7 @@ import { outboxEventTypes, type LeaseReminderOutboxPayload } from "./contracts.j
 import { getCalendarDate, getStartOfCalendarDate } from "./lease-dates.js";
 
 export const LEASE_REMINDER_GRACE_DAYS = 1;
+export const LEASE_REMINDER_SUPPRESSED_ERROR = "Lease reminder is no longer eligible.";
 
 export type LeaseReminderKind = "start" | "expiration";
 
@@ -82,11 +83,7 @@ export function planLeaseReminders(
   const today = getCalendarDate(now, organization.timeZone);
   const planned: PlannedLeaseReminder[] = [];
 
-  if (
-    organization.leaseStartReminderDays !== null &&
-    lease.status === "scheduled" &&
-    lease.startsOn
-  ) {
+  if (organization.leaseStartReminderDays !== null && lease.status === "scheduled" && lease.startsOn) {
     const targetDate = toCalendarDateString(lease.startsOn)!;
     const remindOn = subtractCalendarDays(targetDate, organization.leaseStartReminderDays);
     const graceCutoff = addCalendarDays(remindOn, LEASE_REMINDER_GRACE_DAYS);
@@ -269,6 +266,7 @@ export type LeaseReminderSyncClient = {
         eventType: string;
         status: "pending";
         idempotencyKey: string;
+        lastError: null;
       };
       data: {
         availableAt: Date;
@@ -304,6 +302,7 @@ async function upsertPlannedReminders(
           eventType: outboxEventTypes.leaseReminder,
           status: "pending",
           idempotencyKey: item.idempotencyKey,
+          lastError: null,
         },
         data: {
           availableAt: item.availableAt,
