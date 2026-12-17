@@ -44,6 +44,8 @@ test("lease edits respect the organization setting and preserve an omitted parti
   await createCaller(prisma).leaseOperations.edit({ ...input, allowPartialPayments: true });
   await disabled.leaseOperations.edit(input);
   assert.equal(lease.allowPartialPayments, true);
+  await disabled.leaseOperations.edit({ ...input, allowPartialPayments: false });
+  assert.equal(lease.allowPartialPayments, false);
 });
 
 test("authorized retry records one immediate activation request for a due lease", async () => {

@@ -116,7 +116,7 @@ function LeaseOperationForm({
           leaseEditInputSchema.parse({
             ...base,
             endsOn: lease.endsOn,
-            allowPartialPayments: canSetPartialPayments ? allowPartialPayments : undefined,
+            allowPartialPayments: !allowPartialPayments || canSetPartialPayments ? allowPartialPayments : undefined,
             continueMonthToMonthAfterEnd: continueMonthToMonth,
           }),
         );
@@ -172,8 +172,8 @@ function LeaseOperationForm({
             </p>
             <label className="flex items-center gap-3">
               <Checkbox
-                checked={canSetPartialPayments && allowPartialPayments}
-                disabled={pending || !canSetPartialPayments}
+                checked={allowPartialPayments}
+                disabled={pending || (!canSetPartialPayments && !allowPartialPayments)}
                 aria-describedby={canSetPartialPayments ? undefined : `${id}-partial-payments-help`}
                 onCheckedChange={(value) => setAllowPartialPayments(value === true)}
               />
@@ -181,7 +181,9 @@ function LeaseOperationForm({
             </label>
             {!canSetPartialPayments && (
               <p id={`${id}-partial-payments-help`} className="text-sm text-parcelis-gray">
-                Partial payments must be enabled in Settings → Leasing → General.
+                {allowPartialPayments
+                  ? "Partial payments are off for this organization. Clear this setting to keep them off for this lease if the organization enables them again."
+                  : "Enable partial payments in Settings → Leasing → General before turning them on for this lease."}
               </p>
             )}
             {lease.termType === "fixed" && lease.status !== "notice" ? (

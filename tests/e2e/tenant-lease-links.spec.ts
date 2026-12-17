@@ -224,3 +224,41 @@ test("lease detail renders non-interactive tenant names when tenants.view is den
   await expect(aliceCard.getByRole("link", { name: "Alice Active" })).toHaveCount(0);
   await expect(aliceCard.getByRole("button", { name: /Preview/ })).toHaveCount(0);
 });
+
+test("can clear a saved partial-payment preference while the organization policy is off", async ({ context, page }) => {
+  const lease = { ...leaseDetailFixture, allowPartialPayments: true, organizationAllowsPartialPayments: false };
+  await mockTrpc(context, (procedure) => {
+    if (procedure === "auth.me") {
+      return {
+        user: { id: 1, name: "Manager", role: "property_manager" },
+        permissions: { ...makePermissions(), leases: { view: true, edit: true } },
+      };
+    }
+    if (procedure === "organizations.active") return null;
+    if (procedure === "properties.list") return [{ ...lease.property, leases: [lease], leaseHistory: [] }];
+    if (procedure === "leaseOperations.details") return lease;
+    return [];
+  });
+
+  await page.goto("/leases");
+  const openEditor = async () => {
+    await page.getByRole("button", { name: "Open actions for lease #501" }).click();
+    await page.getByRole("menuitem", { name: "Edit Lease" }).click();
+  };
+  const preference = page.getByRole("checkbox", { name: "Allow partial payments" });
+  const save = async () => {
+    const submitted = page.waitForRequest((request) => request.url().includes("/trpc/leaseOperations.edit"));
+    await page.getByRole("button", { name: "Save changes" }).click();
+    const payload = (await submitted).postDataJSON()["0"];
+    await expect(preference).toBeHidden();
+    return payload;
+  };
+
+  await openEditor();
+  await expect(preference).toBeChecked();
+  expect(await save()).not.toHaveProperty("allowPartialPayments");
+  await openEditor();
+  await preference.uncheck();
+  await expect(preference).toBeDisabled();
+  expect(await save()).toHaveProperty("allowPartialPayments", false);
+});
