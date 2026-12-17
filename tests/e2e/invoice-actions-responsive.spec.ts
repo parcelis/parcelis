@@ -3,9 +3,12 @@ import { expect, test } from "./fixtures/authenticated";
 
 const user = {
   user: { id: 7, name: "Test manager", role: "property_manager" },
-  permissions: Object.fromEntries(
-    ["properties", "leases", "invoices", "units", "tenants"].map((resource) => [resource, { view: true }]),
-  ),
+  permissions: {
+    ...Object.fromEntries(
+      ["properties", "leases", "invoices", "units", "tenants"].map((resource) => [resource, { view: true }]),
+    ),
+    invoice_notes: { view: true, create: true },
+  },
 };
 
 const tenant = {
@@ -227,7 +230,9 @@ test("mobile invoice menu hands off focus to portaled drawer and restores focus 
   const box = await dialog.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.height).toBeGreaterThan(200);
-  await expect(page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).resolves.toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))))
+    .toBe(true);
 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -310,7 +315,13 @@ for (const fails of [true, false]) {
     });
     await page.goto("/income/invoices/901");
     const trigger = page.getByRole("button", { name: "Preview PDF" });
-    await trigger.press("Enter");
+    if (fails) {
+      await trigger.press("Enter");
+    } else {
+      // Reproduce Safari pointer activation without native button focus.
+      await trigger.evaluate((button) => button.addEventListener("mousedown", (event) => event.preventDefault()));
+      await trigger.click();
+    }
     await expect(page.getByRole("button", { name: "Preparing PDF" })).toBeDisabled();
     finishRequest();
     if (fails) {
@@ -365,6 +376,54 @@ test("delayed PDF response does not steal focus from Add note drawer", async ({ 
   await expect(notesDialog).toBeVisible();
   await expect(noteInput).toHaveValue("Keep editing this note.");
   await expect(noteInput).toBeFocused();
+});
+
+test("preview requests a fresh PDF after editing while an earlier request was pending", async ({ context, page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await mockInvoiceQueries(context);
+  let finishRequest!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finishRequest = resolve;
+  });
+  let pdfRequests = 0;
+  await context.route("**/trpc/invoices.pdf**", async (route) => {
+    const requestNumber = ++pdfRequests;
+    if (requestNumber === 1) await pending;
+    await route.fulfill({
+      json: {
+        result: {
+          data: {
+            fileName: `invoice-${requestNumber}.pdf`,
+            contentBase64: Buffer.from("%PDF-1.4\n%%EOF").toString("base64"),
+          },
+        },
+      },
+    });
+  });
+
+  await page.goto("/income/invoices/901");
+  const trigger = page.getByRole("button", { name: "Preview PDF" });
+  const preview = page.getByRole("dialog", { name: "Invoice PDF preview" });
+  await trigger.click();
+  await expect(page.getByRole("button", { name: "Preparing PDF" })).toBeDisabled();
+  await page.getByRole("button", { name: "Edit Invoice" }).click();
+  const edit = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Edit invoice" }) });
+  const item = edit.getByRole("textbox", { name: "Item", exact: true });
+  const rate = edit.getByRole("spinbutton", { name: "Rate" });
+  await item.fill("Updated rent");
+  await rate.fill("125");
+  // The drawer is still open even when its last focused field loses focus.
+  await rate.evaluate((input) => input.blur());
+  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  finishRequest();
+  await expect(trigger).toBeEnabled();
+  await expect(preview).toBeHidden();
+  await expect(edit).toBeVisible();
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(edit).toBeHidden();
+  await trigger.click();
+  await expect(preview).toBeVisible();
+  expect(pdfRequests).toBe(2);
 });
 
 test("delete dialog retains focus during pending and error updates", async ({ context, page }) => {

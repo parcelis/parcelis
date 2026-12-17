@@ -149,6 +149,7 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
   const editInvoiceFocusRef = React.useRef<HTMLButtonElement>(null);
   const pdfTriggerRef = React.useRef<HTMLButtonElement>(null);
   const pdfRequestStartedFromTriggerRef = React.useRef(false);
+  const hasOpenOverlayRef = React.useRef(false);
   const openingOverlayFromMenuRef = React.useRef(false);
   const hasPayments = (invoice.payments ?? []).some((payment) => payment.reversedAt === null);
   const hasPaymentHistory = hasInvoicePaymentHistory(invoice, invoice.payments.length);
@@ -167,6 +168,10 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
     };
   }, []);
 
+  React.useLayoutEffect(() => {
+    hasOpenOverlayRef.current = notesOpen || paymentOpen || editOpen || deleteOpen;
+  }, [notesOpen, paymentOpen, editOpen, deleteOpen]);
+
   const restoreTriggerFocus = React.useCallback((trigger?: HTMLButtonElement | null) => {
     window.requestAnimationFrame(() => {
       const visibleTrigger = trigger?.offsetParent ? trigger : actionsTriggerRef.current;
@@ -184,9 +189,8 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
   }, []);
 
   const canPdfFlowOpenPreview = React.useCallback(() => {
-    if (notesOpen || paymentOpen || editOpen || deleteOpen) return false;
-    return canPdfFlowRestoreFocus();
-  }, [canPdfFlowRestoreFocus, deleteOpen, editOpen, notesOpen, paymentOpen]);
+    return !hasOpenOverlayRef.current && canPdfFlowRestoreFocus();
+  }, [canPdfFlowRestoreFocus]);
 
   const handleDeleteOpenChange = React.useCallback(
     (nextOpen: boolean) => {
@@ -213,35 +217,27 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
     restoreTriggerFocus(pdfTriggerRef.current);
   }
 
-  async function previewInvoicePdf() {
-    if (pdfPreview && pdfPreviewUrlRef.current) {
-      setIsPdfPreviewOpen(true);
-      return;
-    }
-
-    pdfRequestStartedFromTriggerRef.current = document.activeElement === pdfTriggerRef.current;
+  async function previewInvoicePdf(event: React.MouseEvent<HTMLButtonElement>) {
+    const trigger = event.currentTarget;
+    trigger.focus({ preventScroll: true });
+    pdfRequestStartedFromTriggerRef.current = document.activeElement === trigger;
     setIsOpeningPdf(true);
     try {
       const result = await apiClient.invoices.pdf.query({ id: invoice.id });
+      if (!isMountedRef.current || !canPdfFlowOpenPreview()) return;
+
       const bytes = Uint8Array.from(atob(result.contentBase64), (character) => character.charCodeAt(0));
       const blob = new Blob([bytes], { type: "application/pdf" });
-      if (!isMountedRef.current) return;
-
       const url = URL.createObjectURL(blob);
-      if (!isMountedRef.current) {
-        URL.revokeObjectURL(url);
-        return;
-      }
-
       if (pdfPreviewUrlRef.current) URL.revokeObjectURL(pdfPreviewUrlRef.current);
       pdfPreviewUrlRef.current = url;
       setPdfPreview({ fileName: result.fileName, url });
       setIsPdfViewerReady(true);
-      setIsPdfPreviewOpen(canPdfFlowOpenPreview());
+      setIsPdfPreviewOpen(true);
     } catch {
       if (isMountedRef.current) {
         toast.error("Unable to prepare the invoice PDF. Please try again.");
-        if (canPdfFlowRestoreFocus()) restoreTriggerFocus(pdfTriggerRef.current);
+        if (canPdfFlowOpenPreview()) restoreTriggerFocus(pdfTriggerRef.current);
       }
     } finally {
       if (isMountedRef.current) setIsOpeningPdf(false);
