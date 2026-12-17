@@ -7,14 +7,26 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Building2 } from "lucide-react";
+import { DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS, DEFAULT_LEASE_START_REMINDER_DAYS } from "@parcelis/schemas";
 import {
-  DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS,
-  DEFAULT_LEASE_START_REMINDER_DAYS,
-} from "@parcelis/schemas";
-import { AddressField, Badge, Button, Card, CardContent, CardHeader, Input, Label, Switch, TimezoneSelect } from "@parcelis/ui";
+  AddressField,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  Input,
+  Label,
+  Switch,
+  TimezoneSelect,
+} from "@parcelis/ui";
 import { OrganizationContactInformation } from "../../../../../components/organization-contact-information";
 import { apiClient, queryKeys } from "../../../../../components/api-client";
-import { assertImageFileSize, uploadPresignedFile, type ImageContentType } from "../../../../../components/image-upload";
+import {
+  assertImageFileSize,
+  uploadPresignedFile,
+  type ImageContentType,
+} from "../../../../../components/image-upload";
 import { LoadingState } from "../../../../../components/loading-state";
 import { SettingsRail } from "../../../../../components/settings-rail";
 import { ImageUploadPanel } from "../../../../../components/image-upload-panel";
@@ -58,6 +70,7 @@ export default function OrganizationSettingsPage() {
   const [leaseExpirationReminderDays, setLeaseExpirationReminderDays] = React.useState<number | null>(
     DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS,
   );
+  const reminderEdits = React.useRef({ start: false, expiration: false, timeZone: false });
   const updateAddressField = React.useCallback((field: keyof typeof addressForm, value: string) => {
     setAddressForm((current) => ({ ...current, [field]: value }));
   }, []);
@@ -89,6 +102,7 @@ export default function OrganizationSettingsPage() {
   );
   React.useEffect(() => {
     if (activeOrganizationQuery.data) {
+      reminderEdits.current = { start: false, expiration: false, timeZone: false };
       setName(activeOrganizationQuery.data.name);
       setSlug(activeOrganizationQuery.data.slug);
       setAddressForm({
@@ -133,9 +147,9 @@ export default function OrganizationSettingsPage() {
       address: { line1: string; line2: string; city: string; region: string; postalCode: string };
       phone: string;
       email: string;
-      timeZone: string;
-      leaseStartReminderDays: number | null;
-      leaseExpirationReminderDays: number | null;
+      timeZone?: string;
+      leaseStartReminderDays?: number | null;
+      leaseExpirationReminderDays?: number | null;
       avatarChanges: AvatarChanges;
     }) => {
       await Promise.all(
@@ -167,9 +181,9 @@ export default function OrganizationSettingsPage() {
           : null,
         phone: phone.trim() || null,
         email: email.trim() || null,
-        timeZone,
-        leaseStartReminderDays,
-        leaseExpirationReminderDays,
+        ...(timeZone !== undefined ? { timeZone } : {}),
+        ...(leaseStartReminderDays !== undefined ? { leaseStartReminderDays } : {}),
+        ...(leaseExpirationReminderDays !== undefined ? { leaseExpirationReminderDays } : {}),
       });
       return organization;
     },
@@ -249,9 +263,9 @@ export default function OrganizationSettingsPage() {
                         },
                         phone,
                         email,
-                        timeZone,
-                        leaseStartReminderDays,
-                        leaseExpirationReminderDays,
+                        ...(reminderEdits.current.timeZone ? { timeZone } : {}),
+                        ...(reminderEdits.current.start ? { leaseStartReminderDays } : {}),
+                        ...(reminderEdits.current.expiration ? { leaseExpirationReminderDays } : {}),
                         avatarChanges,
                       });
                     }}
@@ -351,7 +365,13 @@ export default function OrganizationSettingsPage() {
                     <div>
                       <Label>Organization Timezone</Label>
                       <div className="mt-1">
-                        <TimezoneSelect onChange={setTimeZone} value={timeZone} />
+                        <TimezoneSelect
+                          onChange={(value) => {
+                            reminderEdits.current.timeZone = true;
+                            setTimeZone(value);
+                          }}
+                          value={timeZone}
+                        />
                       </div>
                       <p className="mt-1 text-xs text-parcelis-gray">
                         Notes and lease lifecycle dates use this timezone.
@@ -377,9 +397,10 @@ export default function OrganizationSettingsPage() {
                             aria-label="Enable lease start reminder"
                             checked={leaseStartReminderDays !== null}
                             disabled={saveOrganizationDetails.isPending}
-                            onCheckedChange={(checked) =>
-                              setLeaseStartReminderDays(checked ? DEFAULT_LEASE_START_REMINDER_DAYS : null)
-                            }
+                            onCheckedChange={(checked) => {
+                              reminderEdits.current.start = true;
+                              setLeaseStartReminderDays(checked ? DEFAULT_LEASE_START_REMINDER_DAYS : null);
+                            }}
                           />
                         </div>
                         {leaseStartReminderDays !== null ? (
@@ -393,6 +414,7 @@ export default function OrganizationSettingsPage() {
                               onChange={(event) => {
                                 const parsed = Number.parseInt(event.target.value, 10);
                                 if (Number.isFinite(parsed)) {
+                                  reminderEdits.current.start = true;
                                   setLeaseStartReminderDays(Math.min(365, Math.max(1, parsed)));
                                 }
                               }}
@@ -418,9 +440,10 @@ export default function OrganizationSettingsPage() {
                             aria-label="Enable lease expiration reminder"
                             checked={leaseExpirationReminderDays !== null}
                             disabled={saveOrganizationDetails.isPending}
-                            onCheckedChange={(checked) =>
-                              setLeaseExpirationReminderDays(checked ? DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS : null)
-                            }
+                            onCheckedChange={(checked) => {
+                              reminderEdits.current.expiration = true;
+                              setLeaseExpirationReminderDays(checked ? DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS : null);
+                            }}
                           />
                         </div>
                         {leaseExpirationReminderDays !== null ? (
@@ -434,6 +457,7 @@ export default function OrganizationSettingsPage() {
                               onChange={(event) => {
                                 const parsed = Number.parseInt(event.target.value, 10);
                                 if (Number.isFinite(parsed)) {
+                                  reminderEdits.current.expiration = true;
                                   setLeaseExpirationReminderDays(Math.min(365, Math.max(1, parsed)));
                                 }
                               }}

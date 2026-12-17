@@ -10,7 +10,14 @@ test("organizations.update forbids non-admin members from updating reminder sett
     organization: {
       organizationId: 1,
       role: "member",
-      organization: { id: 1, name: "Org", slug: "org", timeZone: "UTC", leaseStartReminderDays: 7, leaseExpirationReminderDays: 30 },
+      organization: {
+        id: 1,
+        name: "Org",
+        slug: "org",
+        timeZone: "UTC",
+        leaseStartReminderDays: 7,
+        leaseExpirationReminderDays: 30,
+      },
     },
   } as unknown as Context);
 
@@ -27,77 +34,79 @@ test("organizations.update forbids non-admin members from updating reminder sett
   );
 });
 
-test("organizations.update saves reminder settings and disables reminders with null", async () => {
-  let updatedData: Record<string, unknown> | undefined;
-  let synced = false;
-  const caller = appRouter.createCaller({
-    prisma: {
-      $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
-        callback({
-          organization: {
-            findUnique: async () => ({
-              id: 1,
-              timeZone: "UTC",
-              leaseStartReminderDays: null,
-              leaseExpirationReminderDays: 45,
-            }),
-            update: async ({ data }: { data: Record<string, unknown> }) => {
-              updatedData = data;
-              return {
+for (const staleContext of [false, true]) {
+  test(`organizations.update saves and synchronizes reminders with ${staleContext ? "stale" : "fresh"} context`, async () => {
+    let updatedData: Record<string, unknown> | undefined;
+    let synced = false;
+    const caller = appRouter.createCaller({
+      prisma: {
+        $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
+          callback({
+            organization: {
+              findUnique: async () => ({
                 id: 1,
-                name: "Org",
-                slug: "org",
-                addressLine1: null,
-                addressLine2: null,
-                city: null,
-                region: null,
-                postalCode: null,
-                phone: null,
-                email: null,
                 timeZone: "UTC",
                 leaseStartReminderDays: null,
                 leaseExpirationReminderDays: 45,
-              };
+              }),
+              update: async ({ data }: { data: Record<string, unknown> }) => {
+                updatedData = data;
+                return {
+                  id: 1,
+                  name: "Org",
+                  slug: "org",
+                  addressLine1: null,
+                  addressLine2: null,
+                  city: null,
+                  region: null,
+                  postalCode: null,
+                  phone: null,
+                  email: null,
+                  timeZone: "UTC",
+                  leaseStartReminderDays: null,
+                  leaseExpirationReminderDays: 45,
+                };
+              },
             },
-          },
-          lease: {
-            findMany: async () => [],
-          },
-          outboxEvent: {
-            deleteMany: async () => {
-              synced = true;
+            lease: {
+              findMany: async () => [],
             },
-            createMany: async () => undefined,
-          },
-        }),
-    },
-    session: { user: { id: 1, name: "Admin", role: "administrator" } },
-    organization: {
-      organizationId: 1,
-      role: "administrator",
-      organization: {
-        id: 1,
-        name: "Org",
-        slug: "org",
-        timeZone: "UTC",
-        leaseStartReminderDays: 7,
-        leaseExpirationReminderDays: 30,
+            outboxEvent: {
+              deleteMany: async () => {
+                synced = true;
+              },
+              createMany: async () => undefined,
+            },
+          }),
       },
-    },
-  } as unknown as Context);
+      session: { user: { id: 1, name: "Admin", role: "administrator" } },
+      organization: {
+        organizationId: 1,
+        role: "administrator",
+        organization: {
+          id: 1,
+          name: "Org",
+          slug: "org",
+          timeZone: "UTC",
+          leaseStartReminderDays: staleContext ? null : 7,
+          leaseExpirationReminderDays: staleContext ? 45 : 30,
+        },
+      },
+    } as unknown as Context);
 
-  const result = await caller.organizations.update({
-    name: "Org",
-    slug: "org",
-    address: null,
-    phone: null,
-    leaseStartReminderDays: null,
-    leaseExpirationReminderDays: 45,
+    const result = await caller.organizations.update({
+      name: "Org",
+      slug: "org",
+      address: null,
+      phone: null,
+      leaseStartReminderDays: null,
+      leaseExpirationReminderDays: 45,
+    });
+
+    assert.equal(updatedData?.leaseStartReminderDays, null);
+    assert.equal(updatedData?.leaseExpirationReminderDays, 45);
+    assert.equal(synced, true);
+    assert.equal(result.leaseStartReminderDays, null);
+    assert.equal(result.leaseExpirationReminderDays, 45);
   });
-
-  assert.equal(updatedData?.leaseStartReminderDays, null);
-  assert.equal(updatedData?.leaseExpirationReminderDays, 45);
-  assert.equal(synced, true);
-  assert.equal(result.leaseStartReminderDays, null);
-  assert.equal(result.leaseExpirationReminderDays, 45);
-});
+}

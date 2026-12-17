@@ -1157,11 +1157,9 @@ export const appRouter = router({
                 },
               });
               if (
-                (input.timeZone && input.timeZone !== ctx.organization.organization.timeZone) ||
-                (input.leaseStartReminderDays !== undefined &&
-                  input.leaseStartReminderDays !== ctx.organization.organization.leaseStartReminderDays) ||
-                (input.leaseExpirationReminderDays !== undefined &&
-                  input.leaseExpirationReminderDays !== ctx.organization.organization.leaseExpirationReminderDays)
+                input.timeZone !== undefined ||
+                input.leaseStartReminderDays !== undefined ||
+                input.leaseExpirationReminderDays !== undefined
               ) {
                 await syncOrganizationLeaseReminders(tx, ctx.organization.organizationId);
               }
