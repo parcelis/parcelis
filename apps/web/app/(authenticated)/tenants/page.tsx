@@ -53,6 +53,7 @@ import { NotesDrawer } from "../../../components/notes-drawer";
 import {
   TenantDrawer,
   initialTenantFormState,
+  toTenantCreateInput,
   toTenantUpdateInput,
   type TenantFormState,
   type TenantAssessmentSnapshot,
@@ -230,7 +231,7 @@ export default function TenantsPage() {
   });
   const createTenantMutation = useMutation({
     mutationFn: async ({ imageFile, input }: { imageFile: File | null; input: TenantFormState }) => {
-      const tenant = await apiClient.tenants.create.mutate(input);
+      const tenant = await apiClient.tenants.create.mutate(toTenantCreateInput(input));
       if (imageFile) await uploadTenantImage(tenant.id, imageFile);
       return tenant;
     },
@@ -461,12 +462,12 @@ export default function TenantsPage() {
       <TenantDrawer
         drawerTitle={editTenant ? "Edit Tenant" : "Add Tenant"}
         error={createTenantMutation.error ?? updateTenantMutation.error}
-        form={editForm}
         imageFile={tenantImageFile}
         imageUrl={editTenant?.imageUrl}
+        initialAssessment={initialAssessment}
+        initialValues={editForm}
         isImageDeletePending={deleteTenantImageMutation.isPending}
         isPending={createTenantMutation.isPending || updateTenantMutation.isPending}
-        onFormChange={setEditForm}
         onImageChange={setTenantImageFile}
         onImageDelete={editTenant ? () => deleteTenantImageMutation.mutate(editTenant.id) : undefined}
         onOpenChange={(open) => {
@@ -493,6 +494,7 @@ export default function TenantsPage() {
         open={isTenantDrawerOpen && (!editTenant || canEditTenants)}
         showRentAgain={Boolean(editTenant) && canEditTenants}
         submitLabel={editTenant ? "Save" : "Add Tenant"}
+        tenantId={editTenant?.id ?? null}
       />
       <NotesDrawer
         onOpenChange={(open) => !open && setNotesTenant(null)}

@@ -1,9 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { rentAgainSchema, type RentAgain } from "@parcelis/schemas";
+import {
+  createTenantInputSchema,
+  isTenantRentAgainReasonRequired,
+  rentAgainSchema,
+  updateTenantInputSchema,
+  type RentAgain,
+} from "@parcelis/schemas";
 import { ChevronRight, Phone, UserRound } from "lucide-react";
 import Image from "next/image";
+import { Controller, type Path } from "react-hook-form";
 import {
   Button,
   Drawer,
@@ -12,13 +19,22 @@ import {
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
+  FormControl,
+  FormError,
+  FormField,
+  FormLabel,
   Input,
-  Label,
   Select,
   Textarea,
 } from "@parcelis/ui";
 import { isDuplicateTenantEmailError } from "./api-client";
+import { FormAlert, useParcelisForm } from "./forms";
 import { ImageUploadPanel } from "./image-upload-panel";
+import {
+  mapServerError,
+  shouldSuppressFieldServerError,
+  type FormFieldMetadataMap,
+} from "../lib/form-validation";
 
 export type TenantFormState = {
   firstName: string;
@@ -50,10 +66,31 @@ export const initialTenantFormState: TenantFormState = {
 
 export type TenantAssessmentSnapshot = Pick<TenantFormState, "rentAgain" | "rentAgainReason">;
 
-export function toTenantUpdateInput(id: number, form: TenantFormState, initialAssessment: TenantAssessmentSnapshot) {
+export function toTenantCreateInput(form: TenantFormState) {
+  return {
+    firstName: form.firstName,
+    lastName: form.lastName,
+    email: form.email,
+    phone: form.phone,
+    emergencyContactFirstName: form.emergencyContactFirstName,
+    emergencyContactLastName: form.emergencyContactLastName,
+    emergencyContactPhone: form.emergencyContactPhone,
+    accountStatus: form.accountStatus,
+    insuranceStatus: form.insuranceStatus,
+  };
+}
+
+export function toTenantUpdateInput(
+  id: number,
+  form: TenantFormState,
+  initialAssessment: TenantAssessmentSnapshot,
+) {
   const reason = form.rentAgain ? form.rentAgainReason.trim() || null : null;
-  const initialReason = initialAssessment.rentAgain ? initialAssessment.rentAgainReason.trim() || null : null;
-  const assessmentChanged = form.rentAgain !== initialAssessment.rentAgain || reason !== initialReason;
+  const initialReason = initialAssessment.rentAgain
+    ? initialAssessment.rentAgainReason.trim() || null
+    : null;
+  const assessmentChanged =
+    form.rentAgain !== initialAssessment.rentAgain || reason !== initialReason;
   return {
     id,
     firstName: form.firstName,
@@ -71,15 +108,56 @@ export function toTenantUpdateInput(id: number, form: TenantFormState, initialAs
 
 type TenantDrawerStep = "tenant" | "emergency";
 
+const TENANT_STEP_FIELDS: readonly Path<TenantFormState>[] = [
+  "firstName",
+  "lastName",
+  "email",
+  "phone",
+  "accountStatus",
+  "insuranceStatus",
+  "rentAgain",
+  "rentAgainReason",
+];
+
+const EMERGENCY_STEP_FIELDS: readonly Path<TenantFormState>[] = [
+  "emergencyContactFirstName",
+  "emergencyContactLastName",
+  "emergencyContactPhone",
+];
+
+const ALL_TENANT_FIELDS: readonly Path<TenantFormState>[] = [
+  ...TENANT_STEP_FIELDS,
+  ...EMERGENCY_STEP_FIELDS,
+];
+
+const tenantFieldMetadata: FormFieldMetadataMap<
+  TenantFormState,
+  "create" | "edit",
+  { showRentAgain: boolean },
+  Path<TenantFormState>
+> = {
+  firstName: { required: true },
+  lastName: { required: true },
+  email: { required: true },
+  accountStatus: { required: true },
+  insuranceStatus: { required: true },
+  rentAgainReason: {
+    required: ({ values, context }) =>
+      context.showRentAgain && isTenantRentAgainReasonRequired(values.rentAgain),
+    dependencies: ["rentAgain"],
+  },
+};
+
 type TenantDrawerProps = {
   drawerTitle: string;
   error?: Error | null;
-  form: TenantFormState;
+  initialValues?: TenantFormState;
+  initialAssessment?: TenantAssessmentSnapshot;
+  tenantId?: number | null;
   imageFile?: File | null;
   imageUrl?: string | null;
   isImageDeletePending?: boolean;
   isPending: boolean;
-  onFormChange: React.Dispatch<React.SetStateAction<TenantFormState>>;
   onImageChange: (file: File | null) => void;
   onImageDelete?: () => void;
   onOpenChange: (open: boolean) => void;
@@ -96,15 +174,20 @@ function formatStatus(status: string) {
     .join(" ");
 }
 
+function normalizeEmail(value: unknown) {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+
 export function TenantDrawer({
   drawerTitle,
   error,
-  form,
+  initialValues = initialTenantFormState,
+  initialAssessment = initialTenantFormState,
+  tenantId = null,
   imageFile = null,
   imageUrl = null,
   isImageDeletePending = false,
   isPending,
-  onFormChange,
   onImageChange,
   onImageDelete,
   onOpenChange,
@@ -117,20 +200,52 @@ export function TenantDrawer({
   const [imagePreviewUrl, setImagePreviewUrl] = React.useState(imageUrl);
   const [dismissedError, setDismissedError] = React.useState<Error | null>(null);
   const [submittedEmail, setSubmittedEmail] = React.useState<string | null>(null);
-  const [rentAgainError, setRentAgainError] = React.useState<string | null>(null);
-  const emailInputRef = React.useRef<HTMLInputElement>(null);
-  const rentAgainReasonRef = React.useRef<HTMLTextAreaElement>(null);
-  const shouldFocusEmailRef = React.useRef(false);
-  const emailErrorId = React.useId();
-  const rentAgainErrorId = React.useId();
+  const [submittedRecordId, setSubmittedRecordId] = React.useState<number | null>(tenantId);
+  const isEdit = tenantId !== null;
+  const schema = isEdit ? updateTenantInputSchema : createTenantInputSchema;
 
+  const adaptValues = React.useCallback(
+    (values: TenantFormState) => {
+      if (tenantId !== null) {
+        return toTenantUpdateInput(tenantId, values, initialAssessment);
+      }
+      return toTenantCreateInput(values);
+    },
+    [initialAssessment, tenantId],
+  );
+
+  const revealErrorStep = React.useCallback((path: Path<TenantFormState>) => {
+    if (EMERGENCY_STEP_FIELDS.includes(path)) {
+      setCurrentStep("emergency");
+    } else {
+      setCurrentStep("tenant");
+    }
+  }, []);
+
+  const form = useParcelisForm<
+    TenantFormState,
+    typeof createTenantInputSchema | typeof updateTenantInputSchema,
+    "create" | "edit",
+    { showRentAgain: boolean }
+  >({
+    schema,
+    defaultValues: initialValues,
+    action: isEdit ? "edit" : "create",
+    context: { showRentAgain },
+    metadata: tenantFieldMetadata,
+    adaptValues,
+    fieldOrder: ALL_TENANT_FIELDS,
+    onRevealError: revealErrorStep,
+  });
+
+  const { resetForm, setError: setFieldError, clearErrors, setFormError, focusFieldOrAlert } = form;
+  const watchedValues = form.watch();
   const activeError = error && error !== dismissedError ? error : null;
+  const isSameRecord = submittedRecordId === tenantId;
   const isDuplicateEmail = Boolean(activeError && isDuplicateTenantEmailError(activeError));
-  const matchesSubmittedEmail =
-    submittedEmail === null || form.email.trim().toLowerCase() === submittedEmail;
-  const duplicateEmailError =
-    isDuplicateEmail && matchesSubmittedEmail && activeError ? activeError.message : null;
-  const generalError = activeError && !isDuplicateEmail ? activeError : null;
+  const emailChangedSinceSubmit =
+    submittedEmail !== null &&
+    shouldSuppressFieldServerError(submittedEmail, watchedValues.email, normalizeEmail);
 
   React.useEffect(() => {
     if (!imageFile) {
@@ -143,54 +258,117 @@ export function TenantDrawer({
     return () => URL.revokeObjectURL(previewUrl);
   }, [imageFile, imageUrl]);
 
+  const previousOpenRef = React.useRef(open);
+  const previousTenantIdRef = React.useRef(tenantId);
   React.useEffect(() => {
-    if (!open) {
+    if (!open && previousOpenRef.current) {
       setCurrentStep("tenant");
       setDismissedError(null);
-      setRentAgainError(null);
-      shouldFocusEmailRef.current = false;
+      setSubmittedEmail(null);
+      resetForm(initialValues);
+    } else if (open && (!previousOpenRef.current || previousTenantIdRef.current !== tenantId)) {
+      setCurrentStep("tenant");
+      setDismissedError(null);
+      setSubmittedEmail(null);
+      resetForm(initialValues);
     }
-  }, [open]);
+    previousOpenRef.current = open;
+    previousTenantIdRef.current = tenantId;
+  }, [initialValues, open, resetForm, tenantId]);
 
   React.useEffect(() => {
-    if (!error) setDismissedError(null);
+    if (!error) {
+      setDismissedError(null);
+    }
   }, [error]);
 
   React.useEffect(() => {
-    if (open && duplicateEmailError) {
-      shouldFocusEmailRef.current = true;
-      setCurrentStep("tenant");
+    if (!open || !activeError) {
+      return;
     }
-  }, [open, duplicateEmailError]);
 
-  React.useEffect(() => {
-    if (open && currentStep === "tenant" && shouldFocusEmailRef.current) {
-      shouldFocusEmailRef.current = false;
-      emailInputRef.current?.focus();
-    }
-  }, [open, currentStep, duplicateEmailError]);
-
-  function validateRentAgain() {
-    if (showRentAgain && form.rentAgain === "REVIEW" && !form.rentAgainReason.trim()) {
-      setRentAgainError("A reason is required when Eligible to re-rent is set to Review.");
+    if (isDuplicateEmail) {
+      if (!isSameRecord || emailChangedSinceSubmit) {
+        setDismissedError(activeError);
+        return;
+      }
+      setFormError(null);
+      setFieldError("email", { type: "server", message: activeError.message });
       setCurrentStep("tenant");
-      window.requestAnimationFrame(() => rentAgainReasonRef.current?.focus());
-      return false;
+      focusFieldOrAlert("email");
+      return;
     }
-    setRentAgainError(null);
-    return true;
-  }
+
+    const mapped = mapServerError(activeError);
+    setFormError(mapped.formError ?? null);
+  }, [
+    activeError,
+    emailChangedSinceSubmit,
+    focusFieldOrAlert,
+    isDuplicateEmail,
+    isSameRecord,
+    open,
+    setFieldError,
+    setFormError,
+  ]);
 
   function setOpen(nextOpen: boolean) {
     if (!nextOpen) {
       setCurrentStep("tenant");
       setDismissedError(null);
-      setRentAgainError(null);
-      shouldFocusEmailRef.current = false;
+      setSubmittedEmail(null);
+      resetForm(initialValues);
       onImageChange(null);
     }
     onOpenChange(nextOpen);
   }
+
+  async function goToStep(nextStep: TenantDrawerStep) {
+    if (nextStep === currentStep) return;
+    if (nextStep === "emergency") {
+      const stepPaths = showRentAgain
+        ? TENANT_STEP_FIELDS
+        : TENANT_STEP_FIELDS.filter((path) => path !== "rentAgain" && path !== "rentAgainReason");
+      const valid = await form.validateStep(stepPaths);
+      if (!valid) return;
+    }
+    setCurrentStep(nextStep);
+  }
+
+  const handleFinalSubmit = form.createSubmitHandler(
+    (_data, rawValues) => {
+      setSubmittedEmail(normalizeEmail(rawValues.email));
+      setSubmittedRecordId(tenantId);
+      setDismissedError(null);
+      onSubmit(rawValues, imageFile);
+    },
+    { isPending },
+  );
+
+  const firstNameRegistration = form.register("firstName");
+  const lastNameRegistration = form.register("lastName");
+  const emailRegistration = form.register("email", {
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+      if (isDuplicateEmail && activeError) {
+        if (shouldSuppressFieldServerError(submittedEmail, event.target.value, normalizeEmail)) {
+          setDismissedError(activeError);
+          clearErrors("email");
+        }
+      }
+    },
+  });
+  const phoneRegistration = form.register("phone");
+  const accountStatusRegistration = form.register("accountStatus");
+  const insuranceStatusRegistration = form.register("insuranceStatus");
+  const rentAgainReasonRegistration = form.register("rentAgainReason");
+  const emergencyFirstNameRegistration = form.register("emergencyContactFirstName");
+  const emergencyLastNameRegistration = form.register("emergencyContactLastName");
+  const emergencyPhoneRegistration = form.register("emergencyContactPhone");
+
+  const duplicateEmailBannerMessage =
+    isDuplicateEmail && isSameRecord && !emailChangedSinceSubmit && activeError
+      ? activeError.message
+      : null;
 
   return (
     <Drawer onOpenChange={setOpen} open={open}>
@@ -201,15 +379,15 @@ export function TenantDrawer({
         </DrawerHeader>
         <form
           className="flex min-h-0 flex-1 flex-col"
+          noValidate
           onSubmit={(event) => {
-            event.preventDefault();
-            if (!validateRentAgain()) return;
+            event.stopPropagation();
             if (currentStep === "tenant") {
-              setCurrentStep("emergency");
+              event.preventDefault();
+              void goToStep("emergency");
               return;
             }
-            setSubmittedEmail(form.email.trim().toLowerCase());
-            onSubmit(form, imageFile);
+            void handleFinalSubmit(event);
           }}
         >
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -231,20 +409,26 @@ export function TenantDrawer({
                 </div>
                 <div className="min-w-0">
                   <p className="truncate text-base font-bold text-white">
-                    {form.firstName || form.lastName ? `${form.firstName} ${form.lastName}`.trim() : "Tenant Name"}
+                    {watchedValues.firstName || watchedValues.lastName
+                      ? `${watchedValues.firstName} ${watchedValues.lastName}`.trim()
+                      : "Tenant Name"}
                   </p>
                   <div className="mt-1 space-y-0.5 text-sm font-medium text-white/70">
-                    <p className="truncate">{form.email || "Email Address"}</p>
-                    <p className="truncate">{form.phone || "Phone Number"}</p>
+                    <p className="truncate">{watchedValues.email || "Email Address"}</p>
+                    <p className="truncate">{watchedValues.phone || "Phone Number"}</p>
                   </div>
                 </div>
                 <div className="border-white/15 md:border-l md:pl-8">
                   <p className="text-xs font-semibold uppercase text-white/55">Account</p>
-                  <p className="mt-1 text-base font-semibold text-white">{formatStatus(form.accountStatus)}</p>
+                  <p className="mt-1 text-base font-semibold text-white">
+                    {formatStatus(watchedValues.accountStatus)}
+                  </p>
                 </div>
                 <div className="border-white/15 md:border-l md:pl-8">
                   <p className="text-xs font-semibold uppercase text-white/55">Insurance</p>
-                  <p className="mt-1 text-base font-semibold text-white">{formatStatus(form.insuranceStatus)}</p>
+                  <p className="mt-1 text-base font-semibold text-white">
+                    {formatStatus(watchedValues.insuranceStatus)}
+                  </p>
                 </div>
               </div>
             </div>
@@ -253,8 +437,8 @@ export function TenantDrawer({
               <div className="grid gap-6 lg:sticky lg:top-6 lg:self-start">
                 <aside className="overflow-hidden rounded-md border border-parcelis-border bg-white dark:bg-parcelis-slate">
                   {[
-                    { icon: UserRound, label: "Tenant Details", step: "tenant" },
-                    { icon: Phone, label: "Emergency Contact", step: "emergency" },
+                    { icon: UserRound, label: "Tenant Details", step: "tenant" as const },
+                    { icon: Phone, label: "Emergency Contact", step: "emergency" as const },
                   ].map(({ icon: Icon, label, step }) => {
                     const isActive = currentStep === step;
 
@@ -268,10 +452,12 @@ export function TenantDrawer({
                             : "text-parcelis-gray"
                         }`}
                         key={step}
-                        onClick={() => setCurrentStep(step as TenantDrawerStep)}
+                        onClick={() => void goToStep(step)}
                         type="button"
                       >
-                        <Icon className={`h-5 w-5 ${isActive ? "text-parcelis-green" : "text-parcelis-gray"}`} />
+                        <Icon
+                          className={`h-5 w-5 ${isActive ? "text-parcelis-green" : "text-parcelis-gray"}`}
+                        />
                         <span className="text-sm font-semibold">{label}</span>
                       </button>
                     );
@@ -296,191 +482,258 @@ export function TenantDrawer({
                   {currentStep === "tenant" ? "Tenant Details" : "Emergency Contact"}
                 </h3>
                 {currentStep === "tenant" ? (
-                  <div className="mt-5 grid gap-5 sm:grid-cols-2">
-                    <Label>
-                      First Name
-                      <Input
-                        className="mt-1"
-                        onChange={(event) => onFormChange({ ...form, firstName: event.target.value })}
-                        required
-                        value={form.firstName}
-                      />
-                    </Label>
-                    <Label>
-                      Last Name
-                      <Input
-                        className="mt-1"
-                        onChange={(event) => onFormChange({ ...form, lastName: event.target.value })}
-                        required
-                        value={form.lastName}
-                      />
-                    </Label>
-                    <div className="sm:col-span-2">
-                      <Label>
-                        Email
-                        <Input
-                          aria-describedby={duplicateEmailError ? emailErrorId : undefined}
-                          aria-invalid={Boolean(duplicateEmailError) || undefined}
-                          className={`mt-1 ${
-                            duplicateEmailError
-                              ? "border-red-700 focus:border-red-700 dark:border-red-400 dark:focus:border-red-400"
-                              : ""
-                          }`}
-                          onChange={(event) => {
-                            if (duplicateEmailError && activeError) setDismissedError(activeError);
-                            onFormChange({ ...form, email: event.target.value });
-                          }}
-                          ref={emailInputRef}
-                          required
-                          type="email"
-                          value={form.email}
-                        />
-                      </Label>
-                      {duplicateEmailError ? (
-                        <p
-                          className="mt-1.5 text-sm font-medium break-words text-red-700 dark:text-red-300"
-                          id={emailErrorId}
-                          role="alert"
-                        >
-                          {duplicateEmailError}
-                        </p>
-                      ) : null}
-                    </div>
-                    <Label className="sm:col-span-2">
-                      Phone
-                      <Input
-                        className="mt-1"
-                        onChange={(event) => onFormChange({ ...form, phone: event.target.value })}
-                        type="tel"
-                        value={form.phone}
-                      />
-                    </Label>
-                    <Label>
-                      Account Status
-                      <Select
-                        className="mt-1"
-                        onChange={(event) =>
-                          onFormChange({
-                            ...form,
-                            accountStatus: event.target.value as TenantFormState["accountStatus"],
-                          })
-                        }
-                        value={form.accountStatus}
+                  <div className="mt-5 flex flex-col gap-5">
+                    <div className="flex flex-col gap-5 sm:flex-row">
+                      <FormField
+                        className="flex-1"
+                        error={form.getFieldError("firstName")}
+                        required={form.isRequired("firstName")}
                       >
-                        <option value="activated">Activated</option>
-                        <option value="invitation_pending">Invitation Pending</option>
-                        <option value="disabled">Disabled</option>
-                      </Select>
-                    </Label>
-                    <Label>
-                      Insurance Status
-                      <Select
-                        className="mt-1"
-                        onChange={(event) =>
-                          onFormChange({
-                            ...form,
-                            insuranceStatus: event.target.value as TenantFormState["insuranceStatus"],
-                          })
-                        }
-                        value={form.insuranceStatus}
-                      >
-                        <option value="active">Active</option>
-                        <option value="expired">Expired</option>
-                        <option value="not_on_file">Not on File</option>
-                      </Select>
-                    </Label>
-                    {showRentAgain ? (
-                      <>
-                        <Label>
-                          Eligible to re-rent
-                          <Select
-                            className="mt-1"
-                            onChange={(event) => {
-                              const nextValue = rentAgainSchema.parse(event.target.value);
-                              if (nextValue !== "REVIEW") setRentAgainError(null);
-                              onFormChange({ ...form, rentAgain: nextValue });
+                        <FormLabel>First Name</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...firstNameRegistration}
+                            ref={(element) => {
+                              firstNameRegistration.ref(element);
+                              form.registerFocusTarget("firstName")(element);
                             }}
-                            value={form.rentAgain ?? ""}
+                          />
+                        </FormControl>
+                        <FormError />
+                      </FormField>
+                      <FormField
+                        className="flex-1"
+                        error={form.getFieldError("lastName")}
+                        required={form.isRequired("lastName")}
+                      >
+                        <FormLabel>Last Name</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...lastNameRegistration}
+                            ref={(element) => {
+                              lastNameRegistration.ref(element);
+                              form.registerFocusTarget("lastName")(element);
+                            }}
+                          />
+                        </FormControl>
+                        <FormError />
+                      </FormField>
+                    </div>
+
+                    <FormField
+                      error={form.getFieldError("email")}
+                      required={form.isRequired("email")}
+                    >
+                      <FormLabel>Email</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="email"
+                          {...emailRegistration}
+                          ref={(element) => {
+                            emailRegistration.ref(element);
+                            form.registerFocusTarget("email")(element);
+                          }}
+                        />
+                      </FormControl>
+                      <FormError />
+                    </FormField>
+
+                    <FormField
+                      error={form.getFieldError("phone")}
+                      required={form.isRequired("phone")}
+                    >
+                      <FormLabel>Phone</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="tel"
+                          {...phoneRegistration}
+                          ref={(element) => {
+                            phoneRegistration.ref(element);
+                            form.registerFocusTarget("phone")(element);
+                          }}
+                        />
+                      </FormControl>
+                      <FormError />
+                    </FormField>
+
+                    <div className="flex flex-col gap-5 sm:flex-row">
+                      <FormField
+                        className="flex-1"
+                        error={form.getFieldError("accountStatus")}
+                        required={form.isRequired("accountStatus")}
+                      >
+                        <FormLabel>Account Status</FormLabel>
+                        <FormControl>
+                          <Select
+                            {...accountStatusRegistration}
+                            ref={(element) => {
+                              accountStatusRegistration.ref(element);
+                              form.registerFocusTarget("accountStatus")(element);
+                            }}
                           >
-                            <option disabled value="">
-                              Not assessed
-                            </option>
-                            <option value="YES">Yes</option>
-                            <option value="NO">No</option>
-                            <option value="REVIEW">Review</option>
+                            <option value="activated">Activated</option>
+                            <option value="invitation_pending">Invitation Pending</option>
+                            <option value="disabled">Disabled</option>
                           </Select>
-                        </Label>
-                        <div className="sm:col-span-2">
-                          <Label>
-                            Re-rental Reason{form.rentAgain === "REVIEW" ? " (Required for Review)" : ""}
+                        </FormControl>
+                        <FormError />
+                      </FormField>
+                      <FormField
+                        className="flex-1"
+                        error={form.getFieldError("insuranceStatus")}
+                        required={form.isRequired("insuranceStatus")}
+                      >
+                        <FormLabel>Insurance Status</FormLabel>
+                        <FormControl>
+                          <Select
+                            {...insuranceStatusRegistration}
+                            ref={(element) => {
+                              insuranceStatusRegistration.ref(element);
+                              form.registerFocusTarget("insuranceStatus")(element);
+                            }}
+                          >
+                            <option value="active">Active</option>
+                            <option value="expired">Expired</option>
+                            <option value="not_on_file">Not on File</option>
+                          </Select>
+                        </FormControl>
+                        <FormError />
+                      </FormField>
+                    </div>
+
+                    {showRentAgain ? (
+                      <div className="flex flex-col gap-5">
+                        <FormField
+                          error={form.getFieldError("rentAgain")}
+                          required={form.isRequired("rentAgain")}
+                        >
+                          <FormLabel>Eligible to re-rent</FormLabel>
+                          <Controller
+                            control={form.control}
+                            name="rentAgain"
+                            render={({ field }) => (
+                              <FormControl>
+                                <Select
+                                  name={field.name}
+                                  onBlur={field.onBlur}
+                                  onChange={(event) => {
+                                    const nextValue = rentAgainSchema.parse(event.target.value);
+                                    field.onChange(nextValue);
+                                    void form.revalidateDependents(["rentAgainReason"]);
+                                  }}
+                                  ref={(element) => {
+                                    field.ref(element);
+                                    if (element) form.registerFocusTarget("rentAgain")(element);
+                                  }}
+                                  value={field.value ?? ""}
+                                >
+                                  <option disabled value="">
+                                    Not assessed
+                                  </option>
+                                  <option value="YES">Yes</option>
+                                  <option value="NO">No</option>
+                                  <option value="REVIEW">Review</option>
+                                </Select>
+                              </FormControl>
+                            )}
+                          />
+                          <FormError />
+                        </FormField>
+
+                        <FormField
+                          error={form.getFieldError("rentAgainReason")}
+                          required={form.isRequired("rentAgainReason")}
+                        >
+                          <FormLabel>Re-rental Reason</FormLabel>
+                          <FormControl>
                             <Textarea
-                              aria-describedby={rentAgainError ? rentAgainErrorId : undefined}
-                              aria-invalid={Boolean(rentAgainError) || undefined}
-                              className="mt-1"
                               maxLength={2000}
-                              onChange={(event) => {
-                                if (rentAgainError && event.target.value.trim()) setRentAgainError(null);
-                                onFormChange({ ...form, rentAgainReason: event.target.value });
-                              }}
                               placeholder="Add context for this re-rental assessment..."
-                              ref={rentAgainReasonRef}
                               rows={3}
-                              value={form.rentAgainReason}
+                              {...rentAgainReasonRegistration}
+                              ref={(element) => {
+                                rentAgainReasonRegistration.ref(element);
+                                form.registerFocusTarget("rentAgainReason")(element);
+                              }}
                             />
-                          </Label>
-                          {rentAgainError ? (
-                            <p
-                              className="mt-1.5 text-sm font-medium text-red-700 dark:text-red-300"
-                              id={rentAgainErrorId}
-                              role="alert"
-                            >
-                              {rentAgainError}
-                            </p>
-                          ) : null}
-                        </div>
-                      </>
+                          </FormControl>
+                          <FormError />
+                        </FormField>
+                      </div>
                     ) : null}
                   </div>
                 ) : (
-                  <div className="mt-5 grid gap-5 sm:grid-cols-2">
-                    <Label>
-                      First Name
-                      <Input
-                        className="mt-1"
-                        onChange={(event) => onFormChange({ ...form, emergencyContactFirstName: event.target.value })}
-                        value={form.emergencyContactFirstName}
-                      />
-                    </Label>
-                    <Label>
-                      Last Name
-                      <Input
-                        className="mt-1"
-                        onChange={(event) => onFormChange({ ...form, emergencyContactLastName: event.target.value })}
-                        value={form.emergencyContactLastName}
-                      />
-                    </Label>
-                    <Label className="sm:col-span-2">
-                      Phone
-                      <Input
-                        className="mt-1"
-                        onChange={(event) => onFormChange({ ...form, emergencyContactPhone: event.target.value })}
-                        type="tel"
-                        value={form.emergencyContactPhone}
-                      />
-                    </Label>
+                  <div className="mt-5 flex flex-col gap-5">
+                    <div className="flex flex-col gap-5 sm:flex-row">
+                      <FormField
+                        className="flex-1"
+                        error={form.getFieldError("emergencyContactFirstName")}
+                        required={form.isRequired("emergencyContactFirstName")}
+                      >
+                        <FormLabel>First Name</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...emergencyFirstNameRegistration}
+                            ref={(element) => {
+                              emergencyFirstNameRegistration.ref(element);
+                              form.registerFocusTarget("emergencyContactFirstName")(element);
+                            }}
+                          />
+                        </FormControl>
+                        <FormError />
+                      </FormField>
+                      <FormField
+                        className="flex-1"
+                        error={form.getFieldError("emergencyContactLastName")}
+                        required={form.isRequired("emergencyContactLastName")}
+                      >
+                        <FormLabel>Last Name</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...emergencyLastNameRegistration}
+                            ref={(element) => {
+                              emergencyLastNameRegistration.ref(element);
+                              form.registerFocusTarget("emergencyContactLastName")(element);
+                            }}
+                          />
+                        </FormControl>
+                        <FormError />
+                      </FormField>
+                    </div>
+
+                    <FormField
+                      error={form.getFieldError("emergencyContactPhone")}
+                      required={form.isRequired("emergencyContactPhone")}
+                    >
+                      <FormLabel>Phone</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="tel"
+                          {...emergencyPhoneRegistration}
+                          ref={(element) => {
+                            emergencyPhoneRegistration.ref(element);
+                            form.registerFocusTarget("emergencyContactPhone")(element);
+                          }}
+                        />
+                      </FormControl>
+                      <FormError />
+                    </FormField>
                   </div>
                 )}
-                {currentStep === "emergency" && duplicateEmailError ? (
+
+                {currentStep === "emergency" && duplicateEmailBannerMessage ? (
                   <div
                     className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800/70 dark:bg-red-950/40 dark:text-red-300"
                     role="alert"
                   >
-                    <span className="min-w-0 break-words font-medium">{duplicateEmailError}</span>
+                    <span className="min-w-0 break-words font-medium">
+                      {duplicateEmailBannerMessage}
+                    </span>
                     <button
                       className="shrink-0 font-semibold underline hover:no-underline"
                       onClick={() => {
-                        shouldFocusEmailRef.current = true;
                         setCurrentStep("tenant");
+                        focusFieldOrAlert("email");
                       }}
                       type="button"
                     >
@@ -488,16 +741,20 @@ export function TenantDrawer({
                     </button>
                   </div>
                 ) : null}
-                {generalError ? (
-                  <p className="mt-4 text-sm font-medium break-words text-red-700 dark:text-red-300" role="alert">
-                    {generalError.message}
-                  </p>
+
+                {form.formError ? (
+                  <FormAlert className="mt-4" message={form.formError} ref={form.formAlertRef} />
                 ) : null}
               </section>
             </div>
           </div>
           <DrawerFooter className="flex items-center justify-between gap-3">
-            <Button className="min-w-40" onClick={() => setOpen(false)} type="button" variant="secondary">
+            <Button
+              className="min-w-40"
+              onClick={() => setOpen(false)}
+              type="button"
+              variant="secondary"
+            >
               Cancel
             </Button>
             <Button className="min-w-40" disabled={isPending} type="submit">

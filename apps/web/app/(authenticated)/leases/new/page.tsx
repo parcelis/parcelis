@@ -86,7 +86,12 @@ import {
 } from "../../../../components/property-drawer";
 import { uploadPropertyImage } from "../../../../components/property-image-upload";
 import { entityCreatedMessage } from "../../../../components/toast-messages";
-import { TenantDrawer, initialTenantFormState, type TenantFormState } from "../../../../components/tenant-drawer";
+import {
+  TenantDrawer,
+  initialTenantFormState,
+  toTenantCreateInput,
+  type TenantFormState,
+} from "../../../../components/tenant-drawer";
 import { uploadTenantImage } from "../../../../components/tenant-image-upload";
 import { getLeaseLink } from "../../../../lib/entity-links";
 
@@ -1925,7 +1930,6 @@ function NewLeasePageContent() {
   const [propertyForm, setPropertyForm] = React.useState<PropertyFormState>(initialPropertyFormState);
   const [propertyImageFile, setPropertyImageFile] = React.useState<File | null>(null);
   const [isTenantDrawerOpen, setIsTenantDrawerOpen] = React.useState(false);
-  const [tenantForm, setTenantForm] = React.useState(initialTenantFormState);
   const [tenantImageFile, setTenantImageFile] = React.useState<File | null>(null);
   const [stepError, setStepError] = React.useState<string | null>(null);
   const [draftSaveError, setDraftSaveError] = React.useState<LeaseDraftSaveError | null>(null);
@@ -2068,7 +2072,7 @@ function NewLeasePageContent() {
   });
   const createTenant = useMutation({
     mutationFn: async ({ imageFile, input }: { imageFile: File | null; input: TenantFormState }) => {
-      const tenant = await apiClient.tenants.create.mutate(input);
+      const tenant = await apiClient.tenants.create.mutate(toTenantCreateInput(input));
       if (imageFile) {
         try {
           await uploadTenantImage(tenant.id, imageFile);
@@ -2099,7 +2103,6 @@ function NewLeasePageContent() {
               : [],
         };
       });
-      setTenantForm(initialTenantFormState);
       setTenantImageFile(null);
       await queryClient.invalidateQueries({ queryKey: queryKeys.tenants.list });
       toast.success(entityCreatedMessage("Tenant", `${tenant.firstName} ${tenant.lastName}`));
@@ -2504,10 +2507,9 @@ function NewLeasePageContent() {
       <TenantDrawer
         drawerTitle="Add Tenant"
         error={createTenant.error}
-        form={tenantForm}
         imageFile={tenantImageFile}
+        initialValues={initialTenantFormState}
         isPending={createTenant.isPending}
-        onFormChange={setTenantForm}
         onImageChange={setTenantImageFile}
         onOpenChange={(open) => {
           setIsTenantDrawerOpen(open);
