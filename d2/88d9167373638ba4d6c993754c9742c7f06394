@@ -1,0 +1,24 @@
+apps/api/src/tests/installation/installation.integration.ts
+  s_5d300e900565db::t_2ebdcf0cb51414 4,129-138,141
+packages/db/src/seed-provisioning.ts
+  s_5d300e900565db::t_7dc18579fcd448 32
+CONTRIBUTING.md
+  s_5d300e900565db::t_cf103c60333418 279,332-333,335-344
+  s_5d300e900565db::t_d40d88f20471a4 334
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d288d9167373638ba4d6c993754c9742c7f06394",
+  "prompts": {},
+  "sessions": {
+    "s_5d300e900565db": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a281e3-3916-75c1-85bd-2ddc089798e7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
