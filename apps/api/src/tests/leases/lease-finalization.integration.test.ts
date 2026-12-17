@@ -61,6 +61,7 @@ test(
           {
             cwd: new URL("../../../../../packages/db/", import.meta.url),
             env: { ...process.env, DATABASE_URL: migrationUrl.href },
+            timeout: 60_000,
           },
         );
       }
@@ -872,6 +873,18 @@ test(
         }
         try {
           await assert.rejects(caller.invoices.recordPayment(input), { code: "BAD_REQUEST", message: /paid in full/ });
+          const invoiceToSettle = await prisma!.invoice.findFirstOrThrow({
+            where: { leaseId: cutoffLease.id, id: { not: invoice.id } },
+            orderBy: { id: "asc" },
+          });
+          await caller.invoices.recordPayment({
+            ...input,
+            id: invoiceToSettle.id,
+            amountCents: invoiceToSettle.balanceCents,
+          });
+          const settled = await prisma!.invoice.findUniqueOrThrow({ where: { id: invoiceToSettle.id } });
+          assert.equal(settled.status, "paid");
+          assert.equal(settled.balanceCents, 0);
           const saved = await prisma!.invoice.findUniqueOrThrow({
             where: { id: invoice.id },
             include: { payments: true },

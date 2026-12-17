@@ -15,7 +15,7 @@ export async function lockOrganizationPartialPaymentPolicy(tx: Prisma.Transactio
       if (code === "40001" || code === "40P01") {
         throw new TRPCError({
           code: "CONFLICT",
-          message: "The leasing settings changed. Please try again.",
+          message: "The request conflicted with another change. Please try again.",
           cause: error,
         });
       }
