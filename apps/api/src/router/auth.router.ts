@@ -71,6 +71,8 @@ const emailAlreadyUsed = new TRPCError({
   message: "An account already uses this email address.",
 });
 
+type AccountEmailRecipient = { id: number; email: string; defaultOrganizationId: number | null };
+
 const firstRunSetupClosedError = new TRPCError({
   code: "CONFLICT",
   message: "This installation is already set up. Sign in with an existing account.",
@@ -81,10 +83,7 @@ async function getPublicFirstRunSetup(prisma: Prisma.TransactionClient) {
   return setup?.pendingAdministratorId ? null : setup;
 }
 
-async function getAccountEmailOrganization(
-  tx: Prisma.TransactionClient,
-  user: { id: number; defaultOrganizationId: number | null },
-) {
+async function getAccountEmailOrganization(tx: Prisma.TransactionClient, user: AccountEmailRecipient) {
   const organizationId =
     user.defaultOrganizationId ??
     (
@@ -94,12 +93,31 @@ async function getAccountEmailOrganization(
         select: { organizationId: true },
       })
     )?.organizationId;
-
   if (!organizationId) {
-    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Contact support to change this account's email." });
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "Contact your Parcelis administrator to set up an organization for this account.",
+    });
   }
 
   return organizationId;
+}
+
+async function queuePasswordChangeNotice(
+  tx: Prisma.TransactionClient,
+  user: AccountEmailRecipient,
+  idempotencyKey: string,
+) {
+  await queueNotificationEmailOutboxEvent(tx, {
+    organizationId: await getAccountEmailOrganization(tx, user),
+    recipientId: user.id,
+    recipientType: "user",
+    email: user.email,
+    subject: "Your Parcelis password changed",
+    body: "Your Parcelis password changed. If you did not make this change, reset your password and contact your Parcelis administrator.",
+    template: { kind: "password-change-notice" },
+    idempotencyKey,
+  });
 }
 
 export const authRouter = router({
@@ -368,11 +386,12 @@ export const authRouter = router({
     await ctx.prisma.$transaction(async (tx) => {
       await lockUserIdentity(tx, passwordResetToken.userId);
       const usedAt = new Date();
-      const updatedUser = await tx.user.updateMany({
+      const [updatedUser] = await tx.user.updateManyAndReturn({
         where: { id: passwordResetToken.userId, accountStatus: "active" },
         data: { passwordHash, passwordChangedAt: usedAt },
+        select: { id: true, email: true, defaultOrganizationId: true },
       });
-      if (!updatedUser.count) throw invalidPasswordResetToken;
+      if (!updatedUser) throw invalidPasswordResetToken;
 
       const consumedToken = await tx.passwordResetToken.updateMany({
         where: { id: passwordResetToken.id, usedAt: null, expiresAt: { gt: new Date() } },
@@ -381,6 +400,7 @@ export const authRouter = router({
       if (!consumedToken.count) throw invalidPasswordResetToken;
 
       await tx.pendingEmailChange.deleteMany({ where: { userId: passwordResetToken.userId } });
+      await queuePasswordChangeNotice(tx, updatedUser, `auth.reset-password:notice:${passwordResetToken.id}`);
     });
 
     return { success: true };
@@ -398,16 +418,19 @@ export const authRouter = router({
     }
 
     const passwordHash = await hashPassword(input.newPassword);
+    const changeId = randomUUID();
     await ctx.prisma.$transaction(async (tx) => {
       await lockUserIdentity(tx, ctx.user.id);
-      const updatedUser = await tx.user.updateMany({
+      const [updatedUser] = await tx.user.updateManyAndReturn({
         where: { id: ctx.user.id, passwordHash: user.passwordHash, accountStatus: "active" },
         data: { passwordHash, passwordChangedAt: new Date() },
+        select: { id: true, email: true, defaultOrganizationId: true },
       });
-      if (!updatedUser.count) {
+      if (!updatedUser) {
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Please sign in and try again." });
       }
       await tx.pendingEmailChange.deleteMany({ where: { userId: ctx.user.id } });
+      await queuePasswordChangeNotice(tx, updatedUser, `auth.change-password:notice:${ctx.user.id}:${changeId}`);
     });
     clearLoginRateLimit(rateLimitKey);
     return { success: true };
@@ -534,7 +557,7 @@ export const authRouter = router({
           subject: "Your Parcelis sign-in email changed",
           body: "Your Parcelis sign-in email changed. If you did not make this change, contact your Parcelis administrator.",
           template: { kind: "email-change-notice" },
-          idempotencyKey: `auth.email-change:notice:${userId}:${tokenHash}`,
+          idempotencyKey: `auth.email-change:notice:${userId}:${pending.revision}`,
         });
 
         return { email: pending.email };
