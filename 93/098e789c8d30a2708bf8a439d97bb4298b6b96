@@ -1,0 +1,35 @@
+packages/db/prisma/migrations/20261216030000_allow_deposit_receipt_reconciliation/migration.sql
+  s_cd0d8932887567::t_18b426fbec1829 1-42
+apps/api/src/tests/leases/lease-finalization.router.test.ts
+  s_cd0d8932887567::t_0912ab7e300bb4 265,541
+  s_cd0d8932887567::t_433ad6cb69e478 267-278,280-282
+tests/e2e/lease-draft.spec.ts
+  s_cd0d8932887567::t_c944cbdfbf6332 699,702-715,734,766-767,769
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_cd0d8932887567::t_433ad6cb69e478 293-361,364-369,373-380,383-411
+  s_cd0d8932887567::t_0912ab7e300bb4 50,363,370
+  s_cd0d8932887567::t_3208a19070acdd 362
+apps/api/src/leases/partial-payments.ts
+  s_cd0d8932887567::t_2a80e8b133a0cf 41,43-44
+apps/web/app/(authenticated)/leases/new/page.tsx
+  s_cd0d8932887567::t_2a80e8b133a0cf 2336
+  s_cd0d8932887567::t_e14d85c1054884 2335
+apps/api/src/router/app.router.ts
+  s_cd0d8932887567::t_2a80e8b133a0cf 681,690,713,717-719
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "93098e789c8d30a2708bf8a439d97bb4298b6b96",
+  "prompts": {},
+  "sessions": {
+    "s_cd0d8932887567": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28229-9e90-7743-a117-0c50b8d07abb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
