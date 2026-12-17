@@ -6,11 +6,11 @@ import { leaseRosterWhere } from "../../leases/lease-amendments";
 import { appRouter, getMonthlyDueDate } from "../../router/app.router";
 import type { Context } from "../../router/context";
 
-function createCaller(prisma: unknown, allowPartialPayments = true) {
+function createCaller(prisma: unknown) {
   return appRouter.createCaller({
     prisma,
     session: { user: { id: 1, name: "Administrator", role: "administrator" } },
-    organization: { organizationId: 7, organization: { timeZone: "UTC", allowPartialPayments } },
+    organization: { organizationId: 7, organization: { timeZone: "UTC", allowPartialPayments: true } },
   } as unknown as Context);
 }
 
@@ -253,6 +253,7 @@ test("joint invoice accepts a payment from any recipient", async () => {
     lease: { allowPartialPayments: true },
   };
   const tx = {
+    $queryRaw: async () => [{ allowPartialPayments: true }],
     invoice: {
       findFirstOrThrow: async () => invoice,
       update: async ({ data }: { data: unknown }) => {
@@ -300,6 +301,7 @@ test("joint invoice records batch payments from recipient tenants", async () => 
     lease: { allowPartialPayments: true },
   };
   const tx = {
+    $queryRaw: async () => [{ allowPartialPayments: true }],
     invoice: {
       findFirstOrThrow: async () => invoice,
       update: async () => invoice,
@@ -414,8 +416,13 @@ test("payment batches must clear the balance when partial payments are disabled"
   );
 });
 
-test("the organization can require payment in full even for a lease that allows partial payments", async () => {
+test("billing uses the transaction policy when the request still allows partial payments", async () => {
   const tx = {
+    $queryRaw: async (_sql: TemplateStringsArray, organizationId: number) => {
+      assert.equal(organizationId, 7);
+      return [{ allowPartialPayments: false }];
+    },
+    lease: { findFirst: async () => ({ allowPartialPayments: true }) },
     invoice: {
       findFirstOrThrow: async () => ({
         dueOn: new Date("2026-09-15"),
@@ -425,22 +432,19 @@ test("the organization can require payment in full even for a lease that allows 
       }),
     },
   };
-  const caller = createCaller(
-    {
-      lease: {
-        findFirst: async () => ({
-          id: 3,
-          propertyId: 2,
-          status: "active",
-          allowPartialPayments: true,
-          billingResponsibility: "joint",
-          tenants: [{ tenantId: 12 }],
-        }),
-      },
-      $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+  const caller = createCaller({
+    lease: {
+      findFirst: async () => ({
+        id: 3,
+        propertyId: 2,
+        status: "active",
+        allowPartialPayments: true,
+        billingResponsibility: "joint",
+        tenants: [{ tenantId: 12 }],
+      }),
     },
-    false,
-  );
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+  });
   const requiresFullPayment = { code: "BAD_REQUEST", message: /invoice to be paid in full/ };
   await assert.rejects(caller.invoices.recordPayment(paymentInput), requiresFullPayment);
   await assert.rejects(caller.invoices.recordPayments({ id: 4, payments: [paymentInput] }), requiresFullPayment);

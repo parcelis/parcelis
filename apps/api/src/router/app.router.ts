@@ -1,6 +1,6 @@
 import { changeUnitArchiveState, requireAvailableLeaseUnit } from "../units/unit-lifecycle";
 import { leaseOperationsRouter } from "./lease-operations.router";
-import { resolveLeasePartialPayments } from "../leases/partial-payments";
+import { lockOrganizationPartialPaymentPolicy, resolveLeasePartialPayments } from "../leases/partial-payments";
 import {
   getReceivableStatus,
   summarizeInvoiceBalances,
@@ -3224,7 +3224,6 @@ export const appRouter = router({
           revision: true,
           amendmentEffectiveOn: true,
           billingResponsibility: true,
-          allowPartialPayments: true,
           tenants: {
             where: leaseRosterWhere(rosterDate),
             orderBy: [{ createdAt: "asc" }, { tenantId: "asc" }],
@@ -3278,13 +3277,6 @@ export const appRouter = router({
       if (input.paidCents > amountCents) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Already paid cannot exceed the invoice total." });
       }
-      const allowPartialPayments = ctx.organization.organization.allowPartialPayments && lease.allowPartialPayments;
-      if (!allowPartialPayments && input.paidCents > 0 && input.paidCents !== amountCents) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "This lease requires the invoice to be paid in full.",
-        });
-      }
       const dueOn = new Date(input.dueOn);
       dueOn.setUTCHours(0, 0, 0, 0);
 
@@ -3292,15 +3284,25 @@ export const appRouter = router({
         try {
           return await ctx.prisma.$transaction(
             async (tx) => {
-              if (
-                !(await tx.lease.findFirst({
-                  where: { id: lease.id, organizationId, revision: lease.revision },
-                  select: { id: true },
-                }))
-              ) {
+              const currentLease = await tx.lease.findFirst({
+                where: { id: lease.id, organizationId, revision: lease.revision },
+                select: { allowPartialPayments: true },
+              });
+              if (!currentLease) {
                 throw new TRPCError({
                   code: "CONFLICT",
                   message: "The lease changed while creating the invoice. Reload it and try again.",
+                });
+              }
+              if (
+                input.paidCents > 0 &&
+                input.paidCents < amountCents &&
+                (!currentLease.allowPartialPayments ||
+                  !(await lockOrganizationPartialPaymentPolicy(tx, organizationId)))
+              ) {
+                throw new TRPCError({
+                  code: "BAD_REQUEST",
+                  message: "This lease requires the invoice to be paid in full.",
                 });
               }
               const existingInvoice = await tx.invoice.findFirst({
@@ -3420,9 +3422,11 @@ export const appRouter = router({
             if (input.amountCents > invoice.balanceCents) {
               throw new TRPCError({ code: "BAD_REQUEST", message: "Payment cannot exceed the remaining balance." });
             }
-            const allowPartialPayments =
-              ctx.organization.organization.allowPartialPayments && invoice.lease.allowPartialPayments;
-            if (!allowPartialPayments && input.amountCents !== invoice.balanceCents) {
+            if (
+              input.amountCents < invoice.balanceCents &&
+              (!invoice.lease.allowPartialPayments ||
+                !(await lockOrganizationPartialPaymentPolicy(tx, ctx.organization.organizationId)))
+            ) {
               throw new TRPCError({
                 code: "BAD_REQUEST",
                 message: "This lease requires the invoice to be paid in full.",
@@ -3505,9 +3509,11 @@ export const appRouter = router({
             if (paymentTotalCents > invoice.balanceCents) {
               throw new TRPCError({ code: "BAD_REQUEST", message: "Payments cannot exceed the remaining balance." });
             }
-            const allowPartialPayments =
-              ctx.organization.organization.allowPartialPayments && invoice.lease.allowPartialPayments;
-            if (!allowPartialPayments && paymentTotalCents !== invoice.balanceCents) {
+            if (
+              paymentTotalCents < invoice.balanceCents &&
+              (!invoice.lease.allowPartialPayments ||
+                !(await lockOrganizationPartialPaymentPolicy(tx, ctx.organization.organizationId)))
+            ) {
               throw new TRPCError({
                 code: "BAD_REQUEST",
                 message: "This lease requires the invoice to be paid in full.",
@@ -5398,7 +5404,7 @@ export const appRouter = router({
 
                 const organization = await tx.organization.findUniqueOrThrow({
                   where: { id: organizationId },
-                  select: { timeZone: true, currencyCode: true, allowPartialPayments: true },
+                  select: { timeZone: true, currencyCode: true },
                 });
                 const today = getCalendarDate(new Date(), organization.timeZone);
                 const depositTerms = leaseDepositTermsSchema.safeParse(lease.depositTerms ?? []);
@@ -5410,19 +5416,21 @@ export const appRouter = router({
                 }
                 let depositCharges;
                 try {
-                  depositCharges = planLeaseDeposits(
-                    {
-                      ...completeLease,
-                      allowPartialPayments: organization.allowPartialPayments && completeLease.allowPartialPayments,
-                      depositTerms: depositTerms.data,
-                    },
-                    today,
-                  );
+                  depositCharges = planLeaseDeposits({ ...completeLease, depositTerms: depositTerms.data }, today);
                 } catch (error) {
                   throw new TRPCError({
                     code: "BAD_REQUEST",
                     message:
                       error instanceof Error ? `Lease terms: ${error.message}` : "Check the security deposit details.",
+                  });
+                }
+                if (
+                  depositCharges.some(({ amountCents, payment }) => payment && payment.amountCents < amountCents) &&
+                  !(await lockOrganizationPartialPaymentPolicy(tx, organizationId))
+                ) {
+                  throw new TRPCError({
+                    code: "BAD_REQUEST",
+                    message: "Lease terms: This lease requires each deposit to be paid in full.",
                   });
                 }
                 if (depositCharges.some(({ payment }) => payment)) {

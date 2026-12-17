@@ -12,6 +12,7 @@ import {
 } from "../../leases/lease-amendments";
 import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
+import { createPrismaClient } from "../../modules/prisma";
 
 const databaseUrl = process.env.LEASE_BILLING_INTEGRATION_TEST === "1" ? process.env.DATABASE_URL : undefined;
 
@@ -38,9 +39,7 @@ test(
     };
 
     try {
-      prisma = new PrismaClient({
-        adapter: new PrismaPg({ connectionString: databaseUrl! }, { schema: isolated.schema }),
-      });
+      prisma = createPrismaClient(databaseUrl!, isolated.schema);
       const testId = randomUUID();
       const organization = await prisma.organization.create({
         data: {
@@ -104,7 +103,7 @@ test(
       const caller = appRouter.createCaller({
         prisma,
         session: { user: { id: 1, role: "administrator" } },
-        organization: { organizationId: organization.id, organization },
+        organization: { organizationId: organization.id, organization, role: "administrator" },
       } as unknown as Context);
 
       await t.test("property counts follow saved units and distinct occupied units", async () => {
@@ -744,6 +743,101 @@ test(
           1,
         );
       }
+
+      await t.test("a settings save orders concurrent partial payments at the write boundary", async () => {
+        const cutoffLease = await createDraft("Partial payment cutoff");
+        await caller.leases.finalizeDraft({ leaseId: cutoffLease.id, expectedRevision: 4 });
+        const invoice = await prisma!.invoice.findFirstOrThrow({ where: { leaseId: cutoffLease.id } });
+        const input = {
+          id: invoice.id,
+          amountCents: 10_000,
+          paidOn: futureStart,
+          paidByTenantId: tenant.id,
+          paymentMethod: "check" as const,
+        };
+        const withClient = (client: unknown) =>
+          appRouter.createCaller({
+            prisma: client,
+            session: { user: { id: 1, role: "administrator" } },
+            organization: { organizationId: organization.id, organization },
+          } as unknown as Context);
+        const settingsOff = { allowPartialPayments: false };
+
+        let beforeWrite!: () => void;
+        let continueWrite!: () => void;
+        const writing = new Promise<void>((resolve) => {
+          beforeWrite = resolve;
+        });
+        const writeReleased = new Promise<void>((resolve) => {
+          continueWrite = resolve;
+        });
+        const delayedWrite = withClient(
+          prisma!.$extends({
+            query: {
+              invoicePayment: {
+                async create({ args, query }) {
+                  beforeWrite();
+                  await writeReleased;
+                  return query(args);
+                },
+              },
+            },
+          }),
+        ).invoices.recordPayment(input);
+        try {
+          await Promise.race([writing, delayedWrite.then(() => assert.fail("Payment finished before its write"))]);
+          await assert.rejects(
+            prisma!.$queryRaw`SELECT id FROM "Organization" WHERE id = ${organization.id} FOR NO KEY UPDATE NOWAIT`,
+            { code: "P2010", message: /55P03/ },
+          );
+        } finally {
+          continueWrite();
+          await delayedWrite;
+        }
+
+        let afterRead!: () => void;
+        let continueRead!: () => void;
+        const reading = new Promise<void>((resolve) => {
+          afterRead = resolve;
+        });
+        const readReleased = new Promise<void>((resolve) => {
+          continueRead = resolve;
+        });
+        const delayedRead = withClient(
+          prisma!.$extends({
+            query: {
+              invoice: {
+                async findFirstOrThrow({ args, query }) {
+                  const result = await query(args);
+                  afterRead();
+                  await readReleased;
+                  return result;
+                },
+              },
+            },
+          }),
+        ).invoices.recordPayment(input);
+        const rejected = assert.rejects(delayedRead, { code: "CONFLICT" });
+        try {
+          await Promise.race([reading, rejected.then(() => assert.fail("Payment finished before the cutoff"))]);
+          await caller.organizations.updateLeasingSettings(settingsOff);
+        } finally {
+          continueRead();
+          await rejected;
+        }
+        try {
+          await assert.rejects(caller.invoices.recordPayment(input), { code: "BAD_REQUEST", message: /paid in full/ });
+          const saved = await prisma!.invoice.findUniqueOrThrow({
+            where: { id: invoice.id },
+            include: { payments: true },
+          });
+          assert.equal(saved.balanceCents, invoice.balanceCents - input.amountCents);
+          assert.equal(saved.payments.length, 1);
+          await caller.invoices.recordPayment({ ...input, amountCents: saved.balanceCents });
+        } finally {
+          await caller.organizations.updateLeasingSettings({ allowPartialPayments: true });
+        }
+      });
 
       const today = new Date();
       const currentStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));

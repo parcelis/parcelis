@@ -67,6 +67,7 @@ function createDatabase(
   const itemRows: Record<string, unknown>[] = [];
   const activityRows: Record<string, unknown>[] = [];
   const tx = {
+    $queryRaw: async () => [{ allowPartialPayments }],
     lease: {
       findFirst: async ({ where }: { where: Record<string, unknown> }) => {
         assert.equal(where.organizationId, 7);
@@ -151,7 +152,7 @@ function createDatabase(
       },
     },
     unit: { findFirstOrThrow: async () => ({ id: 3 }) },
-    organization: { findUniqueOrThrow: async () => ({ timeZone, allowPartialPayments }) },
+    organization: { findUniqueOrThrow: async () => ({ timeZone }) },
     tenant: { findMany: async () => lease.tenants.map(({ tenantId }) => ({ id: tenantId })) },
     outboxEvent: {
       createMany: async ({
