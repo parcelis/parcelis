@@ -6,10 +6,13 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Layers3, LockKeyhole, LockOpen, Mail, UsersRound } from "lucide-react";
 import * as React from "react";
 import { flushSync } from "react-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { TRPCClientError } from "@trpc/client";
 import { Button, Input, RadioGroup, RadioGroupItem } from "@parcelis/ui";
 import { authenticationUnavailableMessage, setupModeSchema, type SetupMode } from "@parcelis/schemas";
-import { apiClient } from "../../components/api-client";
+import { apiClient, queryKeys } from "../../components/api-client";
 import { ThemeSelector } from "../../components/theme-selector";
+import { TrpcProvider } from "../../components/trpc-provider";
 import { hasPendingDemoReady, markDemoReadyPending, showPendingDemoReady } from "../../lib/demo-ready";
 
 const benefits = [
@@ -55,7 +58,7 @@ function clearVerificationDestination() {
 type LoginMode = "sign-in" | "register" | "forgot-password" | "reset-password" | "verify-email";
 type RegisterStep = "welcome" | "account";
 
-export default function LoginPage() {
+function LoginForm() {
   const [showPassword, setShowPassword] = React.useState(false);
   const [loginMode, setLoginMode] = React.useState<LoginMode>("sign-in");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -141,6 +144,13 @@ export default function LoginPage() {
   const isForgotPassword = loginMode === "forgot-password";
   const isResetPassword = loginMode === "reset-password";
   const isVerifyingEmail = loginMode === "verify-email";
+  const queryClient = useQueryClient();
+  const setupStatus = useQuery({
+    enabled: isSignIn,
+    queryKey: queryKeys.auth.setupStatus,
+    queryFn: () => apiClient.auth.setupStatus.query(),
+    retry: false,
+  });
 
   function selectLoginMode(mode: LoginMode) {
     setLoginMode(mode);
@@ -217,6 +227,7 @@ export default function LoginPage() {
       const input = { email, password: String(formData.get("password") ?? "") };
       if (isRegistering) {
         const { user } = await apiClient.auth.register.mutate({ ...input, setupMode });
+        queryClient.setQueryData(queryKeys.auth.setupStatus, { available: false });
         setVerificationDestination(destination);
         if (setupMode === "demo") markDemoReadyPending(user.id);
         selectLoginMode("sign-in");
@@ -245,6 +256,10 @@ export default function LoginPage() {
       router.refresh();
     } catch (cause) {
       setIsLoadingApp(false);
+      if (isRegistering && cause instanceof TRPCClientError && cause.data?.code === "CONFLICT") {
+        queryClient.setQueryData(queryKeys.auth.setupStatus, { available: false });
+        selectLoginMode("sign-in");
+      }
       if (
         isRegistering &&
         cause instanceof Error &&
@@ -342,8 +357,8 @@ export default function LoginPage() {
                       : isRegistering && registerStep === "welcome"
                         ? "Welcome to Parcelis"
                         : isRegistering
-                          ? "Create your account"
-                      : "Welcome back"}
+                          ? "Create your administrator account"
+                          : "Welcome back"}
               </h2>
               <p className="mb-9 mt-2 text-sm text-parcelis-gray">
                 {isForgotPassword
@@ -356,9 +371,9 @@ export default function LoginPage() {
                         : "Please wait while we verify your email address."
                       : isRegistering && registerStep === "welcome"
                         ? "Choose how you want to start, then continue to account creation."
-                      : isRegistering
-                        ? "Create an account to finish setup."
-                        : "Sign in to access your account"}
+                        : isRegistering
+                          ? "This account will manage your Parcelis installation."
+                          : "Sign in to access your account"}
               </p>
             </div>
             {notice ? (
@@ -432,7 +447,12 @@ export default function LoginPage() {
                     </label>
                   </RadioGroup>
                 </fieldset>
-                <Button className="mt-6 w-full text-white" onClick={() => setRegisterStep("account")} size="lg" type="button">
+                <Button
+                  className="mt-6 w-full text-white"
+                  onClick={() => setRegisterStep("account")}
+                  size="lg"
+                  type="button"
+                >
                   Continue to account
                 </Button>
               </div>
@@ -591,18 +611,30 @@ export default function LoginPage() {
                   Back to sign in
                 </button>
               </p>
-            ) : (
+            ) : isRegistering || (isSignIn && setupStatus.data?.available) ? (
               <p className="mb-0 mt-10 text-center text-sm text-parcelis-gray">
-                {isRegistering ? "Already have an account?" : "New to Parcelis?"}{" "}
+                {isRegistering ? "Already have an account?" : "Setting up Parcelis?"}{" "}
                 <button
                   className="text-xs font-semibold text-parcelis-green-hover"
                   type="button"
                   onClick={() => selectLoginMode(isRegistering ? "sign-in" : "register")}
                 >
-                  {isRegistering ? "Sign in" : "Create account"}
+                  {isRegistering ? "Sign in" : "Set up Parcelis"}
                 </button>
               </p>
-            )}
+            ) : isSignIn && setupStatus.isError ? (
+              <p className="mb-0 mt-10 text-center text-sm text-parcelis-gray">
+                Couldn’t check setup availability.{" "}
+                <button
+                  className="text-xs font-semibold text-parcelis-green-hover"
+                  disabled={setupStatus.isFetching}
+                  type="button"
+                  onClick={() => void setupStatus.refetch()}
+                >
+                  Retry
+                </button>
+              </p>
+            ) : null}
           </section>
         </div>
         <footer className="mt-4 w-full max-w-[33rem] self-end text-center text-xs text-parcelis-gray dark:text-white/70">
@@ -642,5 +674,13 @@ export default function LoginPage() {
         </div>
       ) : null}
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <TrpcProvider>
+      <LoginForm />
+    </TrpcProvider>
   );
 }

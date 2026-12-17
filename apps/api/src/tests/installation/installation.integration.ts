@@ -14,7 +14,7 @@ const databaseUrl = process.env.INSTALLATION_TEST_DATABASE_URL;
 if (databaseUrl) validateOutboxTestDatabaseUrl(databaseUrl, process.env.DATABASE_URL);
 
 test(
-  "account setup commits one installation identity and preserves it across clients",
+  "a new installation allows one concurrent setup and preserves its identity across clients",
   {
     skip: !databaseUrl,
     timeout: 90_000,
@@ -41,15 +41,24 @@ test(
         resetRateLimits();
       }
     });
+    const createCaller = (prisma: PrismaClient) =>
+      authRouter.createCaller({ prisma, req: { headers: {}, ip: "127.0.0.1" } } as Context);
     const register = (prisma: PrismaClient, email: string) =>
-      authRouter
-        .createCaller({ prisma, req: { headers: {}, ip: "127.0.0.1" } } as Context)
-        .register({ email, password: randomUUID() });
-    assert.equal(await first.installation.count(), 0);
+      createCaller(prisma).register({ email, password: randomUUID() });
+    const organization =
+      (await first.organization.findUnique({ where: { slug: "default" } })) ??
+      (await first.organization.create({
+        data: { name: "Default organization", slug: "default", seedKey: "parcelis-setup" },
+      }));
+    const identity = await initializeInstallationIdentity(first);
+    assert.equal(await first.organization.count(), 1);
+    assert.equal(await first.user.count(), 0);
+    assert.deepEqual(await createCaller(first).setupStatus(), { available: true });
+
     const failing = first.$extends({
       query: {
-        installation: {
-          async upsert({ args, query }) {
+        organizationMembership: {
+          async create({ args, query }) {
             await query(args);
             throw new Error("Setup failed");
           },
@@ -58,26 +67,46 @@ test(
     });
     await assert.rejects(register(failing as unknown as PrismaClient, "failed-setup@example.test"), /Setup failed/);
     assert.equal(await first.user.count(), 0);
-    assert.equal(await first.organization.count(), 0);
+    assert.deepEqual(await first.organization.findFirst(), organization);
     assert.equal(await first.outboxEvent.count(), 0);
-    assert.equal(await first.installation.count(), 0);
+    assert.deepEqual(await createCaller(first).setupStatus(), { available: true });
 
-    const accounts = await Promise.all([
+    const accounts = await Promise.allSettled([
       register(first, "first-account@example.test"),
       register(second, "second-account@example.test"),
     ]);
-    assert.equal(await first.user.count(), 2);
+    const [success] = accounts.filter((result) => result.status === "fulfilled");
+    const [failure] = accounts.filter((result) => result.status === "rejected");
+    assert.ok(success && failure);
+    assert.equal(failure.reason.code, "CONFLICT");
+    assert.equal(await first.user.count(), 1);
+    assert.equal(await first.organization.count(), 1);
     assert.equal(await first.installation.count(), 1);
-    const identity = await first.installation.findUniqueOrThrow({ where: { id: "installation" } });
+    const user = await first.user.findUniqueOrThrow({ where: { id: success.value.user.id } });
+    assert.equal(user.role, "administrator");
+    assert.equal(user.accountStatus, "pending");
+    assert.equal(user.defaultOrganizationId, organization.id);
+    assert.equal(success.value.user.organizationId, organization.id);
+    assert.equal((await first.organizationMembership.findFirstOrThrow()).role, "owner");
+    assert.equal(await first.outboxEvent.count(), 1);
     assert.match(identity.installationId, /^[0-9a-f-]{36}$/);
     assert.ok(!JSON.stringify(accounts).includes(identity.installationId));
     assert.deepEqual(await initializeInstallationIdentity(second), identity);
 
     const restarted = connect();
     try {
-      await register(restarted, "later-account@example.test");
+      assert.deepEqual(await createCaller(restarted).setupStatus(), { available: true });
+      const replacement = await register(restarted, "later-account@example.test");
+      assert.equal(replacement.user.organizationId, organization.id);
+      assert.notEqual(replacement.user.id, success.value.user.id);
+      assert.equal(await restarted.user.count(), 1);
+      const replacementUser = await restarted.user.findUniqueOrThrow({ where: { id: replacement.user.id } });
+      assert.equal(replacementUser.accountStatus, "pending");
+      assert.equal(replacementUser.role, "administrator");
+      assert.equal(replacementUser.defaultOrganizationId, organization.id);
       assert.deepEqual(await initializeInstallationIdentity(restarted), identity);
       assert.equal(await restarted.installation.count(), 1);
+      assert.equal(await restarted.organization.count(), 1);
     } finally {
       await restarted.$disconnect();
     }

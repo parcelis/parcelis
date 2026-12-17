@@ -328,6 +328,9 @@ pgAdmin is available at `http://localhost:8000` with `admin@parcelis.dev` / `par
 
 Set `SEED_ORGANIZATION_NAME` and a unique 12+ character `SEED_ADMIN_PASSWORD` (plus `SEED_ADMIN_EMAIL` if not using `admin@parcelis.dev`) before the first `pnpm db:seed`. Local use of the default `admin@parcelis.dev` requires `ENVIRONMENT=development`; other environments require an explicit `SEED_ADMIN_EMAIL`. The seed creates the local administrator account without replacing an existing password.
 
+Use **Set up Parcelis** on the sign-in page with an unseeded development database to test first-run setup.
+After browser setup, use a separate development database for seed-managed data. Each installation supports one organization.
+
 The demo organization also includes **Demo active token** and **Demo revoked token**
 for the API-token settings table, with creator, usage, expiration, and revocation
 metadata. The active example does not expire. Their random secrets are discarded;
