@@ -1,0 +1,21 @@
+apps/api/src/leases/partial-payments.ts
+  s_cd0d8932887567::t_ceec31406df6f0 18
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_cd0d8932887567::t_13ad018aa330d8 64,876-887
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ab36db890c3e270c13eb6cf7bebd21e0fc9e691f",
+  "prompts": {},
+  "sessions": {
+    "s_cd0d8932887567": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28229-9e90-7743-a117-0c50b8d07abb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
