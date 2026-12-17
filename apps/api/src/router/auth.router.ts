@@ -219,6 +219,7 @@ export const authRouter = router({
     }
 
     await ctx.prisma.$transaction(async (tx) => {
+      await lockUserIdentity(tx, verificationToken.userId);
       const usedAt = new Date();
       const consumedToken = await tx.emailVerificationToken.updateMany({
         where: { id: verificationToken.id, usedAt: null, expiresAt: { gt: usedAt } },
@@ -251,7 +252,7 @@ export const authRouter = router({
 
       const user = await ctx.prisma.user.findUnique({
         where: { email: input.email },
-        select: { id: true, email: true, accountStatus: true, defaultOrganizationId: true },
+        select: { id: true, accountStatus: true },
       });
       const token = createEmailVerificationToken();
 
@@ -260,6 +261,13 @@ export const authRouter = router({
           try {
             let shouldSendDirectly = false;
             await ctx.prisma.$transaction(async (tx) => {
+              await lockUserIdentity(tx, user.id);
+              const currentUser = await tx.user.findUnique({
+                where: { id: user.id },
+                select: { accountStatus: true, email: true, defaultOrganizationId: true },
+              });
+              if (currentUser?.accountStatus !== "pending" || currentUser.email !== input.email) return;
+
               const now = new Date();
               await tx.emailVerificationToken.deleteMany({
                 where: {
@@ -275,12 +283,12 @@ export const authRouter = router({
                 },
               });
 
-              if (user.defaultOrganizationId) {
+              if (currentUser.defaultOrganizationId) {
                 await queueNotificationEmailOutboxEvent(tx, {
-                  organizationId: user.defaultOrganizationId,
+                  organizationId: currentUser.defaultOrganizationId,
                   recipientId: user.id,
                   recipientType: "user",
-                  email: user.email,
+                  email: currentUser.email,
                   subject: "Verify your Parcelis email",
                   body: `Verify your Parcelis email: ${getEmailVerificationUrl(token)}`,
                   template: { kind: "account-verification", url: getEmailVerificationUrl(token) },
@@ -293,7 +301,7 @@ export const authRouter = router({
 
             if (shouldSendDirectly) {
               await sendVerificationEmail({
-                to: user.email,
+                to: input.email,
                 verificationUrl: getEmailVerificationUrl(token),
               });
             }

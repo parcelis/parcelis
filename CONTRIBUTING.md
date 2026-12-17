@@ -271,15 +271,17 @@ Install dependencies and run the apps on your machine with hot reload:
 ```bash
 pnpm install
 cp .env.example .env
-# Set SEED_ORGANIZATION_NAME, SEED_ADMIN_EMAIL, and a unique 12+ character SEED_ADMIN_PASSWORD in .env
 # Generate NEXTAUTH_SECRET with: openssl rand -base64 32
 docker compose -f docker-compose-dev.yml up -d
 pnpm db:generate
 pnpm db:migrate
-# Skip seeding to test first-run setup in the browser.
-pnpm db:seed
-pnpm dev
 ```
+
+Choose one setup path on a new local database.
+
+- **Browser setup** — Run `pnpm dev` and select **Set up Parcelis** on the sign-in page.
+- **Seeded setup** — Set `SEED_ORGANIZATION_NAME`, `SEED_ADMIN_EMAIL`, and a unique
+  `SEED_ADMIN_PASSWORD` of at least 12 characters in `.env`. Run `pnpm db:seed` and then `pnpm dev`.
 
 Set `NEXTAUTH_URL` in `.env` to the public browser origin (normally `http://localhost` through nginx). When using the web app's port directly, include that port. The web app forwards `/api/auth/*` to the API. NextAuth uses host-only cookies and enables Secure when `NEXTAUTH_URL` is HTTPS; the old `AUTH_COOKIE_DOMAIN`, `AUTH_COOKIE_SECURE`, and `AUTH_DISABLED` overrides are removed. Use the same private, stable `NEXTAUTH_SECRET` in the web and API processes; changing it invalidates NextAuth cookies. NextAuth JWT sessions have a seven-day rolling expiry: checking the session renews it for another seven days. There is no separate server-enforced idle timeout or database session record. Cookies from the previous session implementation require signing in again using existing credentials.
 
@@ -330,6 +332,16 @@ pgAdmin is available at `http://localhost:8000` with `admin@parcelis.dev` / `par
 Set `SEED_ORGANIZATION_NAME` and a unique 12+ character `SEED_ADMIN_PASSWORD` (plus `SEED_ADMIN_EMAIL` if not using `admin@parcelis.dev`) before the first `pnpm db:seed`. Local use of the default `admin@parcelis.dev` requires `ENVIRONMENT=development`; other environments require an explicit `SEED_ADMIN_EMAIL`. The seed creates the local administrator account without replacing an existing password.
 
 Use **Set up Parcelis** on the sign-in page with an unseeded development database to test first-run setup. The setup flow provisions one initial organization.
+
+If the pending setup administrator cannot access the address used at registration, run this from
+the repository root with `DATABASE_URL` pointing to that installation:
+
+```sh
+node --env-file-if-exists=.env packages/db/prisma/recover-setup-email.mjs old@example.com new@example.com
+```
+
+Try signing in with the corrected address and the original password, then select **Resend verification
+email**. Previous verification links expire immediately.
 
 To use seed-managed data after browser setup, stop the running `pnpm dev` process and create a separate database. Run these commands from the repository root with PostgreSQL running. Adjust the PostgreSQL user and URL if your local settings differ.
 

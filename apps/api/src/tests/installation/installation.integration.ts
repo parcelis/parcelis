@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { setTimeout } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { initializeInstallationIdentity, PrismaClient, PrismaPg, provisionSeedOrganization } from "@parcelis/db";
 import { notificationEmailJobSchema } from "@parcelis/jobs";
 import {
@@ -145,8 +149,44 @@ test(
       assert.ok(email.template?.kind === "account-verification");
       const token = new URLSearchParams(new URL(email.template.url).hash.slice(1)).get("token");
       assert.ok(token);
-      await caller.verifyEmail({ token });
+
+      const correctedEmail = "corrected-admin@example.test";
+      const recoveryScript = fileURLToPath(
+        new URL("../../../../../packages/db/prisma/recover-setup-email.mjs", import.meta.url),
+      );
+      const recoveryUrl = new URL(databaseUrl!);
+      recoveryUrl.searchParams.set("schema", isolated.schema);
+      const recover = (currentEmail: string, replacementEmail: string) =>
+        promisify(execFile)(process.execPath, [recoveryScript, currentEmail, replacementEmail], {
+          env: { ...process.env, DATABASE_URL: recoveryUrl.href },
+        });
+      await assert.rejects(recover("different@example.test", correctedEmail), /No pending browser setup matches/);
+      await recover(user.email, correctedEmail);
+      const correctedUser = await restarted.user.findUniqueOrThrow({ where: { id: user.id } });
+      assert.equal(correctedUser.email, correctedEmail);
+      assert.equal(correctedUser.accountStatus, "pending");
+      assert.equal(correctedUser.passwordHash, user.passwordHash);
+      assert.equal(correctedUser.defaultOrganizationId, organization.id);
+      assert.equal((await restarted.organizationMembership.findFirstOrThrow()).role, "owner");
+      assert.deepEqual(await caller.setupStatus(), { available: false });
+      await assert.rejects(caller.verifyEmail({ token }), { code: "BAD_REQUEST" });
+
+      await caller.requestEmailVerification({ email: correctedEmail });
+      const resendKey = { startsWith: `auth.request-email-verification:${user.id}:` };
+      let resend = await restarted.outboxEvent.findFirst({ where: { idempotencyKey: resendKey } });
+      for (let attempt = 0; !resend && attempt < 100; attempt++) {
+        await setTimeout(20);
+        resend = await restarted.outboxEvent.findFirst({ where: { idempotencyKey: resendKey } });
+      }
+      assert.ok(resend);
+      const correctedDelivery = notificationEmailJobSchema.parse(resend.payload);
+      assert.equal(correctedDelivery.email, correctedEmail);
+      assert.ok(correctedDelivery.template?.kind === "account-verification");
+      const newToken = new URLSearchParams(new URL(correctedDelivery.template.url).hash.slice(1)).get("token");
+      assert.ok(newToken);
+      await caller.verifyEmail({ token: newToken });
       assert.equal((await restarted.user.findUniqueOrThrow({ where: { id: user.id } })).accountStatus, "active");
+      await assert.rejects(recover(correctedEmail, user.email), /No pending browser setup matches/);
       assert.deepEqual(await initializeInstallationIdentity(restarted), identity);
       assert.equal(await restarted.installation.count(), 1);
       assert.equal(await restarted.organization.count(), 1);
