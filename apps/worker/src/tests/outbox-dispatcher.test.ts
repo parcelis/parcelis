@@ -5,6 +5,7 @@ import type { Queue } from "bullmq";
 import {
   dispatchOutboxEvent,
   reconcileDispatchedNotificationJobs,
+  reconcileSkippedLeaseReminderJobs,
   startOutboxDispatcher,
 } from "../outbox-dispatcher.js";
 
@@ -300,10 +301,10 @@ test("reconciles dispatched email deliveries when their BullMQ job is missing", 
   const prisma = {
     notificationDelivery: {
       findMany: async (args: {
-        where: { id: { gt: number }; status: { in: string[] }; outboxEvent: { is: { status: string } } };
+        where: { id: { gt: number }; OR: Array<{ status: { in: string[] } }>; outboxEvent: { is: { status: string } } };
         take: number;
       }) => {
-        assert.deepEqual(args.where.status.in, ["queued", "sending"]);
+        assert.deepEqual(args.where.OR[0]?.status.in, ["queued", "sending"]);
         assert.equal(args.where.outboxEvent.is.status, "dispatched");
         assert.equal(args.take, 100);
         assert.equal(args.where.id.gt, [0, 113][cursors.length]);
@@ -633,3 +634,213 @@ for (const state of ["completed", "failed", "active", "waiting", "delayed"] as c
     assert.equal(added, !active);
   });
 }
+
+test("skipped lease jobs recover only when eligible, without retrying successful or active jobs", async () => {
+  const now = new Date("2026-07-03T12:00:00Z");
+  const payload = { organizationId: 7, leaseId: 42, kind: "start", targetDate: "2026-07-10", remindOn: "2026-07-03" };
+  for (const scenario of ["restore", "disabled", "expired-window", "sent", "active", "missing"] as const) {
+    let retried = 0;
+    let added = 0;
+    const event = createEvent({
+      eventType: "lease.remind",
+      payload,
+      status: "dispatched",
+      availableAt: new Date("2026-07-03Z"),
+    });
+    const prisma = {
+      outboxEvent: { findMany: async () => [event] },
+      organization: {
+        findUnique: async () => ({
+          id: 7,
+          timeZone: "UTC",
+          leaseStartReminderDays: scenario === "disabled" ? null : 7,
+          leaseExpirationReminderDays: 30,
+        }),
+      },
+      lease: {
+        findFirst: async () => ({
+          id: 42,
+          organizationId: 7,
+          status: "scheduled",
+          termType: "fixed",
+          startsOn: new Date("2026-07-10Z"),
+          endsOn: null,
+          archivedAt: null,
+          renewal: null,
+          continueMonthToMonthAfterEnd: false,
+        }),
+      },
+    } as unknown as PrismaClient;
+    const queue = {
+      getJob: async () =>
+        scenario === "missing"
+          ? null
+          : {
+              name: "lease.remind.v1",
+              data: { ...payload, outboxEventId: event.id },
+              returnvalue: { skipped: scenario !== "sent" },
+              getState: async () => (scenario === "active" ? "active" : "completed"),
+              retry: async () => {
+                retried++;
+              },
+            },
+      add: async () => {
+        added++;
+      },
+    } as unknown as Queue;
+    await reconcileSkippedLeaseReminderJobs(
+      prisma,
+      new Map([["leasing-notifications", queue]]),
+      scenario === "expired-window" ? new Date("2026-07-05T12:00:00Z") : now,
+    );
+    assert.equal(retried, scenario === "restore" ? 1 : 0, scenario);
+    assert.equal(added, scenario === "missing" ? 1 : 0, scenario);
+  }
+});
+
+test("suppressed reminder emails recover only inside their original window and retain delivery deduplication", async () => {
+  for (const suppressed of [true, false]) {
+    let rearmed = 0;
+    let retries = 0;
+    const now = new Date();
+    const targetDate = new Date(now.getTime() + 7 * 86_400_000).toISOString().slice(0, 10);
+    const payload = {
+      organizationId: 7,
+      recipientId: 2,
+      recipientType: "organization_admin",
+      email: "admin@example.test",
+      subject: "Reminder",
+      body: "Reminder",
+      template: {
+        kind: "lease-admin-reminder",
+        reminderKind: "start",
+        propertyName: "Oak",
+        unitLabel: "2B",
+        leaseId: 42,
+        relevantDate: targetDate,
+        remindOn: now.toISOString().slice(0, 10),
+        leaseUrl: "https://example.test/leases/42",
+      },
+    };
+    const event = createEvent({ eventType: "notification.email", status: "dispatched", payload });
+    const prisma = {
+      notificationDelivery: {
+        findMany: async () => [{ id: 1, status: "failed", outboxEvent: event }],
+        updateMany: async ({ where }: { where: { status: string; lastError: string; providerMessageId: null } }) => {
+          assert.equal(where.status, "failed");
+          assert.equal(where.lastError, "Lease reminder is no longer eligible.");
+          assert.equal(where.providerMessageId, null);
+          rearmed++;
+          return { count: 1 };
+        },
+        findUnique: async () => ({ status: "queued" }),
+      },
+      organization: {
+        findUnique: async () => ({
+          id: 7,
+          timeZone: "UTC",
+          leaseStartReminderDays: suppressed ? 7 : null,
+          leaseExpirationReminderDays: 30,
+        }),
+      },
+      lease: {
+        findFirst: async () => ({
+          id: 42,
+          organizationId: 7,
+          status: "scheduled",
+          startsOn: new Date(targetDate),
+          archivedAt: null,
+        }),
+      },
+      organizationMembership: { findFirst: async () => ({ user: { email: "admin@example.test" } }) },
+    } as unknown as PrismaClient;
+    const queue = {
+      getJob: async () => ({
+        name: "notification.email.v1",
+        data: { organizationId: 7, outboxEventId: event.id, outboxEventCreatedAt: event.createdAt.toISOString() },
+        getState: async () => "completed",
+        retry: async () => {
+          retries++;
+        },
+      }),
+    } as unknown as Queue;
+    await reconcileDispatchedNotificationJobs(prisma, new Map([["account-notifications", queue]]));
+    assert.equal(rearmed, suppressed ? 1 : 0);
+    assert.equal(retries, suppressed ? 1 : 0);
+  }
+});
+
+test("a blocked reminder recovery neither blocks polling and heartbeats nor starts overlapping scans", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 0 });
+  let polls = 0;
+  let heartbeats = 0;
+  let scans = 0;
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const prisma = {
+    outboxEvent: {
+      findMany: async ({ where }: { where: { eventType?: string } }) => {
+        if (where.eventType === "lease.remind") {
+          scans++;
+          await blocked;
+        } else polls++;
+        return [];
+      },
+    },
+    notificationDelivery: { findMany: async () => [] },
+  } as unknown as PrismaClient;
+  const stop = startOutboxDispatcher(prisma, new Map([["leasing-notifications", {} as Queue]]), async () => {
+    heartbeats++;
+  });
+  try {
+    await new Promise(setImmediate);
+    for (let second = 0; second < 65; second++) {
+      t.mock.timers.tick(1_000);
+      await new Promise(setImmediate);
+    }
+    assert.equal(polls, 66);
+    assert.equal(scans, 1);
+    assert.equal(heartbeats, 5);
+  } finally {
+    release();
+    await new Promise(setImmediate);
+    await stop();
+  }
+});
+
+test("pending v1 reminder emails without remindOn still dispatch after upgrade", async () => {
+  const event = createEvent({
+    eventType: "notification.email",
+    idempotencyKey: "lease-reminder:42:start:2026-07-10:2026-07-03:user:12",
+    payload: {
+      organizationId: 7,
+      recipientId: 12,
+      recipientType: "organization_admin",
+      email: "admin@example.test",
+      subject: "Reminder",
+      body: "Reminder",
+      template: {
+        kind: "lease-admin-reminder",
+        reminderKind: "start",
+        propertyName: "Oak",
+        unitLabel: "2B",
+        leaseId: 42,
+        relevantDate: "2026-07-10",
+        leaseUrl: "https://example.test/leases/42",
+      },
+    },
+  });
+  const { prisma, getEvent } = createPrisma(event);
+  let queued = 0;
+  const queue = {
+    add: async (name: string) => {
+      assert.equal(name, "notification.email.v1");
+      queued++;
+    },
+  } as unknown as Queue;
+  await dispatchOutboxEvent(prisma, new Map([["account-notifications", queue]]), event);
+  assert.equal(queued, 1);
+  assert.equal(getEvent().status, "dispatched");
+});

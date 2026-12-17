@@ -11,6 +11,13 @@ import {
 import { createHash } from "node:crypto";
 import {
   getNotificationEmailJobReference,
+  resolveLeaseReminderEmailSchedule,
+  isLeaseReminderEligibleNow,
+  leaseReminderJobSchema,
+  leaseReminderJobName,
+  LEASE_REMINDER_GRACE_DAYS,
+  LEASE_REMINDER_SUPPRESSED_ERROR,
+  notificationEmailOutboxPayloadSchema,
   getOutboxEventContract,
   getOutboxEventJobId,
   getWebhookJobId,
@@ -22,6 +29,7 @@ import {
   workerHeartbeatIntervalMs,
 } from "@parcelis/jobs";
 import type { Queue } from "bullmq";
+import { verifyQueuedLeaseReminderEligibility } from "./lease-reminders.js";
 
 // Interval in milliseconds between polling for available outbox events.
 const pollIntervalMs = 1_000;
@@ -194,6 +202,64 @@ export async function reconcileDispatchedWebhookJobs(prisma: PrismaClient, queue
   }
 }
 
+export async function reconcileSkippedLeaseReminderJobs(
+  prisma: PrismaClient,
+  queues: Map<string, Queue>,
+  now = new Date(),
+) {
+  const queue = queues.get(queueNames.leasingNotifications);
+  if (!queue) return;
+  let lastId = 0;
+  while (true) {
+    const events = await prisma.outboxEvent.findMany({
+      where: {
+        id: { gt: lastId },
+        eventType: outboxEventTypes.leaseReminder,
+        status: OutboxEventStatus.dispatched,
+        availableAt: { gte: new Date(now.getTime() - (LEASE_REMINDER_GRACE_DAYS + 2) * 86_400_000), lte: now },
+      },
+      orderBy: { id: "asc" },
+      take: notificationRecoveryBatchSize,
+    });
+    for (const event of events) {
+      lastId = event.id;
+      try {
+        const { jobData, jobId } = getOutboxJob(event);
+        const payload = leaseReminderJobSchema.parse(jobData);
+        const job = await queue.getJob(jobId);
+        const state = job ? await job.getState() : null;
+        const matches =
+          job && getOutboxJobFingerprint(job.name, job.data) === getOutboxJobFingerprint(leaseReminderJobName, payload);
+        if (state === "active" || (matches && (state !== "completed" || job?.returnvalue?.skipped !== true))) continue;
+        const [organization, lease] = await Promise.all([
+          prisma.organization.findUnique({
+            where: { id: event.organizationId },
+            select: {
+              id: true,
+              timeZone: true,
+              leaseStartReminderDays: true,
+              leaseExpirationReminderDays: true,
+            },
+          }),
+          prisma.lease.findFirst({
+            where: { id: payload.leaseId, organizationId: event.organizationId },
+            include: { renewal: { select: { id: true } } },
+          }),
+        ]);
+        if (!isLeaseReminderEligibleNow(lease, organization, payload, now)) continue;
+        if (job && matches) await job.retry("completed", { resetAttemptsMade: true, resetAttemptsStarted: true });
+        else {
+          if (job) await job.remove();
+          await queue.add(leaseReminderJobName, payload, { jobId, ...jobRetryOptions });
+        }
+      } catch (error) {
+        console.error(`[parcelis] Could not recover lease reminder ${event.id}: ${getErrorMessage(error)}`);
+      }
+    }
+    if (events.length < notificationRecoveryBatchSize) break;
+  }
+}
+
 export async function reconcileDispatchedNotificationJobs(prisma: PrismaClient, queues: Map<string, Queue>) {
   let lastDeliveryId = 0;
 
@@ -201,7 +267,15 @@ export async function reconcileDispatchedNotificationJobs(prisma: PrismaClient, 
     const deliveries = await prisma.notificationDelivery.findMany({
       where: {
         id: { gt: lastDeliveryId },
-        status: { in: [NotificationDeliveryStatus.queued, NotificationDeliveryStatus.sending] },
+        OR: [
+          { status: { in: [NotificationDeliveryStatus.queued, NotificationDeliveryStatus.sending] } },
+          {
+            status: NotificationDeliveryStatus.failed,
+            lastError: LEASE_REMINDER_SUPPRESSED_ERROR,
+            providerMessageId: null,
+            failedAt: { gte: new Date(Date.now() - (LEASE_REMINDER_GRACE_DAYS + 2) * 86_400_000) },
+          },
+        ],
         outboxEvent: { is: { status: OutboxEventStatus.dispatched } },
       },
       include: { outboxEvent: true },
@@ -218,6 +292,29 @@ export async function reconcileDispatchedNotificationJobs(prisma: PrismaClient, 
 
       try {
         const event = delivery.outboxEvent;
+        if (delivery.status === NotificationDeliveryStatus.failed) {
+          const payload = resolveLeaseReminderEmailSchedule(
+            notificationEmailOutboxPayloadSchema.parse(event.payload),
+            event.idempotencyKey,
+          );
+          if (
+            payload.template?.kind !== "lease-admin-reminder" ||
+            payload.organizationId !== event.organizationId ||
+            !(await verifyQueuedLeaseReminderEligibility(prisma, payload))
+          )
+            continue;
+          const restored = await prisma.notificationDelivery.updateMany({
+            where: {
+              id: delivery.id,
+              organizationId: event.organizationId,
+              status: NotificationDeliveryStatus.failed,
+              lastError: LEASE_REMINDER_SUPPRESSED_ERROR,
+              providerMessageId: null,
+            },
+            data: { status: NotificationDeliveryStatus.queued, failedAt: null, lastError: null },
+          });
+          if (restored.count !== 1) continue;
+        }
         const { contract, jobData } = getOutboxJob(event);
         const queue = queues.get(contract.queueName);
 
@@ -285,6 +382,7 @@ export function startOutboxDispatcher(
 ) {
   let stopped = false;
   let dispatchInProgress = false;
+  let recoveryInProgress: Promise<void> | null = null;
   let nextNotificationRecoveryAt = 0;
   let nextHeartbeatAt = 0;
   let heartbeatInProgress = false;
@@ -309,11 +407,21 @@ export function startOutboxDispatcher(
         }
       }
 
-      if (Date.now() >= nextNotificationRecoveryAt) {
+      if (!recoveryInProgress && Date.now() >= nextNotificationRecoveryAt) {
         nextNotificationRecoveryAt = Date.now() + notificationRecoveryIntervalMs;
-        const webhookQueue = queues.get(queueNames.webhooks);
-        if (webhookQueue) await reconcileDispatchedWebhookJobs(prisma, webhookQueue);
-        await reconcileDispatchedNotificationJobs(prisma, queues);
+        recoveryInProgress = Promise.resolve()
+          .then(async () => {
+            const webhookQueue = queues.get(queueNames.webhooks);
+            if (webhookQueue) await reconcileDispatchedWebhookJobs(prisma, webhookQueue);
+            await reconcileSkippedLeaseReminderJobs(prisma, queues);
+            await reconcileDispatchedNotificationJobs(prisma, queues);
+          })
+          .catch((error) => {
+            console.error(`[parcelis] Outbox recovery failed: ${getErrorMessage(error)}`);
+          })
+          .finally(() => {
+            recoveryInProgress = null;
+          });
       }
       if (onSuccessfulPoll && !heartbeatInProgress && Date.now() >= nextHeartbeatAt) {
         nextHeartbeatAt = Date.now() + workerHeartbeatIntervalMs;
@@ -352,7 +460,7 @@ export function startOutboxDispatcher(
     stopped = true;
     clearInterval(timer);
 
-    while (dispatchInProgress) {
+    while (dispatchInProgress || recoveryInProgress) {
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
   };
