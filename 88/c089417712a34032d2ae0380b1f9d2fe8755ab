@@ -1,0 +1,23 @@
+tests/e2e/tenant-lease-links.spec.ts
+  s_cd0d8932887567::t_dada047c3a991e 227-264
+apps/web/app/(authenticated)/leases/components/lease-operation-drawer.tsx
+  s_cd0d8932887567::t_93a024e394eb87 119,175-176,184-186
+apps/api/src/tests/leases/lease-lifecycle.router.test.ts
+  s_cd0d8932887567::t_93a024e394eb87 47-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "88c089417712a34032d2ae0380b1f9d2fe8755ab",
+  "prompts": {},
+  "sessions": {
+    "s_cd0d8932887567": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28229-9e90-7743-a117-0c50b8d07abb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
