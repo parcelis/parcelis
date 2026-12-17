@@ -1,0 +1,20 @@
+.gitleaksignore
+  s_cd0d8932887567::t_9361e6d4bea4fb 39
+  s_cd0d8932887567::t_ff167281da8260 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1b6b722ace78739c91dc3fad67b02f1981fb6c7b",
+  "prompts": {},
+  "sessions": {
+    "s_cd0d8932887567": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28229-9e90-7743-a117-0c50b8d07abb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
