@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { initializeInstallationIdentity, PrismaClient, PrismaPg } from "@parcelis/db";
+import { notificationEmailJobSchema } from "@parcelis/jobs";
 import {
   createIsolatedTestSchema,
   validateOutboxTestDatabaseUrl,
@@ -76,12 +77,17 @@ test(
       releaseSetupReads = resolve;
     });
     let setupReadsRemaining = 2;
-    const synchronizeSetupRead = (prisma: PrismaClient) =>
-      prisma.$extends({
+    const synchronizeSetupRead = (prisma: PrismaClient) => {
+      let isPreflightRead = true;
+      return prisma.$extends({
         query: {
           user: {
             async findMany({ args, query }) {
               const users = await query(args);
+              if (isPreflightRead) {
+                isPreflightRead = false;
+                return users;
+              }
               // This is the final setup read before registration can write.
               setupReadsRemaining -= 1;
               if (setupReadsRemaining === 0) releaseSetupReads();
@@ -91,12 +97,14 @@ test(
           },
         },
       }) as unknown as PrismaClient;
+    };
     const accounts = await Promise.allSettled([
       register(synchronizeSetupRead(first), "first-account@example.test"),
       register(synchronizeSetupRead(second), "second-account@example.test"),
     ]);
     const [success] = accounts.filter((result) => result.status === "fulfilled");
     const [failure] = accounts.filter((result) => result.status === "rejected");
+    assert.equal(setupReadsRemaining, 0);
     assert.ok(success && failure);
     assert.equal(failure.reason.code, "CONFLICT");
     assert.equal(await first.user.count(), 1);
@@ -115,15 +123,19 @@ test(
 
     const restarted = connect();
     try {
-      assert.deepEqual(await createCaller(restarted).setupStatus(), { available: true });
-      const replacement = await register(restarted, "later-account@example.test");
-      assert.equal(replacement.user.organizationId, organization.id);
-      assert.notEqual(replacement.user.id, success.value.user.id);
+      const caller = createCaller(restarted);
+      assert.deepEqual(await caller.setupStatus(), { available: false });
+      await assert.rejects(register(restarted, "later-account@example.test"), { code: "CONFLICT" });
       assert.equal(await restarted.user.count(), 1);
-      const replacementUser = await restarted.user.findUniqueOrThrow({ where: { id: replacement.user.id } });
-      assert.equal(replacementUser.accountStatus, "pending");
-      assert.equal(replacementUser.role, "administrator");
-      assert.equal(replacementUser.defaultOrganizationId, organization.id);
+      assert.deepEqual(await restarted.user.findUniqueOrThrow({ where: { id: user.id } }), user);
+      assert.equal(await restarted.outboxEvent.count(), 1);
+      const email = notificationEmailJobSchema.parse((await restarted.outboxEvent.findFirstOrThrow()).payload);
+      assert.equal(email.email, user.email);
+      assert.ok(email.template?.kind === "account-verification");
+      const token = new URLSearchParams(new URL(email.template.url).hash.slice(1)).get("token");
+      assert.ok(token);
+      await caller.verifyEmail({ token });
+      assert.equal((await restarted.user.findUniqueOrThrow({ where: { id: user.id } })).accountStatus, "active");
       assert.deepEqual(await initializeInstallationIdentity(restarted), identity);
       assert.equal(await restarted.installation.count(), 1);
       assert.equal(await restarted.organization.count(), 1);

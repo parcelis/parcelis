@@ -76,6 +76,11 @@ const firstRunSetupClosedError = new TRPCError({
   message: "This installation is already set up. Sign in with an existing account.",
 });
 
+async function getPublicFirstRunSetup(prisma: Prisma.TransactionClient) {
+  const setup = await getFirstRunSetup(prisma);
+  return setup?.pendingAdministratorId ? null : setup;
+}
+
 async function getAccountEmailOrganization(
   tx: Prisma.TransactionClient,
   user: { id: number; defaultOrganizationId: number | null },
@@ -99,20 +104,22 @@ async function getAccountEmailOrganization(
 
 export const authRouter = router({
   setupStatus: publicProcedure.query(async ({ ctx }) => ({
-    available: Boolean(await getFirstRunSetup(ctx.prisma)),
+    available: Boolean(await getPublicFirstRunSetup(ctx.prisma)),
   })),
 
   register: publicProcedure.input(authRegisterInputSchema).mutation(async ({ ctx, input }) => {
     const rateLimitKey = getLoginRateLimitKey(ctx.req.ip, input.email);
     consumeLoginRateLimit(rateLimitKey);
     consumeRegistrationRateLimit(ctx.req.ip);
+    if (!(await getPublicFirstRunSetup(ctx.prisma))) throw firstRunSetupClosedError;
+    consumeEmailSendRateLimit(getEmailSendRateLimitKey(ctx.req.ip));
     const passwordHash = await hashPassword(input.password);
     let user;
     const verificationToken = createEmailVerificationToken();
     try {
       user = await ctx.prisma.$transaction(
         async (tx) => {
-          const setup = await getFirstRunSetup(tx);
+          const setup = await getPublicFirstRunSetup(tx);
           if (!setup) throw firstRunSetupClosedError;
 
           if (input.setupMode === "fresh" && setup.organizationId !== null) {
@@ -137,10 +144,6 @@ export const authRouter = router({
             }
           }
 
-          consumeEmailSendRateLimit(getEmailSendRateLimitKey(ctx.req.ip));
-          if (setup.pendingAdministratorId) {
-            await tx.user.delete({ where: { id: setup.pendingAdministratorId } });
-          }
           const createdUser = await tx.user.create({
             data: { email: input.email, passwordHash, accountStatus: "pending", role: "administrator" },
             select: { id: true, email: true },

@@ -4,8 +4,9 @@ import { randomUUID } from "node:crypto";
 import test, { mock } from "node:test";
 import { TRPCError } from "@trpc/server";
 import { getEmailTransporter, resetEmailTransporter } from "@parcelis/email";
+import argon2 from "argon2";
 import { hashEmailVerificationToken, hashPassword, hashPasswordResetToken } from "../../modules/auth";
-import { resetRateLimits } from "../../modules/login-rate-limit";
+import { consumeEmailSendRateLimit, getEmailSendRateLimitKey, resetRateLimits } from "../../modules/login-rate-limit";
 import type { Installation, Prisma, PrismaClient } from "@parcelis/db";
 import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
@@ -643,22 +644,26 @@ test("first-run registration creates a pending installation administrator and on
   assert.match(payload.body, /mode=verify/);
   assert.equal(payload.template.kind, "account-verification");
   assert.match(payload.template.url, /mode=verify/);
-  assert.deepEqual(await caller.auth.setupStatus(), { available: true });
-  const secondEmail = fixtureEmail("second");
-  const replacement = await caller.auth.register({ email: secondEmail, password: fixtureValue("second-account") });
-  assert.notEqual(replacement.user.id, registered.user.id);
+  assert.deepEqual(await caller.auth.setupStatus(), { available: false });
+  for (const email of [newEmail, fixtureEmail("second")]) {
+    await assert.rejects(caller.auth.register({ email, password: fixtureValue("second-account") }), {
+      code: "CONFLICT",
+    });
+  }
   assert.equal(state.users.length, 1);
-  assert.equal(state.users[0]?.id, replacement.user.id);
-  assert.equal(state.users[0]?.email, secondEmail);
+  assert.equal(state.users[0]?.id, registered.user.id);
+  assert.equal(state.users[0]?.email, newEmail);
+  assert.equal(state.tokens.length, 1);
   assert.equal(state.organizations.length, 1);
-  assert.equal(state.outboxEvents.length, 2);
+  assert.equal(state.outboxEvents.length, 1);
   assert.equal(state.installation.record!.installationId, identity.installationId);
   for (const [model, records] of Object.entries(state.demoRecords)) {
     assert.equal(records.length, 0, `Normal registration must leave ${model} empty.`);
   }
 });
 
-test("a preexisting organization prevents public setup", async () => {
+test("a preexisting organization prevents public setup before password hashing", async (t) => {
+  const hash = t.mock.method(argon2, "hash");
   const state = createPrisma();
   state.organizations.push({ id: 1, seedKey: "parcelis-demo" });
   const caller = createCaller(state.prisma);
@@ -667,8 +672,23 @@ test("a preexisting organization prevents public setup", async () => {
   await assert.rejects(caller.auth.register({ email: fixtureEmail("admin"), password: fixtureValue("account") }), {
     code: "CONFLICT",
   });
+  assert.equal(hash.mock.callCount(), 0);
   assert.equal(state.users.length, 0);
   assert.equal(state.outboxEvents.length, 0);
+});
+
+test("an exhausted email-send budget prevents registration before password hashing", async (t) => {
+  const hash = t.mock.method(argon2, "hash");
+  const state = createPrisma();
+  const caller = createCaller(state.prisma);
+  const key = getEmailSendRateLimitKey("127.0.0.1");
+  for (let attempt = 0; attempt < 5; attempt += 1) consumeEmailSendRateLimit(key);
+
+  await assert.rejects(caller.auth.register({ email: fixtureEmail("admin"), password: fixtureValue("account") }), {
+    code: "TOO_MANY_REQUESTS",
+  });
+  assert.equal(hash.mock.callCount(), 0);
+  assert.equal(state.users.length, 0);
 });
 
 test("registration attempts from one IP share a limit across emails when setup is closed", async () => {
@@ -804,7 +824,7 @@ test("fresh registration preserves the pending account and its records after dem
 
   await assert.rejects(
     caller.auth.register({ email: fixtureEmail("fresh"), password: fixtureValue("fresh-account"), setupMode: "fresh" }),
-    { code: "PRECONDITION_FAILED", message: /use a separate installation with an empty database/ },
+    { code: "CONFLICT" },
   );
 
   assert.deepEqual({ users, tokens, organizations, demoRecords, outboxEvents }, before);
