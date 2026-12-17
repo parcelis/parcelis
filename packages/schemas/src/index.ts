@@ -365,7 +365,6 @@ export const updateRolePermissionsInputSchema = z
   });
 
 export const organizationMemberRoleSchema = z.enum(["owner", "administrator", "member"]);
-export const updateOrganizationLeasingSettingsInputSchema = z.object({ allowPartialPayments: z.boolean() }).strict();
 export const switchOrganizationInputSchema = z.object({ organizationId: idSchema });
 export const organizationAddressSchema = z.object({
   line1: z.string().trim().max(255).optional(),
@@ -387,6 +386,19 @@ export const organizationTimeZoneSchema = z
       return false;
     }
   }, "Select a valid timezone.");
+export const DEFAULT_LEASE_START_REMINDER_DAYS = 7;
+export const DEFAULT_LEASE_EXPIRATION_REMINDER_DAYS = 30;
+export const leaseReminderLeadDaysSchema = z.number().int().min(1).max(365).nullable();
+export const updateOrganizationLeasingSettingsInputSchema = z
+  .object({
+    allowPartialPayments: z.boolean().optional(),
+    leaseStartReminderDays: leaseReminderLeadDaysSchema.optional(),
+    leaseExpirationReminderDays: leaseReminderLeadDaysSchema.optional(),
+  })
+  .strict()
+  .refine((input) => Object.values(input).some((value) => value !== undefined), "Change at least one leasing setting.");
+export type UpdateOrganizationLeasingSettingsInput = z.infer<typeof updateOrganizationLeasingSettingsInputSchema>;
+
 export const updateOrganizationInputSchema = z.object({
   name: z.string().trim().min(2).max(100),
   slug: z

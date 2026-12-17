@@ -1,6 +1,7 @@
 import { ActivitySubjectType, LeaseStatus, Prisma, type PrismaClient } from "@parcelis/db";
-import { getCalendarDate, leaseReconciliationJobName } from "@parcelis/jobs";
+import { getCalendarDate, leaseReconciliationJobName, syncLeaseReminders } from "@parcelis/jobs";
 import type { Queue } from "bullmq";
+import { reconcileLeaseReminders } from "./lease-reminders.js";
 
 const reconciliationIntervalMs = 5 * 60_000;
 const scheduledReconciliationIntervalMs = 60_000;
@@ -113,6 +114,7 @@ export async function endExpiredLease(prisma: PrismaClient, organizationId: numb
               metadata: { previousStatus: lease.status, nextStatus: LeaseStatus.ended },
             },
           });
+          await syncLeaseReminders(tx, { organizationId, leaseId, now });
           return true;
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -185,6 +187,10 @@ export async function activateScheduledLease(
             });
           }
 
+          if (occupiedLease) {
+            await syncLeaseReminders(tx, { organizationId, leaseId: occupiedLease.id, now });
+          }
+
           const updated = await tx.lease.updateMany({
             where: { id: leaseId, organizationId, status: LeaseStatus.scheduled },
             data: { status: LeaseStatus.active },
@@ -210,6 +216,7 @@ export async function activateScheduledLease(
               },
             },
           });
+          await syncLeaseReminders(tx, { organizationId, leaseId, now });
           return true;
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -283,8 +290,9 @@ export async function reconcileLeaseLifecycle(prisma: PrismaClient, now = new Da
         );
       }
     }
-    if (leases.length < batchSize) return;
+    if (leases.length < batchSize) break;
   }
+  await reconcileLeaseReminders(prisma, now);
 }
 
 export function startLeaseReconciler(prisma: PrismaClient, queue: Queue) {

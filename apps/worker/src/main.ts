@@ -6,6 +6,8 @@ import {
   leaseActivationJobSchema,
   leaseExpirationJobName,
   leaseExpirationJobSchema,
+  leaseReminderJobName,
+  leaseReminderJobSchema,
   leaseReconciliationJobName,
   notificationEmailJobName,
   queueNames,
@@ -20,7 +22,7 @@ import {
   workerHeartbeatIntervalMs,
   webhookDeliveryJobName,
 } from "@parcelis/jobs";
-import { UnrecoverableError, Worker } from "bullmq";
+import { DelayedError, UnrecoverableError, Worker } from "bullmq";
 import {
   activateScheduledLease,
   endExpiredLease,
@@ -30,6 +32,7 @@ import {
   startLeaseReconciler,
 } from "./lease-activation.js";
 import { startOutboxDispatcher } from "./outbox-dispatcher.js";
+import { processLeaseReminder } from "./lease-reminders.js";
 import { processQueuedNotificationEmail } from "./processors/notification-email.processor.js";
 import { processEmailHealthJob } from "./processors/email-health.processor.js";
 import { processQueuedWebhook } from "./processors/webhook.processor.js";
@@ -92,6 +95,15 @@ const leaseActivationWorker = new Worker(
         }
         throw error;
       }
+    }
+    if (job.name === leaseReminderJobName) {
+      const payload = leaseReminderJobSchema.parse(job.data);
+      const result = await processLeaseReminder(prisma, payload);
+      if ("retryAt" in result && result.retryAt && job.token) {
+        await job.moveToDelayed(Math.max(result.retryAt.getTime(), Date.now() + 1_000), job.token);
+        throw new DelayedError();
+      }
+      return result;
     }
     if (job.name !== leaseActivationJobName) {
       throw new Error(`Unsupported lease activation job: ${job.name}.`);

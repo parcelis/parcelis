@@ -29,10 +29,25 @@ function createDatabase(input: {
 }) {
   let status = input.status ?? "scheduled";
   let previousStatus: string | null = input.occupiedLeaseId ? (input.previousStatus ?? "active") : null;
+  const reminderCleanups: unknown[] = [];
   let occupiedUnits = input.occupiedLeaseId ? 1 : 0;
   const activity: Array<{ subjectId: number; action: string }> = [];
   const activationMetadata: unknown[] = [];
   const tx = {
+    organization: {
+      findUnique: async () => ({
+        id: 7,
+        timeZone: "UTC",
+        leaseStartReminderDays: null,
+        leaseExpirationReminderDays: null,
+      }),
+    },
+    outboxEvent: {
+      deleteMany: async (args: unknown) => {
+        reminderCleanups.push(args);
+      },
+      createMany: async () => {},
+    },
     activityEvent: {
       create: async ({ data }: { data: { subjectId: number; action: string; metadata?: unknown } }) => {
         activity.push({ subjectId: data.subjectId, action: data.action });
@@ -101,8 +116,9 @@ function createDatabase(input: {
       findMany: async ({
         where,
       }: {
-        where: { status: string | { in: string[] }; startsOn?: { lt: Date }; endsOn?: { lt: Date } };
+        where: { status?: string | { in: string[] }; startsOn?: { lt: Date }; endsOn?: { lt: Date }; OR?: unknown[] };
       }) => {
+        if (where.OR) return [];
         if (typeof where.status === "object") {
           return previousStatus === "active" && input.previousEndsOn && input.previousEndsOn < where.endsOn!.lt
             ? [{ id: input.occupiedLeaseId, organizationId: 7 }]
@@ -117,6 +133,7 @@ function createDatabase(input: {
     current: () => ({ status, occupiedUnits }),
     previous: () => previousStatus,
     activity: () => activity,
+    reminderCleanups: () => reminderCleanups,
     activationMetadata: () => activationMetadata,
   };
 }
@@ -161,13 +178,14 @@ test("an occupied unit keeps the lease scheduled for recovery", async () => {
 });
 
 test("activation ends an expired predecessor and transfers occupancy", async () => {
-  const { prisma, current, previous, activity } = createDatabase({
+  const { prisma, current, previous, activity, reminderCleanups } = createDatabase({
     startsOn: new Date("2026-10-01T00:00:00.000Z"),
     occupiedLeaseId: 30,
     previousEndsOn: new Date("2026-09-30T00:00:00.000Z"),
   });
   assert.equal(await activateScheduledLease(prisma, 7, 9, new Date("2026-10-01T12:00:00.000Z")), true);
   assert.equal(previous(), "ended");
+  assert.ok(reminderCleanups().some((args) => JSON.stringify(args).includes("lease:30:reminder:")));
   assert.deepEqual(current(), { status: "active", occupiedUnits: 1 });
   assert.deepEqual(activity(), [
     { subjectId: 30, action: "lease.expired" },
@@ -176,7 +194,7 @@ test("activation ends an expired predecessor and transfers occupancy", async () 
 });
 
 test("activation ends an expired predecessor on notice", async () => {
-  const { prisma, current, previous } = createDatabase({
+  const { prisma, current, previous, reminderCleanups } = createDatabase({
     startsOn: new Date("2026-10-02T00:00:00.000Z"),
     occupiedLeaseId: 30,
     previousStatus: "notice",
@@ -184,6 +202,7 @@ test("activation ends an expired predecessor on notice", async () => {
   });
   assert.equal(await activateScheduledLease(prisma, 7, 9, new Date("2026-10-02T12:00:00.000Z")), true);
   assert.equal(previous(), "ended");
+  assert.ok(reminderCleanups().some((args) => JSON.stringify(args).includes("lease:30:reminder:")));
   assert.deepEqual(current(), { status: "active", occupiedUnits: 1 });
 });
 
@@ -328,13 +347,14 @@ test("reconciliation activates a due lease after a missing queue delivery", asyn
 });
 
 test("reconciliation ends a predecessor before activating its successor", async () => {
-  const { prisma, current, previous } = createDatabase({
+  const { prisma, current, previous, reminderCleanups } = createDatabase({
     startsOn: new Date("2026-10-01T00:00:00.000Z"),
     occupiedLeaseId: 30,
     previousEndsOn: new Date("2026-09-30T00:00:00.000Z"),
   });
   await reconcileLeaseLifecycle(prisma, new Date("2026-10-01T12:00:00.000Z"));
   assert.equal(previous(), "ended");
+  assert.ok(reminderCleanups().some((args) => JSON.stringify(args).includes("lease:30:reminder:")));
   assert.deepEqual(current(), { status: "active", occupiedUnits: 1 });
 });
 

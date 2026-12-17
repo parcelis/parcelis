@@ -1,6 +1,6 @@
 import { requireAvailableLeaseUnit } from "../units/unit-lifecycle";
 import { ActivitySubjectType, Prisma } from "@parcelis/db";
-import { getCalendarDate } from "@parcelis/jobs";
+import { getCalendarDate, syncLeaseReminders } from "@parcelis/jobs";
 import {
   hasInvoicePaymentHistory,
   leaseByIdInputSchema,
@@ -157,6 +157,7 @@ export const leaseOperationsRouter = router({
             previousContinueMonthToMonthAfterEnd: lease.continueMonthToMonthAfterEnd,
             continueMonthToMonthAfterEnd: input.continueMonthToMonthAfterEnd,
           });
+          await syncLeaseReminders(tx, { organizationId: lease.organizationId, leaseId: lease.id });
           return { id: lease.id };
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -254,6 +255,7 @@ export const leaseOperationsRouter = router({
           await tx.lease.update({ where: { id: lease.id }, data: { revision: { increment: 1 } } });
           await event(tx, lease, ctx.user, "lease.renewal_started", { renewalId: renewal.id });
           await event(tx, { ...lease, id: renewal.id }, ctx.user, "lease.created", { renewedFromId: lease.id });
+          await syncLeaseReminders(tx, { organizationId, leaseId: lease.id });
           return renewal;
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -371,6 +373,7 @@ export const leaseOperationsRouter = router({
             finalPeriodPolicy: input.finalPeriodPolicy,
             voidedInvoiceIds: futureInvoices.map(({ id }) => id),
           });
+          await syncLeaseReminders(tx, { organizationId, leaseId: lease.id });
           return { id: lease.id };
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
