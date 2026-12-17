@@ -1,0 +1,70 @@
+packages/db/prisma/migrations/20261216000000_enable_first_run_account_setup/migration.sql
+  s_645ed00aa4c8e9::t_c62c8eccd4e522 1-17
+README.md
+  s_645ed00aa4c8e9::t_83a70f18875b89 181
+packages/db/prisma/seed.mjs
+  s_166970185b9938::t_61792fcaa647bd 289-291,296
+  s_166970185b9938::t_f23f25a73a60d2 6,304-307
+packages/db/src/installation.ts
+  s_166970185b9938::t_433ac177b9d903 9,11-32
+  s_645ed00aa4c8e9::t_c62c8eccd4e522 7-8,10,33-34
+  s_645ed00aa4c8e9::t_47a688522cac67 6
+packages/db/src/index.ts
+  s_166970185b9938::t_f23f25a73a60d2 8
+packages/db/src/seed-provisioning.ts
+  s_166970185b9938::t_f23f25a73a60d2 1-92
+CONTRIBUTING.md
+  s_645ed00aa4c8e9::t_83a70f18875b89 331-333
+apps/web/app/login/page.tsx
+  s_645ed00aa4c8e9::t_e02183845d0eed 9-10,13,147-153,230,259-262,360,614,616,622,625-637
+  s_645ed00aa4c8e9::t_7680802b3eb5fc 361,374-376,450-455
+  s_645ed00aa4c8e9::t_373d91d52daa38 15,61,679-684
+  s_645ed00aa4c8e9::t_42b40ef3cdb6e1 685-686
+apps/api/src/router/auth.router.ts
+  s_166970185b9938::t_da668c1a2b251e 107,117-119
+  s_645ed00aa4c8e9::t_7680802b3eb5fc 100,102,111-112,115-116,120-137,139-151,153-162,164-168,382-389
+  s_645ed00aa4c8e9::t_47a688522cac67 15,101,113
+  s_645ed00aa4c8e9::t_d77a0c796f3ae3 73,114,171
+  s_645ed00aa4c8e9::t_c62c8eccd4e522 74-77,103,138,170
+apps/api/src/tests/auth/email-verification.router.test.ts
+  s_166970185b9938::t_2d6420e937613e 635-636,640
+  s_166970185b9938::t_b348587388bf4f 182-188
+  s_166970185b9938::t_fe843f0c66ffb4 82,172-178
+  s_645ed00aa4c8e9::t_852345d4a3665e 130,170,179,192-193,506,579,591,598-602,638,641,649-661,680
+  s_166970185b9938::t_b1529dcff120f5 131,138-153,171,180-181,189-191
+  s_166970185b9938::t_f66329e045372d 634,637,639,642
+packages/db/prisma/migrations/20260718010000_track_fresh_account_setup/migration.sql
+  s_645ed00aa4c8e9::t_c62c8eccd4e522 1-12
+apps/web/components/api-client.ts
+  s_645ed00aa4c8e9::t_e02183845d0eed 57
+apps/api/src/tests/installation/installation.integration.ts
+  s_166970185b9938::t_f6ec3e696ac224 98-106,109
+  s_645ed00aa4c8e9::t_373d91d52daa38 44-45,54-57,60-61,70,72,74,78-83,85-91
+  s_645ed00aa4c8e9::t_2efa8805bbe6ec 17,53
+  s_645ed00aa4c8e9::t_7680802b3eb5fc 47
+  s_166970185b9938::t_3379d177f74ba5 48-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "642e89cdf689cfd899391d06dea22dbfd06f9361",
+  "prompts": {},
+  "sessions": {
+    "s_166970185b9938": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "efa2774d-5d8f-4ec3-aa1e-2349367e7efd",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    },
+    "s_645ed00aa4c8e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a280f1-8521-7261-9583-162255c4d3c0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
