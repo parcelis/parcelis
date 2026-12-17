@@ -1,0 +1,23 @@
+apps/api/src/tests/auth/email-verification.router.test.ts
+  s_a526b1f885da77::t_6ba824241505d4 171-182,794-810
+  s_a526b1f885da77::t_b94732d644f17d 811-812
+apps/api/src/router/auth.router.ts
+  s_a526b1f885da77::t_6ba824241505d4 118-121,128-133,136-139
+  s_a526b1f885da77::t_98af4978c1d82c 122-127,134-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "597e47b7a73e5779d2c500e164a80f6b8e1edbb1",
+  "prompts": {},
+  "sessions": {
+    "s_a526b1f885da77": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a281d3-fd70-7d92-9e47-e47e52e67377",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
