@@ -156,6 +156,25 @@ test("desktop invoice header retains individual action buttons", async ({ contex
   await expect(page.getByRole("button", { name: "Edit invoice" })).toBeVisible();
 });
 
+test("records a partial outside payment as a receipt", async ({ context, page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockInvoiceQueries(context);
+  await page.goto("/income/invoices/901");
+  await page.getByRole("button", { name: "Record payment", exact: true }).click();
+  const drawer = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Record payment" }) });
+  await expect(drawer.getByText("Record payments already received outside Parcelis.")).toBeVisible();
+  await drawer.getByLabel(/Payment method/).selectOption("check");
+  await drawer.getByLabel(/Amount/).fill("30");
+  const submitted = page.waitForRequest((request) => request.url().includes("/trpc/invoices.recordPayments"));
+  await drawer.getByRole("button", { name: "Record payment", exact: true }).click();
+  expect((await submitted).postDataJSON()["0"]).toMatchObject({
+    id: 901,
+    reconcileReceipt: true,
+    payments: [{ amountCents: 3000, paymentMethod: "check" }],
+  });
+  await expect(drawer).toBeHidden();
+});
+
 for (const fails of [true, false]) {
   test(`mobile PDF action restores focus after ${fails ? "failure" : "preview close"}`, async ({ context, page }) => {
     await page.setViewportSize({ width: 375, height: 844 });

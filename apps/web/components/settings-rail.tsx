@@ -2,7 +2,17 @@
 
 import { useId } from "react";
 import Link from "next/link";
-import { Building2, KeyRound, Mail, ReceiptText, Server, ShieldCheck, Users, Webhook } from "lucide-react";
+import {
+  Building2,
+  ClipboardList,
+  KeyRound,
+  Mail,
+  ReceiptText,
+  Server,
+  ShieldCheck,
+  Users,
+  Webhook,
+} from "lucide-react";
 import { Select, SettingsPanelGroup } from "@parcelis/ui";
 import { useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
@@ -22,6 +32,7 @@ export function SettingsRail({
     | "webhooks"
     | "installation"
     | "invoicing"
+    | "leasing"
     | "roles"
     | "users";
   canManageRoles?: boolean;
@@ -64,9 +75,22 @@ export function SettingsRail({
         : [],
     },
     {
+      label: "Leasing",
+      items: [
+        {
+          key: "leasing",
+          href: `${organizationPath}/settings/leasing/general`,
+          label: "General",
+          icon: ClipboardList,
+        },
+      ],
+    },
+    {
       label: "Security",
       items: [
-        ...(canManageRoles ? [{ key: "roles", href: "/settings/security/roles", label: "Roles", icon: ShieldCheck }] : []),
+        ...(canManageRoles
+          ? [{ key: "roles", href: "/settings/security/roles", label: "Roles", icon: ShieldCheck }]
+          : []),
         ...(canManageUsers ? [{ key: "users", href: "/settings/security/users", label: "Users", icon: Users }] : []),
       ],
     },

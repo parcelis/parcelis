@@ -4,11 +4,11 @@ import { Prisma } from "@parcelis/db";
 import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
 
-function createCaller(prisma: unknown) {
+function createCaller(prisma: unknown, allowPartialPayments = true) {
   return appRouter.createCaller({
     prisma,
     session: { user: { id: 1, role: "administrator" } },
-    organization: { organizationId: 7 },
+    organization: { organizationId: 7, organization: { allowPartialPayments } },
   } as unknown as Context);
 }
 
@@ -130,34 +130,40 @@ test("lists unfinished drafts within the active organization, including drafts w
   assert.equal(await caller.leases.drafts(), rows);
 });
 
-test("creates a draft from the first property selection", async () => {
-  let created = false;
-  const createdDraft = draft({ leaseDraftKey: "8f7c4b9a-7f50-4c9e-a5d1-3f5d9e3b2a10" });
-  const tx = {
-    lease: {
-      findUnique: async () => null,
-      findFirst: async () => null,
-      create: async () => {
-        created = true;
-        return createdDraft;
+for (const organizationAllowsPartialPayments of [true, false]) {
+  test(`creates a draft with partial payments ${organizationAllowsPartialPayments ? "on" : "off"} by default`, async () => {
+    let created = false;
+    const createdDraft = draft({ leaseDraftKey: "8f7c4b9a-7f50-4c9e-a5d1-3f5d9e3b2a10" });
+    const tx = {
+      lease: {
+        findUnique: async () => null,
+        findFirst: async () => null,
+        create: async ({ data }: { data: { allowPartialPayments: boolean } }) => {
+          created = true;
+          return { ...createdDraft, ...data };
+        },
       },
-    },
-    property: { findFirstOrThrow: async () => ({ id: 2 }) },
-    unit: { findFirstOrThrow: async () => ({ id: 3 }) },
-  };
-  const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
-  });
+      property: { findFirstOrThrow: async () => ({ id: 2 }) },
+      unit: { findFirstOrThrow: async () => ({ id: 3 }) },
+    };
+    const caller = createCaller(
+      {
+        $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+      },
+      organizationAllowsPartialPayments,
+    );
 
-  const result = await caller.leases.createDraft({
-    leaseDraftKey: "8f7c4b9a-7f50-4c9e-a5d1-3f5d9e3b2a10",
-    propertyId: 2,
-    unitId: 3,
-  });
+    const result = await caller.leases.createDraft({
+      leaseDraftKey: "8f7c4b9a-7f50-4c9e-a5d1-3f5d9e3b2a10",
+      propertyId: 2,
+      unitId: 3,
+    });
 
-  assert.equal(created, true);
-  assert.equal((result as { status: string }).status, "draft");
-});
+    assert.equal(created, true);
+    assert.equal((result as { status: string }).status, "draft");
+    assert.equal(result.allowPartialPayments, organizationAllowsPartialPayments);
+  });
+}
 
 test("returns the existing draft when the first save is retried", async () => {
   let created = false;
@@ -212,6 +218,35 @@ test("updates a draft and increments its revision", async () => {
 
   assert.deepEqual(updatedRevision, { increment: 1 });
   assert.equal((result as { revision: number }).revision, 1);
+});
+
+test("prevents enabling partial payments on a draft while the organization setting is off", async () => {
+  const current = draft({ allowPartialPayments: false });
+  const tx = {
+    lease: {
+      findFirst: async () => current,
+      updateMany: async ({ data }: { data: { allowPartialPayments: boolean } }) => {
+        current.allowPartialPayments = data.allowPartialPayments;
+        return { count: 1 };
+      },
+      findFirstOrThrow: async () => current,
+    },
+    property: { findFirstOrThrow: async () => ({ id: 2 }) },
+    unit: { findFirstOrThrow: async () => ({ id: 3 }) },
+  };
+  const prisma = { $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx) };
+  const caller = createCaller(prisma, false);
+  const update = { leaseId: 9, expectedRevision: 0 };
+  await assert.rejects(caller.leases.updateDraft({ ...update, data: { allowPartialPayments: true } }), {
+    code: "BAD_REQUEST",
+    message: /Enable partial payments in Settings/,
+  });
+  const enabled = await createCaller(prisma).leases.updateDraft({ ...update, data: { allowPartialPayments: true } });
+  assert.equal(enabled.allowPartialPayments, true);
+  assert.equal(
+    (await caller.leases.updateDraft({ ...update, data: { draftStep: "terms" } })).allowPartialPayments,
+    true,
+  );
 });
 
 test("moves a draft to an available unit in a serializable transaction", async () => {

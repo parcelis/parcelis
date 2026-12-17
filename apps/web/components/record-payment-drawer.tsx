@@ -72,6 +72,7 @@ export function RecordPaymentDrawer({
     mutationFn: () =>
       apiClient.invoices.recordPayments.mutate({
         id: invoice.id,
+        reconcileReceipt: true,
         payments: entries.map((entry) => ({
           amountCents: toCents(entry.amount),
           paidOn: new Date(`${entry.paidOn}T00:00:00.000Z`),
@@ -130,6 +131,7 @@ export function RecordPaymentDrawer({
           }}
         >
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
+            <p className="text-sm text-parcelis-gray">Record payments already received outside Parcelis.</p>
             <section className="rounded-md bg-parcelis-charcoal p-4 text-white">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>

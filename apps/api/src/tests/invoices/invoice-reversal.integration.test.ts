@@ -4,6 +4,7 @@ import test from "node:test";
 import { Prisma, PrismaClient, PrismaPg } from "@parcelis/db";
 import { TRPCError } from "@trpc/server";
 import { createIsolatedTestSchema } from "../../../../../scripts/outbox-test-database.mjs";
+import { createPrismaClient } from "../../modules/prisma";
 import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
 
@@ -26,9 +27,7 @@ test(
         throw error;
       },
     );
-    const prisma = new PrismaClient({
-      adapter: new PrismaPg({ connectionString: databaseUrl! }, { schema: isolated.schema }),
-    });
+    const prisma = createPrismaClient(databaseUrl!, isolated.schema);
     try {
       const migration = await readFile(
         new URL(

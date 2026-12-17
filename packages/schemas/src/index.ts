@@ -365,6 +365,7 @@ export const updateRolePermissionsInputSchema = z
   });
 
 export const organizationMemberRoleSchema = z.enum(["owner", "administrator", "member"]);
+export const updateOrganizationLeasingSettingsInputSchema = z.object({ allowPartialPayments: z.boolean() }).strict();
 export const switchOrganizationInputSchema = z.object({ organizationId: idSchema });
 export const organizationAddressSchema = z.object({
   line1: z.string().trim().max(255).optional(),
@@ -805,7 +806,7 @@ export const leaseOperationInputSchema = z.object({
 export const leaseEditInputSchema = leaseOperationInputSchema.extend({
   endsOn: z.coerce.date().nullable(),
   continueMonthToMonthAfterEnd: z.boolean(),
-  allowPartialPayments: z.boolean(),
+  allowPartialPayments: z.boolean().optional(),
 });
 const requiredLeaseOperationDateSchema = z.union([z.date(), z.iso.date(), z.iso.datetime()]).transform((value) => {
   const date = new Date(value);
@@ -1043,12 +1044,15 @@ const invoiceItemsSchema = z
   .refine((items) => items.reduce((total, item) => total + item.quantity * item.rateCents, 0) <= maxDatabaseInteger, {
     message: "Invoice total exceeds the maximum supported amount.",
   });
+const receiptReconciliationSchema = z.literal(true).optional();
+
 export const createManualInvoiceInputSchema = z.object({
   propertyId: idSchema,
   leaseId: idSchema,
   tenantId: idSchema.optional(),
   dueOn: z.coerce.date(),
   paidCents: z.number().int().nonnegative().max(maxDatabaseInteger),
+  reconcileReceipt: receiptReconciliationSchema,
   items: invoiceItemsSchema,
 });
 export const recordInvoicePaymentInputSchema = z.object({
@@ -1057,11 +1061,13 @@ export const recordInvoicePaymentInputSchema = z.object({
   paidOn: z.coerce.date(),
   paidByTenantId: idSchema,
   paymentMethod: invoicePaymentMethodSchema,
+  reconcileReceipt: receiptReconciliationSchema,
 });
 export const recordInvoicePaymentsInputSchema = z.object({
   id: idSchema,
+  reconcileReceipt: receiptReconciliationSchema,
   payments: z
-    .array(recordInvoicePaymentInputSchema.omit({ id: true }))
+    .array(recordInvoicePaymentInputSchema.omit({ id: true, reconcileReceipt: true }))
     .min(1)
     .max(50),
 });

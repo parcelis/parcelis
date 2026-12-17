@@ -3,6 +3,7 @@ import test from "node:test";
 import { Prisma, PrismaClient, PrismaPg } from "@parcelis/db";
 import { TRPCError } from "@trpc/server";
 import { createIsolatedTestSchema } from "../../../../../scripts/outbox-test-database.mjs";
+import { createPrismaClient } from "../../modules/prisma";
 import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
 
@@ -23,10 +24,7 @@ test(
       await admin.$disconnect();
       throw error;
     });
-    const prisma = new PrismaClient({
-      adapter: new PrismaPg({ connectionString: databaseUrl! }, { schema: isolated.schema }),
-      transactionOptions: { timeout: 20_000 },
-    });
+    const prisma = createPrismaClient(databaseUrl!, isolated.schema, { timeout: 20_000 });
     try {
       const organization = await prisma.organization.create({
         data: { name: "Tenant test", slug: "tenant-test" },

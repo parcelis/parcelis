@@ -45,6 +45,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Input,
+  Label,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -183,7 +184,7 @@ function getLeaseDraftSaveError(error: Error): LeaseDraftSaveError {
   };
 }
 // Extracts the relevant data from a LeaseDraft for saving to the server.
-function getLeaseDraftSaveData(draft: LeaseDraft, defaultRentChargeId: number | null) {
+function getLeaseDraftSaveData(draft: LeaseDraft, defaultRentChargeId: number | null, canSetPartialPayments: boolean) {
   return {
     propertyId: draft.propertyId,
     unitId: draft.unitId,
@@ -197,12 +198,20 @@ function getLeaseDraftSaveData(draft: LeaseDraft, defaultRentChargeId: number | 
     depositTerms: draft.depositTerms,
     rentDueDay: draft.rentDueDay,
     billingResponsibility: draft.billingResponsibility,
-    allowPartialPayments: draft.allowPartialPayments,
+    allowPartialPayments: !draft.allowPartialPayments || canSetPartialPayments ? draft.allowPartialPayments : undefined,
     ...(draft.billingResponsibility === "individual"
       ? { tenantAllocations: synchronizeTenantAllocations(draft.tenantIds, draft.tenantAllocations) }
       : {}),
     draftStep: draft.currentStep,
   };
+}
+
+function getLeaseDraftSaveFingerprint(
+  draft: LeaseDraft,
+  defaultRentChargeId: number | null,
+  canSetPartialPayments: boolean,
+) {
+  return JSON.stringify(getLeaseDraftSaveData(draft, defaultRentChargeId, canSetPartialPayments));
 }
 
 function formatCurrencyExact(cents: number) {
@@ -627,6 +636,10 @@ function PropertySelector({
 function ResidentsSelector({
   allowPartialPayments,
   billingResponsibility,
+  canSetPartialPayments,
+  partialPaymentsPolicyStatus,
+  partialPaymentsPolicyError,
+  onRetryPartialPaymentsPolicyLookup,
   error,
   onAllowPartialPaymentsChange,
   onBillingResponsibilityChange,
@@ -644,6 +657,10 @@ function ResidentsSelector({
 }: {
   allowPartialPayments: boolean;
   billingResponsibility: LeaseDraft["billingResponsibility"];
+  canSetPartialPayments: boolean;
+  partialPaymentsPolicyStatus: "loading" | "error" | "ready";
+  partialPaymentsPolicyError: string | null;
+  onRetryPartialPaymentsPolicyLookup: () => void;
   error?: string | null;
   onAllowPartialPaymentsChange: (allowPartialPayments: boolean) => void;
   onBillingResponsibilityChange: (billingResponsibility: LeaseDraft["billingResponsibility"]) => void;
@@ -1163,12 +1180,36 @@ function ResidentsSelector({
 
             <div className="mt-8 flex items-center justify-between gap-4 border-t border-parcelis-border pt-6">
               <div>
-                <h3 className="font-semibold text-parcelis-charcoal">Partial payments</h3>
-                <p className="mt-1 text-sm leading-6 text-parcelis-gray">
-                  Tenants may submit partial invoice payments.
-                </p>
+                <Label htmlFor="lease-partial-payments" className="font-semibold text-parcelis-charcoal">
+                  Partial payments
+                </Label>
+                {partialPaymentsPolicyStatus === "error" ? (
+                  <div
+                    className="mt-2 flex flex-wrap items-center gap-2 text-sm text-red-700"
+                    id="lease-partial-payments-help"
+                  >
+                    <span>{partialPaymentsPolicyError ?? "Unable to load the partial payments policy."}</span>
+                    <Button onClick={onRetryPartialPaymentsPolicyLookup} size="sm" type="button" variant="secondary">
+                      Retry
+                    </Button>
+                  </div>
+                ) : (
+                  <p id="lease-partial-payments-help" className="mt-1 text-sm leading-6 text-parcelis-gray">
+                    {partialPaymentsPolicyStatus === "loading"
+                      ? "Checking organization partial payments policy…"
+                      : canSetPartialPayments
+                        ? "Tenants may submit partial invoice payments."
+                        : "Partial payments must be enabled in Settings → Leasing → General."}
+                  </p>
+                )}
               </div>
-              <Switch checked={allowPartialPayments} onCheckedChange={onAllowPartialPaymentsChange} />
+              <Switch
+                id="lease-partial-payments"
+                aria-describedby="lease-partial-payments-help"
+                checked={allowPartialPayments}
+                disabled={partialPaymentsPolicyStatus !== "ready" || !canSetPartialPayments}
+                onCheckedChange={onAllowPartialPaymentsChange}
+              />
             </div>
           </div>
         </div>
@@ -1576,6 +1617,7 @@ function LeaseReviewPropertyAndUnit({
   endsOn,
   monthlyRentCents,
   onEdit,
+  partialPaymentsReviewValue,
   propertyId,
   rentDueDay,
   securityDepositCents,
@@ -1591,6 +1633,7 @@ function LeaseReviewPropertyAndUnit({
   endsOn: string;
   monthlyRentCents: number | null;
   onEdit: (stepId: "property" | "residents" | "terms") => void;
+  partialPaymentsReviewValue: string;
   propertyId: number | null;
   rentDueDay: number;
   securityDepositCents: number | null;
@@ -1793,7 +1836,7 @@ function LeaseReviewPropertyAndUnit({
       <section className="rounded-lg border border-parcelis-border dark:bg-parcelis-slate">
         <ReviewSectionHeader onEdit={() => onEdit("residents")} title="Billing" />
         <div className="flex flex-col gap-4 p-4 md:flex-row">
-          <ReviewDetail label="Partial payments" value={allowPartialPayments ? "Allowed" : "Not allowed"} />
+          <ReviewDetail label="Partial payments" value={partialPaymentsReviewValue} />
           <div className="flex min-w-0 flex-1 flex-col gap-1 rounded-md bg-parcelis-porcelain/60 p-4 dark:bg-parcelis-charcoal/55">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-parcelis-gray dark:text-white/65">
               Rental invoices
@@ -1907,6 +1950,23 @@ function NewLeasePageContent() {
     queryKey: [...queryKeys.organizations.active, pathname],
     queryFn: () => apiClient.organizations.active.query(),
   });
+  const partialPaymentsPolicyStatus = organizationQuery.isError
+    ? "error"
+    : organizationQuery.isSuccess
+      ? "ready"
+      : "loading";
+  const canSetPartialPayments =
+    partialPaymentsPolicyStatus === "ready" && organizationQuery.data?.allowPartialPayments === true;
+  const allowPartialPayments = canSetPartialPayments && draft.allowPartialPayments;
+  const partialPaymentsPolicyError = organizationQuery.isError ? organizationQuery.error.message : null;
+  const partialPaymentsReviewValue =
+    partialPaymentsPolicyStatus === "loading"
+      ? "Checking policy…"
+      : partialPaymentsPolicyStatus === "error"
+        ? "Policy unavailable"
+        : allowPartialPayments
+          ? "Allowed"
+          : "Not allowed";
   const chargesQuery = useQuery({ queryKey: queryKeys.invoices.charges, queryFn: () => apiClient.invoices.charges.query() });
   const defaultRentChargeId = chargesQuery.data?.find((charge) => charge.isDefault)?.id ?? null;
   const [isSelectingUnit, setIsSelectingUnit] = React.useState(false);
@@ -1989,6 +2049,7 @@ function NewLeasePageContent() {
         propertyId: input.propertyId,
         unitId: input.unitId,
         monthlyRentCents: input.monthlyRentCents ?? null,
+        allowPartialPayments: lease.allowPartialPayments,
       });
       lastSavedDraftRef.current = null;
       draftRevisionRef.current = lease.revision;
@@ -2153,12 +2214,12 @@ function NewLeasePageContent() {
         depositShareCents: depositShareCents ?? 0,
       })),
     };
-    lastSavedDraftRef.current = JSON.stringify(nextDraft);
+    lastSavedDraftRef.current = getLeaseDraftSaveFingerprint(nextDraft, defaultRentChargeId, canSetPartialPayments);
     setDraft(nextDraft);
     setDraftIdentity((current) => ({ ...current, leaseId: lease.id, revision: lease.revision }));
     draftRevisionRef.current = lease.revision;
     setLoadedDraftKey(lease.leaseDraftKey);
-  }, [loadedDraftKey, leaseDraftQuery.data]);
+  }, [canSetPartialPayments, defaultRentChargeId, loadedDraftKey, leaseDraftQuery.data]);
 
   React.useEffect(() => {
     if (defaultRentChargeId === null) return;
@@ -2189,7 +2250,7 @@ function NewLeasePageContent() {
   // Automatically saves the lease draft whenever it changes, with a debounce to avoid excessive requests.
   React.useEffect(() => {
     if (!draftIdentity.leaseId || loadedDraftKey !== draftIdentity.leaseDraftKey || updateDraftPending) return;
-    const fingerprint = JSON.stringify(draft);
+    const fingerprint = getLeaseDraftSaveFingerprint(draft, defaultRentChargeId, canSetPartialPayments);
     if (lastSavedDraftRef.current === fingerprint) return;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(async () => {
@@ -2198,7 +2259,7 @@ function NewLeasePageContent() {
       try {
         await updateDraftAsync({
           leaseId: draftIdentity.leaseId,
-          data: getLeaseDraftSaveData(draft, defaultRentChargeId),
+          data: getLeaseDraftSaveData(draft, defaultRentChargeId, canSetPartialPayments),
         });
         lastSavedDraftRef.current = fingerprint;
         finishDraftSaveStatus("saved");
@@ -2210,6 +2271,7 @@ function NewLeasePageContent() {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
   }, [
+    canSetPartialPayments,
     draft,
     defaultRentChargeId,
     draftIdentity.leaseId,
@@ -2224,14 +2286,14 @@ function NewLeasePageContent() {
     if (!draftIdentity.leaseId) return true;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     await draftSaveQueueRef.current;
-    const fingerprint = JSON.stringify(draft);
+    const fingerprint = getLeaseDraftSaveFingerprint(draft, defaultRentChargeId, canSetPartialPayments);
     if (lastSavedDraftRef.current === fingerprint) return true;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     startDraftSaveStatus();
     try {
       await updateDraftAsync({
         leaseId: draftIdentity.leaseId,
-        data: getLeaseDraftSaveData(draft, defaultRentChargeId),
+        data: getLeaseDraftSaveData(draft, defaultRentChargeId, canSetPartialPayments),
       });
       lastSavedDraftRef.current = fingerprint;
       finishDraftSaveStatus("saved");
@@ -2253,7 +2315,9 @@ function NewLeasePageContent() {
   }
 
   function preventUnsafeExit(event: React.MouseEvent<HTMLAnchorElement>) {
-    const hasUnsavedChanges = draftIdentity.leaseId !== null && lastSavedDraftRef.current !== JSON.stringify(draft);
+    const hasUnsavedChanges =
+      draftIdentity.leaseId !== null &&
+      lastSavedDraftRef.current !== getLeaseDraftSaveFingerprint(draft, defaultRentChargeId, canSetPartialPayments);
     if (hasUnsavedChanges || updateLeaseDraft.isPending || saveStatus === "error") {
       event.preventDefault();
       setStepError("Save or retry the current changes before leaving the wizard.");
@@ -2269,6 +2333,7 @@ function NewLeasePageContent() {
       }
       try {
         leaseDepositTermsSchema.parse(draft.depositTerms);
+        // Collected deposits follow the saved lease preference.
         planLeaseDeposits(draft, timeZone ? getBillingCalendarDate(timeZone) : undefined);
       } catch (error) {
         setStepError(
@@ -2287,7 +2352,7 @@ function NewLeasePageContent() {
           ? leaseTenantBillingStepSchema.safeParse({
               tenantIds: draft.tenantIds,
               billingResponsibility: draft.billingResponsibility,
-              allowPartialPayments: draft.allowPartialPayments,
+              allowPartialPayments,
               monthlyRentCents: draft.monthlyRentCents,
               securityDepositCents: draft.securityDepositCents,
               tenantAllocations:
@@ -2367,7 +2432,8 @@ function NewLeasePageContent() {
                 ? {
                     tenantIds: draft.tenantIds,
                     billingResponsibility: draft.billingResponsibility,
-                    allowPartialPayments: draft.allowPartialPayments,
+                    allowPartialPayments:
+                      !draft.allowPartialPayments || canSetPartialPayments ? draft.allowPartialPayments : undefined,
                     monthlyRentCents: draft.monthlyRentCents,
                     securityDepositCents: draft.securityDepositCents,
                     depositTerms: draft.depositTerms,
@@ -2387,7 +2453,11 @@ function NewLeasePageContent() {
                     draftStep: nextStep.id,
                   },
         });
-        lastSavedDraftRef.current = JSON.stringify({ ...draft, currentStep: nextStep.id });
+        lastSavedDraftRef.current = getLeaseDraftSaveFingerprint(
+          { ...draft, currentStep: nextStep.id },
+          defaultRentChargeId,
+          canSetPartialPayments,
+        );
         finishDraftSaveStatus("saved");
       } catch {
         return;
@@ -2731,8 +2801,14 @@ function NewLeasePageContent() {
                     </fieldset>
                   ) : currentIndex === 1 ? (
                     <ResidentsSelector
-                      allowPartialPayments={draft.allowPartialPayments}
+                      allowPartialPayments={allowPartialPayments}
                       billingResponsibility={draft.billingResponsibility}
+                      canSetPartialPayments={canSetPartialPayments}
+                      partialPaymentsPolicyStatus={partialPaymentsPolicyStatus}
+                      partialPaymentsPolicyError={partialPaymentsPolicyError}
+                      onRetryPartialPaymentsPolicyLookup={() => {
+                        void organizationQuery.refetch();
+                      }}
                       charges={chargesQuery.data ?? []}
                       rentChargeId={draft.rentChargeId ?? defaultRentChargeId}
                       onRentChargeChange={(rentChargeId) => setDraft((current) => ({ ...current, rentChargeId }))}
@@ -2839,7 +2915,7 @@ function NewLeasePageContent() {
                   ) : currentIndex === 3 ? (
                     <>
                       <LeaseReviewPropertyAndUnit
-                        allowPartialPayments={draft.allowPartialPayments}
+                        allowPartialPayments={allowPartialPayments}
                         billingResponsibility={draft.billingResponsibility}
                         depositTerms={draft.depositTerms}
                         endsOn={draft.endsOn}
@@ -2848,6 +2924,7 @@ function NewLeasePageContent() {
                           setStepError(null);
                           setDraft((current) => ({ ...current, currentStep: stepId }));
                         }}
+                        partialPaymentsReviewValue={partialPaymentsReviewValue}
                         propertyId={draft.propertyId}
                         rentDueDay={draft.rentDueDay}
                         securityDepositCents={draft.securityDepositCents}

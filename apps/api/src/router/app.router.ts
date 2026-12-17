@@ -1,6 +1,11 @@
 import { changeUnitArchiveState, requireAvailableLeaseUnit } from "../units/unit-lifecycle";
 import { leaseOperationsRouter } from "./lease-operations.router";
 import {
+  lockOrganizationPartialPaymentPolicy,
+  markInvoiceReceiptReconciliation,
+  resolveLeasePartialPayments,
+} from "../leases/partial-payments";
+import {
   getReceivableStatus,
   summarizeInvoiceBalances,
   createManualInvoiceInputSchema,
@@ -80,6 +85,7 @@ import {
   switchOrganizationInputSchema,
   supportsPermissionAction,
   updateOrganizationInputSchema,
+  updateOrganizationLeasingSettingsInputSchema,
   saveOrganizationEmailSettingsInputSchema,
   imageUploadMaxSizeBytes,
   imageUploadMaxSizeMessage,
@@ -678,6 +684,7 @@ async function writeLeaseDepositSchedule(
 ) {
   if (!input.charges.length) return;
   const invoices = await createLeaseDepositInvoices(tx, input);
+  const partiallyPaidInvoiceIds: number[] = [];
   for (const [index, invoice] of invoices.entries()) {
     await recordInvoiceActivity(tx, invoice, "invoice.created", undefined, actor);
     const payment = input.charges[index]?.payment;
@@ -686,6 +693,7 @@ async function writeLeaseDepositSchedule(
     const { paidByTenantId: tenantId, amountCents, paidOn: paymentDate, paymentMethod } = payment;
     const paidOn = new Date(paymentDate);
     const balanceCents = invoice.amountCents - amountCents;
+    if (balanceCents > 0) partiallyPaidInvoiceIds.push(invoice.id);
     await tx.invoicePayment.create({
       data: {
         organizationId: input.organizationId,
@@ -708,9 +716,12 @@ async function writeLeaseDepositSchedule(
       tx,
       invoice,
       "invoice.payment_recorded",
-      { tenantId, amountCents, paidOn: paidOn.toISOString(), paymentMethod },
+      { tenantId, amountCents, paidOn: paidOn.toISOString(), paymentMethod, reconcileReceipt: true },
       actor,
     );
+  }
+  if (partiallyPaidInvoiceIds.length) {
+    await markInvoiceReceiptReconciliation(tx, input.organizationId, ...partiallyPaidInvoiceIds);
   }
 }
 
@@ -1081,6 +1092,7 @@ export const appRouter = router({
       name: ctx.organization.organization.name,
       slug: ctx.organization.organization.slug,
       timeZone: ctx.organization.organization.timeZone,
+      allowPartialPayments: ctx.organization.organization.allowPartialPayments,
       avatarObjectKey: ctx.organization.organization.avatarObjectKey,
       avatarUrl: await createPropertyImageDownloadUrl(ctx.organization.organization.avatarObjectKey),
       darkAvatarObjectKey: ctx.organization.organization.darkAvatarObjectKey,
@@ -1221,6 +1233,16 @@ export const appRouter = router({
         throw error;
       }
     }),
+    updateLeasingSettings: organizationProcedure
+      .input(updateOrganizationLeasingSettingsInputSchema)
+      .mutation(({ ctx, input }) => {
+        requireOrganizationAdministrator(ctx.organization.role);
+        return ctx.prisma.organization.update({
+          where: { id: ctx.organization.organizationId },
+          data: { allowPartialPayments: input.allowPartialPayments },
+          select: { allowPartialPayments: true },
+        });
+      }),
     emailSettings: organizationProcedure.query(async ({ ctx }) => {
       requireOrganizationAdministrator(ctx.organization.role);
       const settings = await ctx.prisma.organizationEmailSettings.findUnique({
@@ -2945,7 +2967,8 @@ export const appRouter = router({
                   unitId: input.unitId,
                   securityDepositCents: input.securityDepositCents,
                   billingResponsibility: input.billingResponsibility,
-                  allowPartialPayments: input.allowPartialPayments,
+                  allowPartialPayments:
+                    ctx.organization.organization.allowPartialPayments && input.allowPartialPayments,
                   rentDueDay: input.rentDueDay,
                   continueMonthToMonthAfterEnd: input.continueMonthToMonthAfterEnd,
                   monthlyRentCents: input.monthlyRentCents,
@@ -3276,7 +3299,6 @@ export const appRouter = router({
           revision: true,
           amendmentEffectiveOn: true,
           billingResponsibility: true,
-          allowPartialPayments: true,
           tenants: {
             where: leaseRosterWhere(rosterDate),
             orderBy: [{ createdAt: "asc" }, { tenantId: "asc" }],
@@ -3330,12 +3352,6 @@ export const appRouter = router({
       if (input.paidCents > amountCents) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Already paid cannot exceed the invoice total." });
       }
-      if (!lease.allowPartialPayments && input.paidCents > 0 && input.paidCents !== amountCents) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "This lease requires the invoice to be paid in full.",
-        });
-      }
       const dueOn = new Date(input.dueOn);
       dueOn.setUTCHours(0, 0, 0, 0);
 
@@ -3343,15 +3359,26 @@ export const appRouter = router({
         try {
           return await ctx.prisma.$transaction(
             async (tx) => {
-              if (
-                !(await tx.lease.findFirst({
-                  where: { id: lease.id, organizationId, revision: lease.revision },
-                  select: { id: true },
-                }))
-              ) {
+              const currentLease = await tx.lease.findFirst({
+                where: { id: lease.id, organizationId, revision: lease.revision },
+                select: { allowPartialPayments: true },
+              });
+              if (!currentLease) {
                 throw new TRPCError({
                   code: "CONFLICT",
                   message: "The lease changed while creating the invoice. Reload it and try again.",
+                });
+              }
+              if (
+                !input.reconcileReceipt &&
+                input.paidCents > 0 &&
+                input.paidCents < amountCents &&
+                (!currentLease.allowPartialPayments ||
+                  !(await lockOrganizationPartialPaymentPolicy(tx, organizationId)))
+              ) {
+                throw new TRPCError({
+                  code: "BAD_REQUEST",
+                  message: "This lease requires the invoice to be paid in full.",
                 });
               }
               const existingInvoice = await tx.invoice.findFirst({
@@ -3404,6 +3431,7 @@ export const appRouter = router({
                 },
                 include: { items: true },
               });
+              await recordInvoiceActivity(tx, invoice, "invoice.created");
               if (input.paidCents > 0) {
                 await tx.invoicePayment.create({
                   data: {
@@ -3415,8 +3443,23 @@ export const appRouter = router({
                     paymentMethod: "other",
                   },
                 });
+                if (input.reconcileReceipt) {
+                  await markInvoiceReceiptReconciliation(tx, organizationId, invoice.id);
+                  await recordInvoiceActivity(
+                    tx,
+                    invoice,
+                    "invoice.payment_recorded",
+                    {
+                      amountCents: input.paidCents,
+                      paymentMethod: "other",
+                      paidOn: dueOn.toISOString(),
+                      tenantId,
+                      reconcileReceipt: true,
+                    },
+                    ctx.user,
+                  );
+                }
               }
-              await recordInvoiceActivity(tx, invoice, "invoice.created");
               return invoice;
             },
             { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -3471,7 +3514,12 @@ export const appRouter = router({
             if (input.amountCents > invoice.balanceCents) {
               throw new TRPCError({ code: "BAD_REQUEST", message: "Payment cannot exceed the remaining balance." });
             }
-            if (!invoice.lease.allowPartialPayments && input.amountCents !== invoice.balanceCents) {
+            if (
+              !input.reconcileReceipt &&
+              input.amountCents < invoice.balanceCents &&
+              (!invoice.lease.allowPartialPayments ||
+                !(await lockOrganizationPartialPaymentPolicy(tx, ctx.organization.organizationId)))
+            ) {
               throw new TRPCError({
                 code: "BAD_REQUEST",
                 message: "This lease requires the invoice to be paid in full.",
@@ -3498,6 +3546,9 @@ export const appRouter = router({
                 status: getInvoiceStatus(invoice.dueOn, balanceCents, ctx.organization.organization.timeZone),
               },
             });
+            if (input.reconcileReceipt) {
+              await markInvoiceReceiptReconciliation(tx, ctx.organization.organizationId, invoice.id);
+            }
             await recordInvoiceActivity(
               tx,
               updatedInvoice,
@@ -3507,6 +3558,7 @@ export const appRouter = router({
                 paymentMethod: input.paymentMethod,
                 paidOn: input.paidOn.toISOString(),
                 tenantId: input.paidByTenantId,
+                ...(input.reconcileReceipt ? { reconcileReceipt: true } : {}),
               },
               ctx.user,
             );
@@ -3554,7 +3606,12 @@ export const appRouter = router({
             if (paymentTotalCents > invoice.balanceCents) {
               throw new TRPCError({ code: "BAD_REQUEST", message: "Payments cannot exceed the remaining balance." });
             }
-            if (!invoice.lease.allowPartialPayments && paymentTotalCents !== invoice.balanceCents) {
+            if (
+              !input.reconcileReceipt &&
+              paymentTotalCents < invoice.balanceCents &&
+              (!invoice.lease.allowPartialPayments ||
+                !(await lockOrganizationPartialPaymentPolicy(tx, ctx.organization.organizationId)))
+            ) {
               throw new TRPCError({
                 code: "BAD_REQUEST",
                 message: "This lease requires the invoice to be paid in full.",
@@ -3589,6 +3646,9 @@ export const appRouter = router({
                 status: getInvoiceStatus(invoice.dueOn, balanceCents, ctx.organization.organization.timeZone),
               },
             });
+            if (input.reconcileReceipt) {
+              await markInvoiceReceiptReconciliation(tx, ctx.organization.organizationId, input.id);
+            }
             for (const payment of input.payments) {
               await recordInvoiceActivity(
                 tx,
@@ -3599,6 +3659,7 @@ export const appRouter = router({
                   paymentMethod: payment.paymentMethod,
                   paidOn: payment.paidOn.toISOString(),
                   tenantId: payment.paidByTenantId,
+                  ...(input.reconcileReceipt ? { reconcileReceipt: true } : {}),
                 },
                 ctx.user,
               );
@@ -4848,6 +4909,7 @@ export const appRouter = router({
                   propertyId: input.propertyId,
                   unitId: input.unitId,
                   status: LeaseStatus.draft,
+                  allowPartialPayments: ctx.organization.organization.allowPartialPayments,
                 },
               });
             },
@@ -5145,6 +5207,11 @@ export const appRouter = router({
               const billingResponsibilityChanged =
                 data.billingResponsibility !== undefined &&
                 data.billingResponsibility !== current.billingResponsibility;
+              const allowPartialPayments = resolveLeasePartialPayments(
+                ctx.organization.organization.allowPartialPayments,
+                current.allowPartialPayments,
+                data.allowPartialPayments,
+              );
               const effective = {
                 propertyId: data.propertyId === undefined ? current.propertyId : data.propertyId,
                 unitId:
@@ -5169,8 +5236,7 @@ export const appRouter = router({
                     : data.continueMonthToMonthAfterEnd,
                 billingResponsibility:
                   data.billingResponsibility === undefined ? current.billingResponsibility : data.billingResponsibility,
-                allowPartialPayments:
-                  data.allowPartialPayments === undefined ? current.allowPartialPayments : data.allowPartialPayments,
+                allowPartialPayments,
                 draftStep: data.draftStep === undefined ? current.draftStep : data.draftStep,
                 tenantIds:
                   data.tenantIds === undefined ? current.tenants.map(({ tenantId }) => tenantId) : data.tenantIds,
@@ -5258,7 +5324,7 @@ export const appRouter = router({
                 rentDueDay: parsed.data.rentDueDay ?? 1,
                 continueMonthToMonthAfterEnd: parsed.data.continueMonthToMonthAfterEnd ?? false,
                 billingResponsibility: parsed.data.billingResponsibility ?? null,
-                allowPartialPayments: parsed.data.allowPartialPayments ?? true,
+                allowPartialPayments,
                 draftStep: parsed.data.draftStep ?? "property",
                 revision: { increment: 1 },
               };
@@ -5834,6 +5900,8 @@ export const appRouter = router({
                     propertyId,
                     unitId,
                     ...leaseData,
+                    allowPartialPayments:
+                      ctx.organization.organization.allowPartialPayments && leaseData.allowPartialPayments,
                     rentChargeId:
                       rentChargeId ??
                       (rentCharges
