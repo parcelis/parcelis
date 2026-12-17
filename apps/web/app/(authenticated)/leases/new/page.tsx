@@ -2049,6 +2049,7 @@ function NewLeasePageContent() {
         propertyId: input.propertyId,
         unitId: input.unitId,
         monthlyRentCents: input.monthlyRentCents ?? null,
+        allowPartialPayments: lease.allowPartialPayments,
       });
       lastSavedDraftRef.current = null;
       draftRevisionRef.current = lease.revision;

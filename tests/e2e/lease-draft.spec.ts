@@ -68,6 +68,31 @@ test("creates a resumable draft after selecting a unit", async ({ page }) => {
   await expect(page.locator('input[name="lease-unit"]:checked')).toHaveCount(1);
 });
 
+test("uses the server preference when autosaving a fresh draft", async ({ page }) => {
+  await page.route(/\/trpc\/[^?]*(organizations\.active|leases\.createDraft)/, async (route) => {
+    const url = new URL(route.request().url());
+    const procedures = decodeURIComponent(url.pathname.split("/trpc/")[1]!).split(",");
+    const response = await route.fetch();
+    const body = await response.json();
+    const results = url.searchParams.has("batch") ? body : [body];
+    for (const [index, procedure] of procedures.entries()) {
+      if ((procedure === "organizations.active" || procedure === "leases.createDraft") && results[index].result?.data) {
+        results[index].result.data.allowPartialPayments = false;
+      }
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto("/leases/new");
+  await page
+    .getByRole("button", { name: /Expand .* units/ })
+    .first()
+    .click();
+  const autosave = page.waitForRequest((request) => request.url().includes("/trpc/leases.updateDraft"));
+  await selectAvailableUnit(page);
+  const payload = (await autosave).postDataJSON();
+  expect(payload["0"].data).toHaveProperty("allowPartialPayments", false);
+});
+
 test("shows a pending draft warning on the selected unit", async ({ page }) => {
   await page.goto("/leases/new");
   await page
