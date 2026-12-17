@@ -40,6 +40,7 @@ import {
   consumeEmailSendRateLimit,
   consumeLoginRateLimit,
   consumePasswordResetRateLimit,
+  consumeRegistrationRateLimit,
   getLoginRateLimitKey,
   getPasswordChangeRateLimitKey,
   getEmailVerificationRateLimitKey,
@@ -104,6 +105,7 @@ export const authRouter = router({
   register: publicProcedure.input(authRegisterInputSchema).mutation(async ({ ctx, input }) => {
     const rateLimitKey = getLoginRateLimitKey(ctx.req.ip, input.email);
     consumeLoginRateLimit(rateLimitKey);
+    consumeRegistrationRateLimit(ctx.req.ip);
     const passwordHash = await hashPassword(input.password);
     let user;
     const verificationToken = createEmailVerificationToken();

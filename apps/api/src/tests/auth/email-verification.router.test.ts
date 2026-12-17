@@ -659,6 +659,18 @@ test("a preexisting organization prevents public setup", async () => {
   assert.equal(state.outboxEvents.length, 0);
 });
 
+test("registration attempts from one IP share a limit across emails when setup is closed", async () => {
+  const state = createPrisma();
+  state.organizations.push({ id: 1, seedKey: "parcelis-demo" });
+  const caller = createCaller(state.prisma);
+  const register = () => caller.auth.register({ email: fixtureEmail("admin"), password: fixtureValue("account") });
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await assert.rejects(register(), { code: "CONFLICT" });
+  }
+  await assert.rejects(register(), { code: "TOO_MANY_REQUESTS" });
+});
+
 test("demo registration seeds starter demo records for the new organization", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-02-15T12:00:00Z") });
   const emailDelivery = mockEmailDelivery();
