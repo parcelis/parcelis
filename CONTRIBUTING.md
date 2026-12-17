@@ -276,6 +276,7 @@ cp .env.example .env
 docker compose -f docker-compose-dev.yml up -d
 pnpm db:generate
 pnpm db:migrate
+# Skip seeding to test first-run setup in the browser.
 pnpm db:seed
 pnpm dev
 ```
@@ -328,8 +329,19 @@ pgAdmin is available at `http://localhost:8000` with `admin@parcelis.dev` / `par
 
 Set `SEED_ORGANIZATION_NAME` and a unique 12+ character `SEED_ADMIN_PASSWORD` (plus `SEED_ADMIN_EMAIL` if not using `admin@parcelis.dev`) before the first `pnpm db:seed`. Local use of the default `admin@parcelis.dev` requires `ENVIRONMENT=development`; other environments require an explicit `SEED_ADMIN_EMAIL`. The seed creates the local administrator account without replacing an existing password.
 
-Use **Set up Parcelis** on the sign-in page with an unseeded development database to test first-run setup.
-After browser setup, use a separate development database for seed-managed data. Each installation supports one organization.
+Use **Set up Parcelis** on the sign-in page with an unseeded development database to test first-run setup. The setup flow provisions one initial organization.
+
+To use seed-managed data after browser setup, stop the running `pnpm dev` process and create a separate database. Run these commands from the repository root with PostgreSQL running. Adjust the PostgreSQL user and URL if your local settings differ.
+
+```bash
+docker compose -f docker-compose-dev.yml exec postgres-service createdb -U parcelis parcelis_seed
+(
+  export DATABASE_URL='postgresql://parcelis:parcelis@localhost:54320/parcelis_seed?schema=public'
+  pnpm db:migrate && pnpm db:seed && pnpm dev
+)
+```
+
+The `DATABASE_URL` override lasts for the commands in parentheses. To return to the browser-created organization, stop the seed-managed dev session and run `pnpm dev` with your usual `.env`.
 
 The demo organization also includes **Demo active token** and **Demo revoked token**
 for the API-token settings table, with creator, usage, expiration, and revocation

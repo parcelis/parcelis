@@ -29,7 +29,7 @@ export async function provisionSeedOrganization(
       const organizationSeedKey = "parcelis-demo";
       const existing = await tx.organization.findUnique({ where: { seedKey: organizationSeedKey } });
       const setup = existing ? null : await getFirstRunSetup(tx);
-      if (!existing && !setup) {
+      if (!existing && (!setup || setup.pendingAdministratorId)) {
         throw new Error(
           "This installation already has an organization. Seed data requires a seed-managed installation.",
         );

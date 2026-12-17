@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { initializeInstallationIdentity, PrismaClient, PrismaPg } from "@parcelis/db";
+import { initializeInstallationIdentity, PrismaClient, PrismaPg, provisionSeedOrganization } from "@parcelis/db";
 import { notificationEmailJobSchema } from "@parcelis/jobs";
 import {
   createIsolatedTestSchema,
@@ -126,8 +126,19 @@ test(
       const caller = createCaller(restarted);
       assert.deepEqual(await caller.setupStatus(), { available: false });
       await assert.rejects(register(restarted, "later-account@example.test"), { code: "CONFLICT" });
+      for (const administratorEmail of [user.email, "seed-admin@example.test"]) {
+        await assert.rejects(
+          provisionSeedOrganization(restarted, {
+            administratorEmail,
+            administratorPasswordHash: user.passwordHash,
+            organizationName: "Seed organization",
+          }),
+          /Seed data requires a seed-managed installation/,
+        );
+      }
       assert.equal(await restarted.user.count(), 1);
       assert.deepEqual(await restarted.user.findUniqueOrThrow({ where: { id: user.id } }), user);
+      assert.equal((await restarted.organization.findUniqueOrThrow({ where: { id: organization.id } })).seedKey, null);
       assert.equal(await restarted.outboxEvent.count(), 1);
       const email = notificationEmailJobSchema.parse((await restarted.outboxEvent.findFirstOrThrow()).payload);
       assert.equal(email.email, user.email);
