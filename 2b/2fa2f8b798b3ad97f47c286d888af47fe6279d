@@ -1,0 +1,37 @@
+apps/api/src/tests/installation/installation.integration.ts
+  s_0f1d9d73ebd8a7::t_c34c24f86722b3 154-156
+  s_0f1d9d73ebd8a7::t_dc2a08afb937cf 2,5-7,152-153,157-187,189
+CONTRIBUTING.md
+  s_0f1d9d73ebd8a7::t_71a3745d70072b 280-284
+  s_0f1d9d73ebd8a7::t_dc2a08afb937cf 336-345
+  s_0f1d9d73ebd8a7::t_469e680189652d 285
+apps/api/src/modules/auth.ts
+  s_0f1d9d73ebd8a7::t_f65e0bc9b933d9 3-4
+  s_0f1d9d73ebd8a7::t_c34c24f86722b3 5
+packages/db/prisma/recover-setup-email.mjs
+  s_0f1d9d73ebd8a7::t_f65e0bc9b933d9 1-22
+packages/db/src/installation.ts
+  s_0f1d9d73ebd8a7::t_d278523e2f8e82 41
+  s_0f1d9d73ebd8a7::t_f65e0bc9b933d9 2-3,42-79
+  s_0f1d9d73ebd8a7::t_d4bfcc8b80190c 7-10,80
+  s_0f1d9d73ebd8a7::t_a21eea3d9653e8 11
+  s_0f1d9d73ebd8a7::t_c3e5c714e642ee 81
+apps/api/src/router/auth.router.ts
+  s_0f1d9d73ebd8a7::t_f65e0bc9b933d9 222,255,264-270,286,288,291,304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2b2fa2f8b798b3ad97f47c286d888af47fe6279d",
+  "prompts": {},
+  "sessions": {
+    "s_0f1d9d73ebd8a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28289-dcb5-7ce1-a295-9214e4169473",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
