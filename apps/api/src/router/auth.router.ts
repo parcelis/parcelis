@@ -115,6 +115,28 @@ export const authRouter = router({
           const setup = await getFirstRunSetup(tx);
           if (!setup) throw firstRunSetupClosedError;
 
+          if (input.setupMode === "fresh" && setup.organizationId !== null) {
+            const populatedOrganization = await tx.organization.findFirst({
+              where: {
+                id: setup.organizationId,
+                OR: [
+                  { properties: { some: {} } },
+                  { tenants: { some: {} } },
+                  { leases: { some: {} } },
+                  { invoices: { some: {} } },
+                ],
+              },
+              select: { id: true },
+            });
+            if (populatedOrganization) {
+              throw new TRPCError({
+                code: "PRECONDITION_FAILED",
+                message:
+                  "This installation already has organization data. For a fresh install, use a separate installation with an empty database.",
+              });
+            }
+          }
+
           consumeEmailSendRateLimit(getEmailSendRateLimitKey(ctx.req.ip));
           if (setup.pendingAdministratorId) {
             await tx.user.delete({ where: { id: setup.pendingAdministratorId } });

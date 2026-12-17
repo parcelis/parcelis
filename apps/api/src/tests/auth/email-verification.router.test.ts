@@ -168,6 +168,18 @@ function createPrisma() {
     },
     organization: {
       findMany: async () => organizations.slice(0, 2),
+      findFirst: async ({ where }: { where: { id: number; OR: Prisma.OrganizationWhereInput[] } }) =>
+        organizations.find(
+          ({ id }) =>
+            id === where.id &&
+            where.OR.some(
+              (filter) =>
+                (filter.properties?.some && properties.some((property) => property.organizationId === id)) ||
+                (filter.tenants?.some && tenants.some((tenant) => tenant.organizationId === id)) ||
+                (filter.leases?.some && leases.some((lease) => lease.organizationId === id)) ||
+                (filter.invoices?.some && invoices.some((invoice) => invoice.organizationId === id)),
+            ),
+        ) ?? null,
       findUnique: async ({ where }: { where: { id?: number; slug?: string } }) =>
         organizations.find(
           (organization) =>
@@ -777,6 +789,25 @@ test("demo registration seeds starter demo records for the new organization", as
       },
     },
   ]);
+});
+
+test("fresh registration preserves the pending account and its records after demo setup", async () => {
+  const state = createPrisma();
+  const caller = createCaller(state.prisma);
+  await caller.auth.register({
+    email: fixtureEmail("demo"),
+    password: fixtureValue("demo-account"),
+    setupMode: "demo",
+  });
+  const { users, tokens, organizations, demoRecords, outboxEvents } = state;
+  const before = structuredClone({ users, tokens, organizations, demoRecords, outboxEvents });
+
+  await assert.rejects(
+    caller.auth.register({ email: fixtureEmail("fresh"), password: fixtureValue("fresh-account"), setupMode: "fresh" }),
+    { code: "PRECONDITION_FAILED", message: /use a separate installation with an empty database/ },
+  );
+
+  assert.deepEqual({ users, tokens, organizations, demoRecords, outboxEvents }, before);
 });
 
 test("verification activates a pending account and consumes its token", async () => {
