@@ -1038,12 +1038,15 @@ const invoiceItemsSchema = z
   .refine((items) => items.reduce((total, item) => total + item.quantity * item.rateCents, 0) <= maxDatabaseInteger, {
     message: "Invoice total exceeds the maximum supported amount.",
   });
+const receiptReconciliationSchema = z.literal(true).optional();
+
 export const createManualInvoiceInputSchema = z.object({
   propertyId: idSchema,
   leaseId: idSchema,
   tenantId: idSchema.optional(),
   dueOn: z.coerce.date(),
   paidCents: z.number().int().nonnegative().max(maxDatabaseInteger),
+  reconcileReceipt: receiptReconciliationSchema,
   items: invoiceItemsSchema,
 });
 export const recordInvoicePaymentInputSchema = z.object({
@@ -1052,11 +1055,13 @@ export const recordInvoicePaymentInputSchema = z.object({
   paidOn: z.coerce.date(),
   paidByTenantId: idSchema,
   paymentMethod: invoicePaymentMethodSchema,
+  reconcileReceipt: receiptReconciliationSchema,
 });
 export const recordInvoicePaymentsInputSchema = z.object({
   id: idSchema,
+  reconcileReceipt: receiptReconciliationSchema,
   payments: z
-    .array(recordInvoicePaymentInputSchema.omit({ id: true }))
+    .array(recordInvoicePaymentInputSchema.omit({ id: true, reconcileReceipt: true }))
     .min(1)
     .max(50),
 });

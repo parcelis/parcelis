@@ -1,6 +1,10 @@
 import { changeUnitArchiveState, requireAvailableLeaseUnit } from "../units/unit-lifecycle";
 import { leaseOperationsRouter } from "./lease-operations.router";
-import { lockOrganizationPartialPaymentPolicy, resolveLeasePartialPayments } from "../leases/partial-payments";
+import {
+  lockOrganizationPartialPaymentPolicy,
+  markInvoiceReceiptReconciliation,
+  resolveLeasePartialPayments,
+} from "../leases/partial-payments";
 import {
   getReceivableStatus,
   summarizeInvoiceBalances,
@@ -3295,6 +3299,7 @@ export const appRouter = router({
                 });
               }
               if (
+                !input.reconcileReceipt &&
                 input.paidCents > 0 &&
                 input.paidCents < amountCents &&
                 (!currentLease.allowPartialPayments ||
@@ -3355,6 +3360,7 @@ export const appRouter = router({
                 },
                 include: { items: true },
               });
+              await recordInvoiceActivity(tx, invoice, "invoice.created");
               if (input.paidCents > 0) {
                 await tx.invoicePayment.create({
                   data: {
@@ -3366,8 +3372,23 @@ export const appRouter = router({
                     paymentMethod: "other",
                   },
                 });
+                if (input.reconcileReceipt) {
+                  await markInvoiceReceiptReconciliation(tx, organizationId, invoice.id);
+                  await recordInvoiceActivity(
+                    tx,
+                    invoice,
+                    "invoice.payment_recorded",
+                    {
+                      amountCents: input.paidCents,
+                      paymentMethod: "other",
+                      paidOn: dueOn.toISOString(),
+                      tenantId,
+                      reconcileReceipt: true,
+                    },
+                    ctx.user,
+                  );
+                }
               }
-              await recordInvoiceActivity(tx, invoice, "invoice.created");
               return invoice;
             },
             { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -3423,6 +3444,7 @@ export const appRouter = router({
               throw new TRPCError({ code: "BAD_REQUEST", message: "Payment cannot exceed the remaining balance." });
             }
             if (
+              !input.reconcileReceipt &&
               input.amountCents < invoice.balanceCents &&
               (!invoice.lease.allowPartialPayments ||
                 !(await lockOrganizationPartialPaymentPolicy(tx, ctx.organization.organizationId)))
@@ -3453,6 +3475,9 @@ export const appRouter = router({
                 status: getInvoiceStatus(invoice.dueOn, balanceCents, ctx.organization.organization.timeZone),
               },
             });
+            if (input.reconcileReceipt) {
+              await markInvoiceReceiptReconciliation(tx, ctx.organization.organizationId, invoice.id);
+            }
             await recordInvoiceActivity(
               tx,
               updatedInvoice,
@@ -3462,6 +3487,7 @@ export const appRouter = router({
                 paymentMethod: input.paymentMethod,
                 paidOn: input.paidOn.toISOString(),
                 tenantId: input.paidByTenantId,
+                ...(input.reconcileReceipt ? { reconcileReceipt: true } : {}),
               },
               ctx.user,
             );
@@ -3510,6 +3536,7 @@ export const appRouter = router({
               throw new TRPCError({ code: "BAD_REQUEST", message: "Payments cannot exceed the remaining balance." });
             }
             if (
+              !input.reconcileReceipt &&
               paymentTotalCents < invoice.balanceCents &&
               (!invoice.lease.allowPartialPayments ||
                 !(await lockOrganizationPartialPaymentPolicy(tx, ctx.organization.organizationId)))
@@ -3548,6 +3575,9 @@ export const appRouter = router({
                 status: getInvoiceStatus(invoice.dueOn, balanceCents, ctx.organization.organization.timeZone),
               },
             });
+            if (input.reconcileReceipt) {
+              await markInvoiceReceiptReconciliation(tx, ctx.organization.organizationId, input.id);
+            }
             for (const payment of input.payments) {
               await recordInvoiceActivity(
                 tx,
@@ -3558,6 +3588,7 @@ export const appRouter = router({
                   paymentMethod: payment.paymentMethod,
                   paidOn: payment.paidOn.toISOString(),
                   tenantId: payment.paidByTenantId,
+                  ...(input.reconcileReceipt ? { reconcileReceipt: true } : {}),
                 },
                 ctx.user,
               );

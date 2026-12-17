@@ -44,20 +44,25 @@ test(
       prisma = createPrismaClient(databaseUrl!, isolated.schema);
       const migrationUrl = new URL(databaseUrl!);
       migrationUrl.searchParams.set("schema", isolated.schema);
-      await promisify(execFile)(
-        process.execPath,
-        [
-          "node_modules/prisma/build/index.js",
-          "db",
-          "execute",
-          "--file",
-          "prisma/migrations/20261216010000_enforce_organization_partial_payments/migration.sql",
-        ],
-        {
-          cwd: new URL("../../../../../packages/db/", import.meta.url),
-          env: { ...process.env, DATABASE_URL: migrationUrl.href },
-        },
-      );
+      for (const migration of [
+        "20261216010000_enforce_organization_partial_payments",
+        "20261216020000_allow_partial_receipt_reconciliation",
+      ]) {
+        await promisify(execFile)(
+          process.execPath,
+          [
+            "node_modules/prisma/build/index.js",
+            "db",
+            "execute",
+            "--file",
+            `prisma/migrations/${migration}/migration.sql`,
+          ],
+          {
+            cwd: new URL("../../../../../packages/db/", import.meta.url),
+            env: { ...process.env, DATABASE_URL: migrationUrl.href },
+          },
+        );
+      }
       const testId = randomUUID();
       const organization = await prisma.organization.create({
         data: {
@@ -851,6 +856,24 @@ test(
           });
           assert.equal(saved.balanceCents, invoice.balanceCents - input.amountCents);
           assert.equal(saved.payments.length, 1);
+          const receipt = { ...input, paidOn: new Date(paymentDate) };
+          await caller.invoices.recordPayment({ ...receipt, reconcileReceipt: true });
+          const batch = await caller.invoices.recordPayments({
+            id: invoice.id,
+            reconcileReceipt: true,
+            payments: [
+              { ...receipt, amountCents: 2_000 },
+              { ...receipt, amountCents: 3_000 },
+            ],
+          });
+          assert.deepEqual(
+            batch.map(({ amountCents, paidOn }) => [amountCents, paidOn]),
+            [
+              [2_000, receipt.paidOn],
+              [3_000, receipt.paidOn],
+            ],
+          );
+          const remainingBalance = saved.balanceCents - 15_000;
           // Exercise an older writer that posts payments without reading the organization policy.
           const payWithoutPolicy = (amounts: number[]) =>
             prisma!.$transaction(async (tx) => {
@@ -876,8 +899,8 @@ test(
             where: { id: invoice.id },
             include: { payments: true },
           });
-          assert.equal(afterRejection.balanceCents, saved.balanceCents);
-          assert.equal(afterRejection.payments.length, 1);
+          assert.equal(afterRejection.balanceCents, remainingBalance);
+          assert.equal(afterRejection.payments.length, 4);
           const manualDueOn = new Date(Date.UTC(futureYear + 1, 0, 1));
           await assert.rejects(
             prisma!.invoice.create({
@@ -895,7 +918,17 @@ test(
             }),
             /requires the invoice to be paid in full/,
           );
-          await payWithoutPolicy([input.amountCents, saved.balanceCents - input.amountCents]);
+          const manual = await caller.invoices.createManual({
+            propertyId: property.id,
+            leaseId: cutoffLease.id,
+            dueOn: manualDueOn,
+            paidCents: 5_000,
+            reconcileReceipt: true,
+            items: [{ item: "Rent", quantity: 1, rateCents: 10_000 }],
+          });
+          assert.equal(manual.balanceCents, 5_000);
+          assert.equal(await prisma!.invoicePayment.count({ where: { invoiceId: manual.id, amountCents: 5_000 } }), 1);
+          await payWithoutPolicy([input.amountCents, remainingBalance - input.amountCents]);
           assert.equal((await prisma!.invoice.findUniqueOrThrow({ where: { id: invoice.id } })).balanceCents, 0);
         } finally {
           await caller.organizations.updateLeasingSettings({ allowPartialPayments: true });

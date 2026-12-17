@@ -332,7 +332,7 @@ test("joint invoice records batch payments from recipient tenants", async () => 
   ]);
 });
 
-test("invoice payments reject tenants who are not recipients", async () => {
+test("receipt reconciliation rejects tenants who are not invoice recipients", async () => {
   const tx = {
     invoice: {
       findFirstOrThrow: async () => ({
@@ -348,7 +348,7 @@ test("invoice payments reject tenants who are not recipients", async () => {
   });
 
   await assert.rejects(
-    () => caller.invoices.recordPayment(paymentInput),
+    () => caller.invoices.recordPayment({ ...paymentInput, reconcileReceipt: true }),
     (error: unknown) => error instanceof TRPCError && error.code === "BAD_REQUEST",
   );
 });
@@ -369,8 +369,31 @@ test("batch invoice payments reject tenants who are not recipients", async () =>
   });
 
   await assert.rejects(
-    () => caller.invoices.recordPayments({ id: 4, payments: [paymentInput] }),
+    () => caller.invoices.recordPayments({ id: 4, payments: [paymentInput], reconcileReceipt: true }),
     (error: unknown) => error instanceof TRPCError && error.code === "BAD_REQUEST",
+  );
+});
+
+test("receipt reconciliation requires invoice permissions", async () => {
+  const caller = appRouter.createCaller({
+    prisma: { rolePermission: { findUnique: async () => null } },
+    session: { user: { id: 1, role: "property_manager" } },
+    organization: { organizationId: 7, organization: { timeZone: "UTC" } },
+  } as unknown as Context);
+
+  await assert.rejects(caller.invoices.recordPayment({ ...paymentInput, reconcileReceipt: true }), {
+    code: "FORBIDDEN",
+  });
+  await assert.rejects(
+    caller.invoices.createManual({
+      propertyId: 2,
+      leaseId: 3,
+      dueOn: new Date("2026-09-15"),
+      paidCents: 5_000,
+      reconcileReceipt: true,
+      items: [{ item: "Rent", quantity: 1, rateCents: 10_000 }],
+    }),
+    { code: "FORBIDDEN" },
   );
 });
 

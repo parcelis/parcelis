@@ -34,3 +34,11 @@ export function resolveLeasePartialPayments(organizationAllows: boolean, current
 
   return requested ?? current;
 }
+
+export async function markInvoiceReceiptReconciliation(
+  tx: Prisma.TransactionClient,
+  organizationId: number,
+  invoiceId: number,
+) {
+  await tx.$queryRaw`SELECT set_config('parcelis.reconciled_invoice', ${`${organizationId}:${invoiceId}`}, true)`;
+}
