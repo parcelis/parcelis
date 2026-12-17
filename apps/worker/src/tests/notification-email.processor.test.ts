@@ -844,3 +844,52 @@ test("queued v1 reference and inline reminder jobs survive upgrade without a per
     assert.deepEqual(marks, ["sending", "sent"]);
   }
 });
+
+test("invalid persisted reminder schedules fail permanently and leave recovery's queued state", async () => {
+  const { processQueuedNotificationEmail } = await import("../processors/notification-email.processor.js");
+  const event = {
+    id: 42,
+    organizationId: 7,
+    createdAt: new Date("2026-07-03Z"),
+    idempotencyKey: "invalid-reminder-key",
+    payload: {
+      organizationId: 7,
+      recipientId: 12,
+      recipientType: "organization_admin",
+      email: "admin@example.test",
+      subject: "Reminder",
+      body: "Reminder",
+      template: {
+        kind: "lease-admin-reminder",
+        reminderKind: "start",
+        propertyName: "Oak",
+        unitLabel: "2B",
+        leaseId: 42,
+        relevantDate: "2026-07-10",
+        leaseUrl: "https://example.test/leases/42",
+      },
+    },
+  };
+  const updates: unknown[] = [];
+  const prisma = {
+    outboxEvent: { findFirst: async () => event },
+    notificationDelivery: {
+      updateMany: async (args: unknown) => {
+        updates.push(args);
+        return { count: 1 };
+      },
+      findUniqueOrThrow: async () => ({ status: "failed" }),
+    },
+  } as unknown as PrismaClient;
+  const job = {
+    data: { organizationId: 7, outboxEventId: 42, outboxEventCreatedAt: event.createdAt.toISOString() },
+    opts: { attempts: 3 },
+    attemptsMade: 0,
+  } as unknown as import("bullmq").Job;
+  await assert.rejects(processQueuedNotificationEmail(prisma, job), UnrecoverableError);
+  assert.equal(updates.length, 1);
+  const update = updates[0] as { where: { outboxEventId: number }; data: { status: string; lastError: string } };
+  assert.equal(update.where.outboxEventId, 42);
+  assert.equal(update.data.status, "failed");
+  assert.equal(update.data.lastError, "Invalid lease reminder schedule.");
+});

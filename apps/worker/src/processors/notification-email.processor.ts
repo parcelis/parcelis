@@ -230,7 +230,14 @@ export async function processQueuedNotificationEmail(prisma: PrismaClient, job: 
     if (!matchesEvent) throw new UnrecoverableError("Notification email job refers to a different outbox event.");
     if (!reference.success) await job.updateData({ ...jobReference, ...checkpoint });
 
-    const resolved = resolveLeaseReminderEmailSchedule(email.data, event.idempotencyKey);
+    let resolved: ReturnType<typeof resolveLeaseReminderEmailSchedule>;
+    try {
+      resolved = resolveLeaseReminderEmailSchedule(email.data, event.idempotencyKey);
+    } catch {
+      const error = "Invalid lease reminder schedule.";
+      await markNotificationDeliveryFailed(prisma, { outboxEventId: event.id, error });
+      throw new UnrecoverableError(error);
+    }
     return await processNotificationEmailJob(
       { ...resolved, outboxEventId: event.id, ...checkpoint },
       {
