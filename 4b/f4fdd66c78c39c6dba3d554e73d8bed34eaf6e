@@ -1,0 +1,25 @@
+tests/e2e/invoice-actions-responsive.spec.ts
+  s_0f1d9d73ebd8a7::t_b62b51702caab5 233-235
+  s_0f1d9d73ebd8a7::t_18b2ca566d0681 410
+  s_0f1d9d73ebd8a7::t_15f39ab314899a 6-11,318-324,381-409,411,413,418-420,422-426
+  s_0f1d9d73ebd8a7::t_962067695d1dde 412,414-417,421
+  s_0f1d9d73ebd8a7::t_0fae132f1620d1 427-428
+apps/web/components/invoice-actions.tsx
+  s_0f1d9d73ebd8a7::t_15f39ab314899a 152,171-174,192-193,220-223,227-228,236,240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4bf4fdd66c78c39c6dba3d554e73d8bed34eaf6e",
+  "prompts": {},
+  "sessions": {
+    "s_0f1d9d73ebd8a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28289-dcb5-7ce1-a295-9214e4169473",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
