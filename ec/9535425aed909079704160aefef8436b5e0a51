@@ -1,0 +1,23 @@
+apps/api/src/router/auth.router.ts
+  s_a526b1f885da77::t_f4e51257b7ecdc 43,108
+apps/api/src/modules/login-rate-limit.ts
+  s_a526b1f885da77::t_f4e51257b7ecdc 56-59
+apps/api/src/tests/auth/email-verification.router.test.ts
+  s_a526b1f885da77::t_f4e51257b7ecdc 662-673
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ec9535425aed909079704160aefef8436b5e0a51",
+  "prompts": {},
+  "sessions": {
+    "s_a526b1f885da77": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a281d3-fd70-7d92-9e47-e47e52e67377",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
