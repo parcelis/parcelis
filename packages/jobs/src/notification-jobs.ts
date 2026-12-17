@@ -19,6 +19,7 @@ const notificationEmailTemplateSchema = z.discriminatedUnion("kind", [
       unitLabel: z.string().min(1),
       leaseId: z.number().int().positive(),
       relevantDate: z.iso.date(),
+      remindOn: z.iso.date().optional(),
       leaseUrl: z.url(),
     })
     .strict(),
@@ -72,6 +73,21 @@ export type NotificationEmailJob = z.infer<typeof notificationEmailJobSchema>;
 
 // Type for the notification email job dispatched from the outbox.
 export type NotificationEmailOutboxJob = z.infer<typeof notificationEmailOutboxJobSchema>;
+
+export function resolveLeaseReminderEmailSchedule(
+  payload: NotificationEmailJob,
+  idempotencyKey: string,
+): NotificationEmailJob {
+  const template = payload.template;
+  if (template?.kind !== "lease-admin-reminder" || template.remindOn) return payload;
+  const prefix = `lease-reminder:${template.leaseId}:${template.reminderKind}:${template.relevantDate}:`;
+  const suffix = `:user:${payload.recipientId}`;
+  if (!idempotencyKey.startsWith(prefix) || !idempotencyKey.endsWith(suffix)) {
+    throw new Error("Lease reminder schedule is missing or invalid.");
+  }
+  const remindOn = z.iso.date().parse(idempotencyKey.slice(prefix.length, -suffix.length));
+  return { ...payload, template: { ...template, remindOn } };
+}
 
 // Type for the input to the notification email job.
 export type NotificationEmailJobInput = NotificationEmailJob & {

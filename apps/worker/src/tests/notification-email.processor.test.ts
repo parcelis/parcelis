@@ -681,11 +681,12 @@ test("processNotificationEmailJob skips sending lease reminders when no longer e
         unitLabel: "2B",
         leaseId: 42,
         relevantDate: "2026-07-10",
+        remindOn: "2026-07-03",
         leaseUrl: "https://app.parcelis.example/o/oak-mgmt/leases/42",
       },
     },
     {
-      verifyReminderEligibility: async () => false,
+      resolveReminderRecipient: async () => null,
       rememberAccepted: async () => {},
       getEmailConfig: async () => assert.fail("Ineligible reminder must not load SMTP settings"),
       send: async () => assert.fail("Ineligible reminder must not send email"),
@@ -697,4 +698,149 @@ test("processNotificationEmailJob skips sending lease reminders when no longer e
 
   assert.deepEqual(result, { outboxEventId: 88, skipped: true });
   assert.deepEqual(failed, [{ outboxEventId: 88, error: "Lease reminder is no longer eligible." }]);
+});
+
+test("reminder verification failures record retrying and final failure without sending", async () => {
+  for (const attemptsMade of [0, 2]) {
+    const marks: string[] = [];
+    await assert.rejects(
+      processNotificationEmailJob(
+        {
+          ...classificationPayload,
+          template: {
+            kind: "lease-admin-reminder",
+            reminderKind: "start",
+            propertyName: "Oak",
+            unitLabel: "2B",
+            leaseId: 42,
+            relevantDate: "2026-07-10",
+            remindOn: "2026-07-03",
+            leaseUrl: "https://example.test/leases/42",
+          },
+        },
+        {
+          rememberAccepted: async () => {},
+          markDeliverySending: async () => {
+            marks.push("sending");
+          },
+          resolveReminderRecipient: async () => {
+            throw new Error("Database unavailable");
+          },
+          getEmailConfig: async () => assert.fail("Must not load SMTP settings"),
+          send: async () => assert.fail("Must not send"),
+          markDeliveryRetrying: async () => {
+            marks.push("retrying");
+          },
+          markDeliveryFailed: async () => {
+            marks.push("failed");
+          },
+        },
+        { attemptsMade, attempts: 3 },
+      ),
+      /Temporary email delivery failure/,
+    );
+    assert.deepEqual(marks, ["sending", attemptsMade === 2 ? "failed" : "retrying"]);
+  }
+});
+
+test("lease reminder uses shared action styling, fallback link and generic unit label", async () => {
+  const { renderLeaseAdminReminderEmail } = await import("@parcelis/email");
+  const { html, text } = await renderLeaseAdminReminderEmail({
+    reminderKind: "start",
+    propertyName: "Oak",
+    unitLabel: "Unit",
+    leaseId: 42,
+    relevantDate: "2026-07-10",
+    leaseUrl: "https://example.test/leases/42",
+  });
+  assert.doesNotMatch(text, /Unit Unit/);
+  assert.match(text, /copy and paste this link/);
+  assert.match(html, /parcelis-email-link/);
+});
+
+test("reminder sends to the current administrator address and retains accepted-delivery deduplication", async () => {
+  const template = {
+    kind: "lease-admin-reminder",
+    reminderKind: "start",
+    propertyName: "Oak",
+    unitLabel: "2B",
+    leaseId: 42,
+    relevantDate: "2026-07-10",
+    remindOn: "2026-07-03",
+    leaseUrl: "https://example.test/leases/42",
+  };
+  const sent: string[] = [];
+  const destinations: string[] = [];
+  const payload = { ...classificationPayload, email: "former@example.test", template };
+  const dependencies = {
+    resolveReminderRecipient: async () => "current@example.test",
+    markDeliveryDestination: async ({ destination }: { destination: string }) => {
+      destinations.push(destination);
+    },
+    getEmailConfig: async () => undefined,
+    send: async ({ to }: { to: string }) => {
+      sent.push(to);
+      return { messageId: "accepted" };
+    },
+    rememberAccepted: async () => {},
+  };
+  await processNotificationEmailJob(payload, dependencies);
+  await processNotificationEmailJob(
+    { ...payload, acceptedMessageId: "accepted" },
+    {
+      ...dependencies,
+      resolveReminderRecipient: async () => assert.fail("Accepted delivery must not resolve or resend"),
+    },
+  );
+  assert.deepEqual(sent, ["current@example.test"]);
+  assert.deepEqual(destinations, ["current@example.test"]);
+});
+
+test("queued v1 reference and inline reminder jobs survive upgrade without a persisted remindOn", async () => {
+  const { processQueuedNotificationEmail } = await import("../processors/notification-email.processor.js");
+  const { getNotificationEmailJobReference } = await import("@parcelis/jobs");
+  for (const inline of [false, true]) {
+    const event = {
+      id: 42,
+      organizationId: 7,
+      createdAt: new Date("2026-07-03Z"),
+      idempotencyKey: "lease-reminder:42:start:2026-07-10:2026-07-03:user:12",
+      payload: {
+        ...classificationPayload,
+        template: {
+          kind: "lease-admin-reminder",
+          reminderKind: "start",
+          propertyName: "Oak",
+          unitLabel: "2B",
+          leaseId: 42,
+          relevantDate: "2026-07-10",
+          leaseUrl: "https://example.test/leases/42",
+        },
+      },
+    };
+    const { outboxEventId: _id, ...stored } = event.payload;
+    const persisted = { ...event, payload: stored };
+    const marks: string[] = [];
+    const prisma = {
+      outboxEvent: { findFirst: async () => persisted },
+      notificationDelivery: {
+        updateMany: async ({ data }: { data: { status: string } }) => {
+          marks.push(data.status);
+          return { count: 1 };
+        },
+        findUniqueOrThrow: async () => ({ status: "sending", providerMessageId: "accepted-before-upgrade" }),
+      },
+    } as unknown as PrismaClient;
+    const job = {
+      data: inline
+        ? { ...event.payload, acceptedMessageId: "accepted-before-upgrade" }
+        : getNotificationEmailJobReference(event),
+      updateData: async () => {},
+      attemptsMade: 0,
+      opts: { attempts: 3 },
+    } as unknown as import("bullmq").Job;
+    const result = await processQueuedNotificationEmail(prisma, job);
+    assert.equal(result.messageId, "accepted-before-upgrade");
+    assert.deepEqual(marks, ["sending", "sent"]);
+  }
 });

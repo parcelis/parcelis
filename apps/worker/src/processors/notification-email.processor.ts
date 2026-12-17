@@ -1,3 +1,4 @@
+import { LEASE_REMINDER_SUPPRESSED_ERROR } from "@parcelis/jobs";
 import {
   markNotificationDeliveryAccepted,
   markNotificationDeliveryFailed,
@@ -18,6 +19,7 @@ import {
 } from "@parcelis/email";
 import {
   getNotificationEmailJobReference,
+  resolveLeaseReminderEmailSchedule,
   notificationEmailDeliveryJobSchema,
   notificationEmailOutboxPayloadSchema,
   notificationEmailReferenceDeliveryJobSchema,
@@ -26,7 +28,7 @@ import {
 } from "@parcelis/jobs";
 import { UnrecoverableError, type Job } from "bullmq";
 import { isDeepStrictEqual } from "node:util";
-import { verifyQueuedLeaseReminderEligibility } from "../lease-reminders.js";
+import { resolveQueuedLeaseReminderRecipient } from "../lease-reminders.js";
 
 const permanentEmailErrorCodes = new Set([
   "EAUTH",
@@ -65,7 +67,8 @@ export type ProcessNotificationEmailJobDependencies = {
   markDeliverySent?: (input: { messageId: string; outboxEventId: number }) => Promise<void>;
   rememberAccepted: (messageId: string) => Promise<void>;
   rememberAcceptedDelivery?: (input: { messageId: string; outboxEventId: number }) => Promise<void>;
-  verifyReminderEligibility?: (payload: NotificationEmailOutboxJob) => Promise<boolean>;
+  resolveReminderRecipient?: (payload: NotificationEmailOutboxJob) => Promise<string | null>;
+  markDeliveryDestination?: (input: { outboxEventId: number; destination: string }) => Promise<void>;
 };
 
 function getErrorCode(error: unknown) {
@@ -111,19 +114,21 @@ export async function processNotificationEmailJob(
     return { messageId: acceptedMessageId, outboxEventId: payload.outboxEventId };
   }
 
-  if (payload.template?.kind === "lease-admin-reminder" && dependencies.verifyReminderEligibility) {
-    const stillEligible = await dependencies.verifyReminderEligibility(payload);
-    if (!stillEligible) {
-      await dependencies.markDeliveryFailed?.({
-        outboxEventId: payload.outboxEventId,
-        error: "Lease reminder is no longer eligible.",
-      });
-      return { outboxEventId: payload.outboxEventId, skipped: true };
-    }
-  }
-
   let result;
+  let destination = payload.email;
   try {
+    if (payload.template?.kind === "lease-admin-reminder" && dependencies.resolveReminderRecipient) {
+      const recipient = await dependencies.resolveReminderRecipient(payload);
+      if (!recipient) {
+        await dependencies.markDeliveryFailed?.({
+          outboxEventId: payload.outboxEventId,
+          error: LEASE_REMINDER_SUPPRESSED_ERROR,
+        });
+        return { outboxEventId: payload.outboxEventId, skipped: true };
+      }
+      destination = recipient;
+      await dependencies.markDeliveryDestination?.({ outboxEventId: payload.outboxEventId, destination });
+    }
     const emailConfig = await dependencies.getEmailConfig(payload.organizationId);
     const { template } = payload;
     const content =
@@ -147,7 +152,7 @@ export async function processNotificationEmailJob(
                 : { text: payload.body, html: formatPlainTextAsHtml(payload.body) };
     result = await dependencies.send({
       emailConfig,
-      to: payload.email,
+      to: destination,
       subject: payload.subject,
       ...content,
     });
@@ -208,7 +213,7 @@ export async function processQueuedNotificationEmail(prisma: PrismaClient, job: 
         eventType: outboxEventTypes.notificationEmail,
         schemaVersion: 1,
       },
-      select: { id: true, organizationId: true, createdAt: true, payload: true },
+      select: { id: true, organizationId: true, createdAt: true, payload: true, idempotencyKey: true },
     });
     const email = notificationEmailOutboxPayloadSchema.safeParse(event?.payload);
     if (!event || !email.success || email.data.organizationId !== event.organizationId) {
@@ -225,12 +230,19 @@ export async function processQueuedNotificationEmail(prisma: PrismaClient, job: 
     if (!matchesEvent) throw new UnrecoverableError("Notification email job refers to a different outbox event.");
     if (!reference.success) await job.updateData({ ...jobReference, ...checkpoint });
 
+    const resolved = resolveLeaseReminderEmailSchedule(email.data, event.idempotencyKey);
     return await processNotificationEmailJob(
-      payload,
+      { ...resolved, outboxEventId: event.id, ...checkpoint },
       {
         send: sendEmail,
         getEmailConfig: (organizationId) => getOrganizationEmailConfig(prisma, organizationId),
-        verifyReminderEligibility: (emailPayload) => verifyQueuedLeaseReminderEligibility(prisma, emailPayload),
+        resolveReminderRecipient: (emailPayload) => resolveQueuedLeaseReminderRecipient(prisma, emailPayload),
+        markDeliveryDestination: async ({ outboxEventId, destination }) => {
+          await prisma.notificationDelivery.updateMany({
+            where: { outboxEventId, organizationId: event.organizationId, status: "sending", providerMessageId: null },
+            data: { destination },
+          });
+        },
         rememberAccepted: (acceptedMessageId) => job.updateData({ ...jobReference, acceptedMessageId }),
         rememberAcceptedDelivery: ({ outboxEventId, messageId }) =>
           markNotificationDeliveryAccepted(prisma, { outboxEventId, providerMessageId: messageId }),

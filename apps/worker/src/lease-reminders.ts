@@ -9,7 +9,6 @@ import {
   addCalendarDays,
   getEarlyLeaseReminderRetryAt,
   getLeaseReminderEmailIdempotencyKey,
-  isLeaseReminderEligibleForConfig,
   isLeaseReminderEligibleNow,
   LEASE_REMINDER_GRACE_DAYS,
   outboxEventTypes,
@@ -33,8 +32,8 @@ export function formatLeaseReminderSubject(
 ) {
   const fullSubject =
     kind === "start"
-      ? `Upcoming lease start: ${propertyName} · Unit ${unitLabel} (${targetDate})`
-      : `Upcoming lease expiration: ${propertyName} · Unit ${unitLabel} (${targetDate})`;
+      ? `Upcoming lease start: ${propertyName} · ${unitLabel === "Unit" ? unitLabel : `Unit ${unitLabel}`} (${targetDate})`
+      : `Upcoming lease expiration: ${propertyName} · ${unitLabel === "Unit" ? unitLabel : `Unit ${unitLabel}`} (${targetDate})`;
   if (fullSubject.length <= maxNotificationEmailSubjectLength) {
     return fullSubject;
   }
@@ -101,8 +100,7 @@ function isWithinReconciliationWindow(
 export function getLeaseUrl(slug: string, leaseId: number) {
   const environment = process.env.ENVIRONMENT?.trim() || process.env.NODE_ENV?.trim();
   const rawBaseUrl = process.env.NEXTAUTH_URL?.trim() || process.env.WEB_ORIGIN?.trim();
-  const baseUrl =
-    rawBaseUrl || (environment === "production" ? "" : "http://localhost:30000");
+  const baseUrl = rawBaseUrl || (environment === "production" ? "" : "http://localhost:30000");
 
   let parsed: URL;
   try {
@@ -118,16 +116,17 @@ export function getLeaseUrl(slug: string, leaseId: number) {
   return new URL(`/o/${slug}/leases/${leaseId}`, parsed).toString();
 }
 
-export async function verifyQueuedLeaseReminderEligibility(
+export async function resolveQueuedLeaseReminderRecipient(
   prisma: PrismaClient,
-  payload: Pick<NotificationEmailOutboxJob, "organizationId" | "recipientId" | "template">,
+  payload: Pick<NotificationEmailOutboxJob, "organizationId" | "recipientId" | "email" | "template">,
   now = new Date(),
 ) {
   if (payload.template?.kind !== "lease-admin-reminder") {
-    return true;
+    return payload.email;
   }
 
   const template = payload.template;
+  if (!template.remindOn) return null;
   const [organization, lease, membership] = await Promise.all([
     prisma.organization.findUnique({
       where: { id: payload.organizationId },
@@ -159,35 +158,35 @@ export async function verifyQueuedLeaseReminderEligibility(
         role: { in: ["owner", "administrator"] },
         user: { accountStatus: "active" },
       },
-      select: { id: true },
+      select: { user: { select: { email: true } } },
     }),
   ]);
 
   if (!organization || !lease || !membership) {
-    return false;
+    return null;
   }
 
-  const reminderDays =
-    template.reminderKind === "start"
-      ? organization.leaseStartReminderDays
-      : organization.leaseExpirationReminderDays;
-  if (reminderDays === null) {
-    return false;
-  }
+  const eligible = isLeaseReminderEligibleNow(
+    lease,
+    organization,
+    {
+      organizationId: payload.organizationId,
+      leaseId: template.leaseId,
+      kind: template.reminderKind,
+      targetDate: template.relevantDate,
+      remindOn: template.remindOn,
+    },
+    now,
+  );
+  return eligible ? membership.user.email : null;
+}
 
-  const today = getBillingCalendarDate(organization.timeZone, now);
-  if (today >= template.relevantDate) {
-    return false;
-  }
-
-  const remindOn = subtractCalendarDays(template.relevantDate, reminderDays);
-  return isLeaseReminderEligibleForConfig(lease, organization, {
-    organizationId: payload.organizationId,
-    leaseId: template.leaseId,
-    kind: template.reminderKind,
-    targetDate: template.relevantDate,
-    remindOn,
-  });
+export async function verifyQueuedLeaseReminderEligibility(
+  prisma: PrismaClient,
+  payload: Pick<NotificationEmailOutboxJob, "organizationId" | "recipientId" | "email" | "template">,
+  now = new Date(),
+) {
+  return Boolean(await resolveQueuedLeaseReminderRecipient(prisma, payload, now));
 }
 
 export async function processLeaseReminder(
@@ -250,8 +249,8 @@ export async function processLeaseReminder(
   const subject = formatLeaseReminderSubject(payload.kind, propertyName, unitLabel, payload.targetDate);
   const body =
     payload.kind === "start"
-      ? `Lease #${lease.id} for ${propertyName} (Unit ${unitLabel}) is scheduled to start on ${payload.targetDate}. Review it at ${leaseUrl}.`
-      : `Lease #${lease.id} for ${propertyName} (Unit ${unitLabel}) is scheduled to expire on ${payload.targetDate}. Review it at ${leaseUrl}.`;
+      ? `Lease #${lease.id} for ${propertyName} (${unitLabel === "Unit" ? unitLabel : `Unit ${unitLabel}`}) is scheduled to start on ${payload.targetDate}. Review it at ${leaseUrl}.`
+      : `Lease #${lease.id} for ${propertyName} (${unitLabel === "Unit" ? unitLabel : `Unit ${unitLabel}`}) is scheduled to expire on ${payload.targetDate}. Review it at ${leaseUrl}.`;
 
   await prisma.$transaction(async (tx) => {
     for (const membership of memberships) {

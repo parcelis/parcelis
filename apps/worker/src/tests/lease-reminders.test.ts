@@ -8,6 +8,7 @@ import {
   processLeaseReminder,
   reconcileLeaseReminders,
   verifyQueuedLeaseReminderEligibility,
+  resolveQueuedLeaseReminderRecipient,
 } from "../lease-reminders.js";
 
 test("processLeaseReminder enqueues emails only for active organization administrators with idempotency keys", async () => {
@@ -41,6 +42,7 @@ test("processLeaseReminder enqueues emails only for active organization administ
       findMany: async ({ where }: { where: { organizationId: number; role: { in: string[] } } }) => {
         assert.equal(where.organizationId, 7);
         assert.deepEqual(where.role.in, ["owner", "administrator"]);
+        assert.deepEqual((where as typeof where & { user: unknown }).user, { accountStatus: "active" });
         return [
           { user: { id: 1, email: "owner@oak.test", name: "Owner" } },
           { user: { id: 2, email: "admin@oak.test", name: "Admin" } },
@@ -50,7 +52,11 @@ test("processLeaseReminder enqueues emails only for active organization administ
     $transaction: async (callback: (tx: unknown) => Promise<void>) => {
       const tx = {
         outboxEvent: {
-          createMany: async ({ data }: { data: { idempotencyKey: string; payload: { email: string; recipientId: number } } }) => {
+          createMany: async ({
+            data,
+          }: {
+            data: { idempotencyKey: string; payload: { email: string; recipientId: number } };
+          }) => {
             recorded.push(data);
           },
           findUniqueOrThrow: async ({
@@ -58,7 +64,9 @@ test("processLeaseReminder enqueues emails only for active organization administ
           }: {
             where: { organizationId_idempotencyKey: { idempotencyKey: string } };
           }) => {
-            const match = recorded.find((item) => item.idempotencyKey === where.organizationId_idempotencyKey.idempotencyKey);
+            const match = recorded.find(
+              (item) => item.idempotencyKey === where.organizationId_idempotencyKey.idempotencyKey,
+            );
             return {
               id: recorded.length,
               eventType: "notification.email",
@@ -99,7 +107,7 @@ test("processLeaseReminder enqueues emails only for active organization administ
   assert.equal(recorded[1]?.idempotencyKey, "lease-reminder:42:start:2026-07-10:2026-07-03:user:2");
 });
 
-test("processLeaseReminder suppresses reminder when lease is archived or ineligible", async () => {
+test("processLeaseReminder suppresses reminder when lease has ended", async () => {
   const prisma = {
     organization: {
       findUnique: async () => ({
@@ -221,6 +229,7 @@ test("verifyQueuedLeaseReminderEligibility rejects archived leases or demoted re
   const basePayload = {
     organizationId: 7,
     recipientId: 2,
+    email: "admin@oak.test",
     template: {
       kind: "lease-admin-reminder" as const,
       reminderKind: "start" as const,
@@ -228,6 +237,7 @@ test("verifyQueuedLeaseReminderEligibility rejects archived leases or demoted re
       unitLabel: "2B",
       leaseId: 42,
       relevantDate: "2026-07-10",
+      remindOn: "2026-07-03",
       leaseUrl: "https://app.parcelis.example/o/oak-mgmt/leases/42",
     },
   };
@@ -255,7 +265,7 @@ test("verifyQueuedLeaseReminderEligibility rejects archived leases or demoted re
       }),
     },
     organizationMembership: {
-      findFirst: async () => ({ id: 100 }),
+      findFirst: async () => ({ user: { email: "admin@oak.test" } }),
     },
   } as unknown as PrismaClient;
 
@@ -351,7 +361,25 @@ test("reconcileLeaseReminders skips leases outside the due-date window and syncs
 
   await reconcileLeaseReminders(prisma, now);
 
-  assert.ok(capturedWhere && typeof capturedWhere === "object" && "OR" in capturedWhere);
+  assert.deepEqual(capturedWhere, {
+    id: { gt: 0 },
+    archivedAt: null,
+    OR: [
+      {
+        status: "scheduled",
+        startsOn: { gte: new Date("2026-06-29T12:00:00.000Z"), lte: new Date("2027-07-03T12:00:00.000Z") },
+        organization: { leaseStartReminderDays: { not: null } },
+      },
+      {
+        status: { in: ["active", "notice"] },
+        termType: "fixed",
+        continueMonthToMonthAfterEnd: false,
+        renewal: { is: null },
+        endsOn: { gte: new Date("2026-06-29T12:00:00.000Z"), lte: new Date("2027-07-03T12:00:00.000Z") },
+        organization: { leaseExpirationReminderDays: { not: null } },
+      },
+    ],
+  });
   assert.deepEqual(syncedLeaseIds, [1]);
 });
 
@@ -377,8 +405,76 @@ test("formatLeaseReminderSubject bounds long subjects to 300 characters while ke
       unitLabel: longUnit,
       leaseId: 42,
       relevantDate: "2026-07-10",
+      remindOn: "2026-07-03",
       leaseUrl: "https://app.parcelis.example/o/oak-mgmt/leases/42",
     },
   });
   assert.equal(parsed.success, true);
+});
+
+test("queued reminders enforce their original schedule, delivery window, account email and archive state", async () => {
+  const template = {
+    kind: "lease-admin-reminder" as const,
+    reminderKind: "start" as const,
+    propertyName: "Oak",
+    unitLabel: "2B",
+    leaseId: 42,
+    relevantDate: "2026-07-10",
+    remindOn: "2026-07-03",
+    leaseUrl: "https://example.test/o/oak/leases/42",
+  };
+  const organization = { id: 7, timeZone: "UTC", leaseStartReminderDays: 7, leaseExpirationReminderDays: 30 };
+  const lease = {
+    id: 42,
+    organizationId: 7,
+    status: "scheduled",
+    termType: "fixed",
+    startsOn: new Date("2026-07-10Z"),
+    endsOn: null,
+    continueMonthToMonthAfterEnd: false,
+    archivedAt: null as Date | null,
+    renewal: null,
+  };
+  let currentEmail = "admin@example.test";
+  const prisma = {
+    organization: { findUnique: async () => organization },
+    lease: { findFirst: async () => lease },
+    organizationMembership: {
+      findFirst: async ({
+        where,
+      }: {
+        where: {
+          organizationId: number;
+          userId: number;
+          user: { accountStatus: string; email: string };
+          role: { in: string[] };
+        };
+      }) => {
+        assert.equal(where.organizationId, 7);
+        assert.equal(where.userId, 2);
+        assert.deepEqual(where.role.in, ["owner", "administrator"]);
+        assert.equal(where.user.accountStatus, "active");
+        return { user: { email: currentEmail } };
+      },
+    },
+  } as unknown as PrismaClient;
+  const payload = { organizationId: 7, recipientId: 2, email: currentEmail, template };
+  const verify = (date: string) => verifyQueuedLeaseReminderEligibility(prisma, payload, new Date(date));
+  assert.equal(await verify("2026-07-02T12:00:00Z"), false);
+  assert.equal(await verify("2026-07-03T12:00:00Z"), true);
+  assert.equal(await verify("2026-07-04T12:00:00Z"), true);
+  assert.equal(await verify("2026-07-05T12:00:00Z"), false);
+  organization.leaseStartReminderDays = 1;
+  assert.equal(await verify("2026-07-03T12:00:00Z"), false);
+  assert.equal(await verify("2026-07-09T12:00:00Z"), false);
+  organization.leaseStartReminderDays = 7;
+  lease.archivedAt = new Date("2026-07-03Z");
+  assert.equal(await verify("2026-07-03T12:00:00Z"), false);
+  lease.archivedAt = null;
+  currentEmail = "new@example.test";
+  assert.equal(await verify("2026-07-03T12:00:00Z"), true);
+  assert.equal(
+    await resolveQueuedLeaseReminderRecipient(prisma, payload, new Date("2026-07-03T12:00:00Z")),
+    currentEmail,
+  );
 });
