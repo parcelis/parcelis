@@ -11,6 +11,7 @@ import {
 } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { leaseOverlapWhere, leaseRosterWhere } from "../leases/lease-amendments";
+import { resolveLeasePartialPayments } from "../leases/partial-payments";
 import { getRolePermissions, requirePermission } from "../modules/permissions";
 import { organizationProcedure, router } from "./trpc";
 
@@ -74,6 +75,7 @@ export const leaseOperationsRouter = router({
       ]);
       return {
         ...lease,
+        organizationAllowsPartialPayments: ctx.organization.organization.allowPartialPayments,
         tenants: permissions.tenants.view ? lease.tenants : [],
       };
     }),
@@ -85,6 +87,11 @@ export const leaseOperationsRouter = router({
         async (tx) => {
           const lease = await getLease(tx, ctx.organization.organizationId, input.id, input.expectedRevision);
           editable(lease);
+          const allowPartialPayments = resolveLeasePartialPayments(
+            ctx.organization.organization.allowPartialPayments,
+            lease.allowPartialPayments,
+            input.allowPartialPayments,
+          );
           if (input.endsOn?.getTime() !== lease.endsOn?.getTime()) {
             throw new TRPCError({
               code: "BAD_REQUEST",
@@ -139,14 +146,14 @@ export const leaseOperationsRouter = router({
           await tx.lease.update({
             where: { id: lease.id },
             data: {
-              allowPartialPayments: input.allowPartialPayments,
+              allowPartialPayments,
               continueMonthToMonthAfterEnd: input.continueMonthToMonthAfterEnd,
               revision: { increment: 1 },
             },
           });
           await event(tx, lease, ctx.user, "lease.updated", {
             previousAllowPartialPayments: lease.allowPartialPayments,
-            allowPartialPayments: input.allowPartialPayments,
+            allowPartialPayments,
             previousContinueMonthToMonthAfterEnd: lease.continueMonthToMonthAfterEnd,
             continueMonthToMonthAfterEnd: input.continueMonthToMonthAfterEnd,
           });
@@ -232,7 +239,7 @@ export const leaseOperationsRouter = router({
               rentChargeId: lease.rentChargeId,
               securityDepositCents: lease.securityDepositCents,
               billingResponsibility: lease.billingResponsibility,
-              allowPartialPayments: lease.allowPartialPayments,
+              allowPartialPayments: ctx.organization.organization.allowPartialPayments && lease.allowPartialPayments,
               rentDueDay: lease.rentDueDay,
               termType: lease.termType,
               startsOn: input.startsOn,

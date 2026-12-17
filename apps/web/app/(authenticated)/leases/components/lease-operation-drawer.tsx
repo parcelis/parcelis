@@ -98,6 +98,7 @@ function LeaseOperationForm({
   const queryClient = useQueryClient();
   const router = useRouter();
   const [allowPartialPayments, setAllowPartialPayments] = useState(lease.allowPartialPayments);
+  const canSetPartialPayments = lease.organizationAllowsPartialPayments;
   const [continueMonthToMonth, setContinueMonthToMonth] = useState(lease.continueMonthToMonthAfterEnd);
   const [date, setDate] = useState(() => {
     if (!lease.endsOn) return "";
@@ -115,7 +116,7 @@ function LeaseOperationForm({
           leaseEditInputSchema.parse({
             ...base,
             endsOn: lease.endsOn,
-            allowPartialPayments,
+            allowPartialPayments: !allowPartialPayments || canSetPartialPayments ? allowPartialPayments : undefined,
             continueMonthToMonthAfterEnd: continueMonthToMonth,
           }),
         );
@@ -172,11 +173,19 @@ function LeaseOperationForm({
             <label className="flex items-center gap-3">
               <Checkbox
                 checked={allowPartialPayments}
-                disabled={pending}
+                disabled={pending || (!canSetPartialPayments && !allowPartialPayments)}
+                aria-describedby={canSetPartialPayments ? undefined : `${id}-partial-payments-help`}
                 onCheckedChange={(value) => setAllowPartialPayments(value === true)}
               />
               Allow partial payments
             </label>
+            {!canSetPartialPayments && (
+              <p id={`${id}-partial-payments-help`} className="text-sm text-parcelis-gray">
+                {allowPartialPayments
+                  ? "Partial payments are off for this organization. Clear this setting to keep them off for this lease if the organization enables them again."
+                  : "Enable partial payments in Settings → Leasing → General before turning them on for this lease."}
+              </p>
+            )}
             {lease.termType === "fixed" && lease.status !== "notice" ? (
               <label className="flex items-center gap-3">
                 <Checkbox

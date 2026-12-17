@@ -11,7 +11,7 @@ function createCaller(prisma: unknown, role = "administrator") {
   return appRouter.createCaller({
     prisma,
     session: { user: { id: 1, role } },
-    organization: { organizationId: 7, organization: { timeZone: "UTC" } },
+    organization: { organizationId: 7, organization: { timeZone: "UTC", allowPartialPayments: true } },
   } as unknown as Context);
 }
 

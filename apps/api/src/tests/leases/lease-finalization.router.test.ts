@@ -265,6 +265,33 @@ test("finalizes today's draft in place and increments occupancy once", async () 
   );
 });
 
+test("rejects a partial deposit on a draft that requires payment in full", async () => {
+  const start = calendarDay(0);
+  const { caller, invoiceWrites, counts, status } = createDatabase(start, false, {
+    securityDepositCents: 10_000,
+    allowPartialPayments: false,
+    depositTerms: [
+      {
+        tenantId: null,
+        dueOn: start.toISOString().slice(0, 10),
+        payment: {
+          amountCents: 5_000,
+          paidByTenantId: 11,
+          paidOn: start.toISOString().slice(0, 10),
+          paymentMethod: "cash",
+        },
+      },
+    ],
+  });
+  await assert.rejects(caller.leases.finalizeDraft({ leaseId: 9, expectedRevision: 4 }), {
+    code: "BAD_REQUEST",
+    message: /paid in full/,
+  });
+  assert.equal(invoiceWrites(), 0);
+  assert.deepEqual(counts(), { occupiedIncrements: 0, outboxWrites: 0 });
+  assert.equal(status(), "draft");
+});
+
 test("records the effective start date when a past draft becomes active", async () => {
   const start = calendarDay(-10);
   const { caller, activityRows } = createDatabase(start);

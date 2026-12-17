@@ -10,7 +10,7 @@ function createCaller(prisma: unknown) {
   return appRouter.createCaller({
     prisma,
     session: { user: { id: 1, name: "Administrator", role: "administrator" } },
-    organization: { organizationId: 7, organization: { timeZone: "UTC" } },
+    organization: { organizationId: 7, organization: { timeZone: "UTC", allowPartialPayments: true } },
   } as unknown as Context);
 }
 
@@ -253,6 +253,7 @@ test("joint invoice accepts a payment from any recipient", async () => {
     lease: { allowPartialPayments: true },
   };
   const tx = {
+    $queryRaw: async () => [{ allowPartialPayments: true }],
     invoice: {
       findFirstOrThrow: async () => invoice,
       update: async ({ data }: { data: unknown }) => {
@@ -300,6 +301,7 @@ test("joint invoice records batch payments from recipient tenants", async () => 
     lease: { allowPartialPayments: true },
   };
   const tx = {
+    $queryRaw: async () => [{ allowPartialPayments: true }],
     invoice: {
       findFirstOrThrow: async () => invoice,
       update: async () => invoice,
@@ -330,7 +332,7 @@ test("joint invoice records batch payments from recipient tenants", async () => 
   ]);
 });
 
-test("invoice payments reject tenants who are not recipients", async () => {
+test("receipt reconciliation rejects tenants who are not invoice recipients", async () => {
   const tx = {
     invoice: {
       findFirstOrThrow: async () => ({
@@ -346,7 +348,7 @@ test("invoice payments reject tenants who are not recipients", async () => {
   });
 
   await assert.rejects(
-    () => caller.invoices.recordPayment(paymentInput),
+    () => caller.invoices.recordPayment({ ...paymentInput, reconcileReceipt: true }),
     (error: unknown) => error instanceof TRPCError && error.code === "BAD_REQUEST",
   );
 });
@@ -367,8 +369,31 @@ test("batch invoice payments reject tenants who are not recipients", async () =>
   });
 
   await assert.rejects(
-    () => caller.invoices.recordPayments({ id: 4, payments: [paymentInput] }),
+    () => caller.invoices.recordPayments({ id: 4, payments: [paymentInput], reconcileReceipt: true }),
     (error: unknown) => error instanceof TRPCError && error.code === "BAD_REQUEST",
+  );
+});
+
+test("receipt reconciliation requires invoice permissions", async () => {
+  const caller = appRouter.createCaller({
+    prisma: { rolePermission: { findUnique: async () => null } },
+    session: { user: { id: 1, role: "property_manager" } },
+    organization: { organizationId: 7, organization: { timeZone: "UTC" } },
+  } as unknown as Context);
+
+  await assert.rejects(caller.invoices.recordPayment({ ...paymentInput, reconcileReceipt: true }), {
+    code: "FORBIDDEN",
+  });
+  await assert.rejects(
+    caller.invoices.createManual({
+      propertyId: 2,
+      leaseId: 3,
+      dueOn: new Date("2026-09-15"),
+      paidCents: 5_000,
+      reconcileReceipt: true,
+      items: [{ item: "Rent", quantity: 1, rateCents: 10_000 }],
+    }),
+    { code: "FORBIDDEN" },
   );
 });
 
@@ -411,6 +436,50 @@ test("payment batches must clear the balance when partial payments are disabled"
   await assert.rejects(
     () => caller.invoices.recordPayments({ id: 4, payments: [paymentInput] }),
     (error: unknown) => error instanceof TRPCError && error.code === "BAD_REQUEST",
+  );
+});
+
+test("billing uses the transaction policy when the request still allows partial payments", async () => {
+  const tx = {
+    $queryRaw: async (_sql: TemplateStringsArray, organizationId: number) => {
+      assert.equal(organizationId, 7);
+      return [{ allowPartialPayments: false }];
+    },
+    lease: { findFirst: async () => ({ allowPartialPayments: true }) },
+    invoice: {
+      findFirstOrThrow: async () => ({
+        dueOn: new Date("2026-09-15"),
+        balanceCents: 10_000,
+        recipients: [{ tenantId: 12 }],
+        lease: { allowPartialPayments: true },
+      }),
+    },
+  };
+  const caller = createCaller({
+    lease: {
+      findFirst: async () => ({
+        id: 3,
+        propertyId: 2,
+        status: "active",
+        allowPartialPayments: true,
+        billingResponsibility: "joint",
+        tenants: [{ tenantId: 12 }],
+      }),
+    },
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+  });
+  const requiresFullPayment = { code: "BAD_REQUEST", message: /invoice to be paid in full/ };
+  await assert.rejects(caller.invoices.recordPayment(paymentInput), requiresFullPayment);
+  await assert.rejects(caller.invoices.recordPayments({ id: 4, payments: [paymentInput] }), requiresFullPayment);
+  await assert.rejects(
+    caller.invoices.createManual({
+      propertyId: 2,
+      leaseId: 3,
+      dueOn: new Date("2026-09-15"),
+      paidCents: 5_000,
+      items: [{ item: "Rent", quantity: 1, rateCents: 10_000 }],
+    }),
+    requiresFullPayment,
   );
 });
 

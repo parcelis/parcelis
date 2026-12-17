@@ -11,6 +11,7 @@ const notificationEmailTemplateSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("password-reset"), url: z.url() }).strict(),
   z.object({ kind: z.literal("email-change-verification"), url: z.url() }).strict(),
   z.object({ kind: z.literal("email-change-notice") }).strict(),
+  z.object({ kind: z.literal("password-change-notice") }).strict(),
 ]);
 
 // Schema for the notification email job.
