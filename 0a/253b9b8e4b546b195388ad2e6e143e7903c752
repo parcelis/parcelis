@@ -1,0 +1,22 @@
+packages/db/prisma/migrations/20261216010000_enforce_organization_partial_payments/migration.sql
+  s_cd0d8932887567::t_68a501693cc192 1-43
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_cd0d8932887567::t_cfb94732f393d5 881-897
+  s_cd0d8932887567::t_61a3bcd6ccd5e1 3,6,45-60,854-880,898-899
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a253b9b8e4b546b195388ad2e6e143e7903c752",
+  "prompts": {},
+  "sessions": {
+    "s_cd0d8932887567": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28229-9e90-7743-a117-0c50b8d07abb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
