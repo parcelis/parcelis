@@ -88,8 +88,8 @@ for (const staleContext of [false, true]) {
           name: "Org",
           slug: "org",
           timeZone: "UTC",
-          leaseStartReminderDays: staleContext ? null : 7,
-          leaseExpirationReminderDays: staleContext ? 45 : 30,
+          leaseStartReminderDays: staleContext ? 7 : null,
+          leaseExpirationReminderDays: staleContext ? 30 : 45,
         },
       },
     } as unknown as Context);
