@@ -1,0 +1,43 @@
+apps/api/src/tests/tenants/tenant-delete.integration.test.ts
+  s_cd0d8932887567::t_75f84a1e63d982 6,27
+apps/api/src/leases/partial-payments.ts
+  s_cd0d8932887567::t_f7b522fef51dcc 1,4-11,22-25
+  s_cd0d8932887567::t_170a6d94afddd2 12-21
+  s_cd0d8932887567::t_37fc54b6c5260e 26
+apps/api/src/tests/leases/lease-finalization.router.test.ts
+  s_cd0d8932887567::t_75f84a1e63d982 70,155
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_cd0d8932887567::t_75f84a1e63d982 15,42,106
+  s_cd0d8932887567::t_80c186a0ef7e0d 747-767,787-790,792-799,820-829,834-841
+  s_cd0d8932887567::t_42d8b843a1ea58 768-786,800-819,830-833
+  s_cd0d8932887567::t_170a6d94afddd2 791
+apps/api/src/modules/prisma.ts
+  s_cd0d8932887567::t_75f84a1e63d982 1,7-11,17
+  s_cd0d8932887567::t_f7b522fef51dcc 12-16,18-19,23
+apps/api/src/tests/invoices/invoice-reversal.integration.test.ts
+  s_cd0d8932887567::t_75f84a1e63d982 7,30
+apps/api/src/router/app.router.ts
+  s_cd0d8932887567::t_42d8b843a1ea58 3300-3301
+  s_cd0d8932887567::t_f7b522fef51dcc 3,3287-3291,3297-3299,3302-3307,3425-3429,3512-3516,5407
+  s_cd0d8932887567::t_75f84a1e63d982 5419,5427-5433
+  s_cd0d8932887567::t_e091d8d670abfc 5434-5435
+apps/api/src/tests/invoices/invoices.router.test.ts
+  s_cd0d8932887567::t_80c186a0ef7e0d 9,13
+  s_cd0d8932887567::t_75f84a1e63d982 256,304,419,421-425,435-444,446-447
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b17a08e02bf6d86feaf1d795e43dba03db9f4c98",
+  "prompts": {},
+  "sessions": {
+    "s_cd0d8932887567": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28229-9e90-7743-a117-0c50b8d07abb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
