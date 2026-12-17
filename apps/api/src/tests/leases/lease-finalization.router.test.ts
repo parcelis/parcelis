@@ -48,7 +48,6 @@ function createDatabase(
   existingLease?: ExistingLease,
   predecessorOccupiedUnits = 1,
   timeZone = "UTC",
-  allowPartialPayments = true,
   invoiceFailureAt?: number,
   simulateConcurrentFinalization = false,
 ) {
@@ -67,7 +66,6 @@ function createDatabase(
   const itemRows: Record<string, unknown>[] = [];
   const activityRows: Record<string, unknown>[] = [];
   const tx = {
-    $queryRaw: async () => [{ allowPartialPayments }],
     lease: {
       findFirst: async ({ where }: { where: Record<string, unknown> }) => {
         assert.equal(where.organizationId, 7);
@@ -264,32 +262,24 @@ test("finalizes today's draft in place and increments occupancy once", async () 
   );
 });
 
-test("rejects partial deposit collection when organization partial payments are disabled", async () => {
+test("rejects a partial deposit on a draft that requires payment in full", async () => {
   const start = calendarDay(0);
-  const { caller, invoiceWrites, counts, status } = createDatabase(
-    start,
-    false,
-    {
-      securityDepositCents: 10_000,
-      allowPartialPayments: true,
-      depositTerms: [
-        {
-          tenantId: null,
-          dueOn: start.toISOString().slice(0, 10),
-          payment: {
-            amountCents: 5_000,
-            paidByTenantId: 11,
-            paidOn: start.toISOString().slice(0, 10),
-            paymentMethod: "cash",
-          },
+  const { caller, invoiceWrites, counts, status } = createDatabase(start, false, {
+    securityDepositCents: 10_000,
+    allowPartialPayments: false,
+    depositTerms: [
+      {
+        tenantId: null,
+        dueOn: start.toISOString().slice(0, 10),
+        payment: {
+          amountCents: 5_000,
+          paidByTenantId: 11,
+          paidOn: start.toISOString().slice(0, 10),
+          paymentMethod: "cash",
         },
-      ],
-    },
-    undefined,
-    1,
-    "UTC",
-    false,
-  );
+      },
+    ],
+  });
   await assert.rejects(caller.leases.finalizeDraft({ leaseId: 9, expectedRevision: 4 }), {
     code: "BAD_REQUEST",
     message: /paid in full/,
@@ -548,7 +538,7 @@ test("month-to-month finalization creates twelve initial rent invoices", async (
 });
 
 test("a failed invoice write leaves the draft unchanged", async () => {
-  const { caller, counts, status } = createDatabase(calendarDay(0), false, {}, undefined, 1, "UTC", true, 2);
+  const { caller, counts, status } = createDatabase(calendarDay(0), false, {}, undefined, 1, "UTC", 2);
 
   await assert.rejects(caller.leases.finalizeDraft({ leaseId: 9, expectedRevision: 4 }), /Invoice write failed/);
 
@@ -564,7 +554,6 @@ test("a concurrent invoice identity conflict rereads the finalized lease", async
     undefined,
     1,
     "UTC",
-    true,
     undefined,
     true,
   );

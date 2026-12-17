@@ -696,8 +696,23 @@ test("resumes a draft and creates the same lease from Review", async ({ page }) 
     await expect(page.getByRole("checkbox", { name: "Already collected" })).not.toBeChecked();
     await page.getByRole("checkbox", { name: "Already collected" }).check();
     await expect(collectedAmount).toHaveValue("550.00");
+    await collectedAmount.fill("125.50");
     await paymentDateInput.fill(paymentDate);
     await page.getByLabel("Payment method").selectOption({ label: "E-Check" });
+    await expect
+      .poll(async () => (await prisma.lease.findUniqueOrThrow({ where: { id: leaseId } })).depositTerms)
+      .toMatchObject([{ payment: { amountCents: 12_550, paidOn: paymentDate, paymentMethod: "echeck" } }]);
+    await page.route(/\/trpc\/[^?]*organizations\.active/, async (route) => {
+      const url = new URL(route.request().url());
+      const procedures = decodeURIComponent(url.pathname.split("/trpc/")[1]!).split(",");
+      const response = await route.fetch();
+      const body = await response.json();
+      const organization = url.searchParams.has("batch") ? body[procedures.indexOf("organizations.active")] : body;
+      organization.result.data.allowPartialPayments = false;
+      await route.fulfill({ response, json: body });
+    });
+    await page.reload();
+    await expect(collectedAmount).toHaveValue("125.50");
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Review lease" })).toBeVisible();
 
@@ -716,7 +731,7 @@ test("resumes a draft and creates the same lease from Review", async ({ page }) 
     });
     await expect(page.getByText("12 invoices planned", { exact: false })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Security deposit invoices" })).toBeVisible();
-    await expect(page.getByText("$550.00 · $550.00 collected")).toBeVisible();
+    await expect(page.getByText("$550.00 · $125.50 collected")).toBeVisible();
     await page.getByRole("button", { name: "Finalize lease" }).click();
     await expect(page).toHaveURL(new RegExp(`/leases/${leaseId}$`));
     await expect(page.getByText("1st of each month").first()).toBeVisible();
@@ -748,10 +763,10 @@ test("resumes a draft and creates the same lease from Review", async ({ page }) 
     expect(deposits).toHaveLength(1);
     expect(deposits[0]).toMatchObject({
       dueOn: new Date(futureDate),
-      status: "paid",
-      balanceCents: 0,
+      status: "open",
+      balanceCents: 42_450,
       payments: [
-        { tenantId: createdTenantId, amountCents: 55_000, paidOn: new Date(paymentDate), paymentMethod: "echeck" },
+        { tenantId: createdTenantId, amountCents: 12_550, paidOn: new Date(paymentDate), paymentMethod: "echeck" },
       ],
     });
     await page.goto(`/o/${organizationSlug}/income/invoices/${deposits[0]!.id}`);

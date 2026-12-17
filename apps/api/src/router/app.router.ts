@@ -678,6 +678,7 @@ async function writeLeaseDepositSchedule(
 ) {
   if (!input.charges.length) return;
   const invoices = await createLeaseDepositInvoices(tx, input);
+  const partiallyPaidInvoiceIds: number[] = [];
   for (const [index, invoice] of invoices.entries()) {
     await recordInvoiceActivity(tx, invoice, "invoice.created", undefined, actor);
     const payment = input.charges[index]?.payment;
@@ -686,6 +687,7 @@ async function writeLeaseDepositSchedule(
     const { paidByTenantId: tenantId, amountCents, paidOn: paymentDate, paymentMethod } = payment;
     const paidOn = new Date(paymentDate);
     const balanceCents = invoice.amountCents - amountCents;
+    if (balanceCents > 0) partiallyPaidInvoiceIds.push(invoice.id);
     await tx.invoicePayment.create({
       data: {
         organizationId: input.organizationId,
@@ -708,9 +710,12 @@ async function writeLeaseDepositSchedule(
       tx,
       invoice,
       "invoice.payment_recorded",
-      { tenantId, amountCents, paidOn: paidOn.toISOString(), paymentMethod },
+      { tenantId, amountCents, paidOn: paidOn.toISOString(), paymentMethod, reconcileReceipt: true },
       actor,
     );
+  }
+  if (partiallyPaidInvoiceIds.length) {
+    await markInvoiceReceiptReconciliation(tx, input.organizationId, ...partiallyPaidInvoiceIds);
   }
 }
 
@@ -5453,15 +5458,6 @@ export const appRouter = router({
                     code: "BAD_REQUEST",
                     message:
                       error instanceof Error ? `Lease terms: ${error.message}` : "Check the security deposit details.",
-                  });
-                }
-                if (
-                  depositCharges.some(({ amountCents, payment }) => payment && payment.amountCents < amountCents) &&
-                  !(await lockOrganizationPartialPaymentPolicy(tx, organizationId))
-                ) {
-                  throw new TRPCError({
-                    code: "BAD_REQUEST",
-                    message: "Lease terms: This lease requires each deposit to be paid in full.",
                   });
                 }
                 if (depositCharges.some(({ payment }) => payment)) {

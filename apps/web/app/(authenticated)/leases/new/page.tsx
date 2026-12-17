@@ -2332,7 +2332,8 @@ function NewLeasePageContent() {
       }
       try {
         leaseDepositTermsSchema.parse(draft.depositTerms);
-        planLeaseDeposits({ ...draft, allowPartialPayments }, timeZone ? getBillingCalendarDate(timeZone) : undefined);
+        // Collected deposits follow the saved lease preference.
+        planLeaseDeposits(draft, timeZone ? getBillingCalendarDate(timeZone) : undefined);
       } catch (error) {
         setStepError(
           error instanceof Error && error.name !== "ZodError" ? error.message : "Check the security deposit details.",
