@@ -1,4 +1,4 @@
-import { requireAvailableLeaseUnit } from "../units/unit-lifecycle";
+import { isLeaseWriteConflict, requireLeaseLocation, requireLeaseResidents } from "../leases/lease-eligibility";
 import { ActivitySubjectType, Prisma } from "@parcelis/db";
 import { getCalendarDate } from "@parcelis/jobs";
 import {
@@ -165,8 +165,8 @@ export const leaseOperationsRouter = router({
 
   renew: permitted("create")
     .input(leaseRenewInputSchema)
-    .mutation(({ ctx, input }) =>
-      ctx.prisma.$transaction(
+    .mutation(({ ctx, input }) => {
+      const renewal = ctx.prisma.$transaction(
         async (tx) => {
           await requirePermission(tx, ctx.user.role, "leases", "edit");
           const organizationId = ctx.organization.organizationId;
@@ -200,10 +200,9 @@ export const leaseOperationsRouter = router({
           if (lease.unitId === null || lease.propertyId === null) {
             throw new TRPCError({ code: "BAD_REQUEST", message: "A renewal requires a property and unit." });
           }
-          await requireAvailableLeaseUnit(tx, {
-            id: lease.unitId,
+          await requireLeaseLocation(tx, organizationId, {
+            unitId: lease.unitId,
             propertyId: lease.propertyId,
-            property: { organizationId },
           });
           const unitDraft = await tx.lease.findFirst({
             where: { organizationId, unitId: lease.unitId, status: "draft", archivedAt: null },
@@ -225,6 +224,11 @@ export const leaseOperationsRouter = router({
             },
             select: { tenantId: true, rentShareCents: true, depositShareCents: true },
           });
+          await requireLeaseResidents(
+            tx,
+            organizationId,
+            residents.map(({ tenantId }) => tenantId),
+          );
           const renewal = await tx.lease.create({
             data: {
               organizationId,
@@ -240,14 +244,7 @@ export const leaseOperationsRouter = router({
               termType: lease.termType,
               startsOn: input.startsOn,
               draftStep: "terms",
-              tenants: {
-                create: residents.map(({ tenantId, rentShareCents, depositShareCents }) => ({
-                  organizationId,
-                  tenantId,
-                  rentShareCents,
-                  depositShareCents,
-                })),
-              },
+              tenants: { create: residents },
             },
             select: { id: true, leaseDraftKey: true, status: true },
           });
@@ -257,8 +254,14 @@ export const leaseOperationsRouter = router({
           return renewal;
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      ),
-    ),
+      );
+      return renewal.catch((error: unknown) => {
+        if (isLeaseWriteConflict(error)) {
+          throw new TRPCError({ code: "CONFLICT", message: "The lease or its selections changed. Please try again." });
+        }
+        throw error;
+      });
+    }),
 
   terminate: permitted("edit")
     .input(leaseTerminateInputSchema)

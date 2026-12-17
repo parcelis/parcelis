@@ -3,6 +3,7 @@ import test from "node:test";
 import { createLeaseInputSchema, leaseTermsStepSchema } from "@parcelis/schemas";
 import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
+import { withLeaseSelectionQueries } from "./lease-selection-fixture";
 
 function createCaller(prisma: unknown) {
   return appRouter.createCaller({
@@ -97,7 +98,7 @@ test("generated invoices use the lease rent due day", async () => {
     activityEvent: { create: async () => ({ id: 1 }) },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   await caller.leases.create({
@@ -163,7 +164,7 @@ test("the first generated invoice is not due before a mid-month lease starts", a
     activityEvent: { create: async () => ({ id: 1 }) },
   };
   const caller = createCaller({
-    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
   });
 
   await caller.leases.create({

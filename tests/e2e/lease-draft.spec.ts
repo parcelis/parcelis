@@ -757,6 +757,14 @@ test("resumes a draft and creates the same lease from Review", async ({ page }) 
     await expect(page.getByText("12 invoices planned", { exact: false })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Security deposit invoices" })).toBeVisible();
     await expect(page.getByText("$550.00 · $125.50 collected")).toBeVisible();
+    await prisma.tenant.update({ where: { id: createdTenantId }, data: { archivedAt: new Date() } });
+    try {
+      await page.getByRole("button", { name: "Finalize lease" }).click();
+      await expect(page.getByText("Unarchive or replace the archived residents", { exact: false })).toBeVisible();
+      expect(await prisma.invoice.count({ where: { leaseId } })).toBe(0);
+    } finally {
+      await prisma.tenant.update({ where: { id: createdTenantId }, data: { archivedAt: null } });
+    }
     await page.getByRole("button", { name: "Finalize lease" }).click();
     await expect(page).toHaveURL(new RegExp(`/leases/${leaseId}$`));
     await expect(page.getByText("1st of each month").first()).toBeVisible();

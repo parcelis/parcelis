@@ -5,6 +5,7 @@ import { createLeaseInputSchema } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
+import { withLeaseSelectionQueries } from "./lease-selection-fixture";
 
 function createCaller(prisma: unknown, role = "administrator") {
   return appRouter.createCaller({
@@ -70,7 +71,8 @@ for (const route of ["tenants", "leases"] as const) {
       },
     };
     const caller = createCaller({
-      $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+      $transaction: async (callback: (client: typeof tx) => Promise<unknown>) =>
+        callback(withLeaseSelectionQueries(tx)),
     });
     await assert.rejects(
       route === "tenants"
@@ -96,7 +98,8 @@ for (const route of ["tenants", "leases"] as const) {
       },
     };
     const caller = createCaller({
-      $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+      $transaction: async (callback: (client: typeof tx) => Promise<unknown>) =>
+        callback(withLeaseSelectionQueries(tx)),
     });
     const input = { ...individualLeaseInput, status: "draft" as const };
 
@@ -153,7 +156,8 @@ for (const route of ["tenants", "leases"] as const) {
       },
     };
     const caller = createCaller({
-      $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+      $transaction: async (callback: (client: typeof tx) => Promise<unknown>) =>
+        callback(withLeaseSelectionQueries(tx)),
     });
 
     await assert.rejects(
@@ -308,7 +312,8 @@ for (const route of ["tenants", "leases"] as const) {
       };
       const caller = createCaller({
         ...tx,
-        $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        $transaction: async (callback: (client: typeof tx) => Promise<unknown>) =>
+          callback(withLeaseSelectionQueries(tx)),
       });
 
       const created = route === "tenants" ? await caller.tenants.createLease(input) : await caller.leases.create(input);
@@ -340,7 +345,6 @@ for (const route of ["tenants", "leases"] as const) {
       assert.deepEqual(
         tenants,
         input.tenantIds.map((tenantId, index) => ({
-          organizationId: 7,
           tenantId,
           rentShareCents: input.tenantAllocations[index]?.rentShareCents,
           depositShareCents: input.tenantAllocations[index]?.depositShareCents,
@@ -396,7 +400,7 @@ for (const [status, invoiceCount, allowed] of [
     const caller = createCaller({
       $transaction: async (callback: (client: typeof tx) => Promise<unknown>, options: unknown) => {
         transactionOptions = options;
-        return callback(tx);
+        return callback(withLeaseSelectionQueries(tx));
       },
     });
     if (allowed) {
@@ -500,7 +504,8 @@ for (const action of ["archive", "reactivate", "delete"] as const) {
             canDelete: action === "delete",
           }),
         },
-        $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        $transaction: async (callback: (client: typeof tx) => Promise<unknown>) =>
+          callback(withLeaseSelectionQueries(tx)),
       },
       "property_manager",
     );
