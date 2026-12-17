@@ -1,0 +1,22 @@
+tests/e2e/lease-draft.spec.ts
+  s_cd0d8932887567::t_b1a4c12826c481 86-89
+  s_cd0d8932887567::t_ca80087ff6799a 71-85,90-95
+apps/web/app/(authenticated)/leases/new/page.tsx
+  s_cd0d8932887567::t_721955f14aea3e 2052
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "257e32626948a06a954f1b0e3aecfdb06f993d8d",
+  "prompts": {},
+  "sessions": {
+    "s_cd0d8932887567": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28229-9e90-7743-a117-0c50b8d07abb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
