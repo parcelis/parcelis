@@ -1,0 +1,19 @@
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_eb9e83be80a263::t_38b73caa23af84 42-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51a1d59609991e8b89eef6a6a4d0ca69919266e6",
+  "prompts": {},
+  "sessions": {
+    "s_eb9e83be80a263": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a284ed-f8df-74d3-b605-a8b98444dc6a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
