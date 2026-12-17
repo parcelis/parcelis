@@ -1,0 +1,46 @@
+packages/schemas/src/index.ts
+  s_cd0d8932887567::t_3d7e5bad0224d0 1041-1042,1049,1058,1062,1064
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_cd0d8932887567::t_abf56590840962 47-52,60-65,859-863,868,876,902-903,921-931
+  s_cd0d8932887567::t_cc8f4833ea38e8 53-59,864-867,869-875
+apps/web/components/invoice-drawer.tsx
+  s_cd0d8932887567::t_3d7e5bad0224d0 62,167,437
+apps/api/src/router/app.router.ts
+  s_cd0d8932887567::t_3d7e5bad0224d0 4-7,3302,3375-3390,3447,3478-3480,3490,3539,3578-3580,3591
+  s_cd0d8932887567::t_abf56590840962 3363
+  s_cd0d8932887567::t_184003fa64fe50 3
+apps/api/src/tests/invoices/invoices.router.test.ts
+  s_cd0d8932887567::t_4398598977b1ea 335,351,372,377-396
+  s_cd0d8932887567::t_dad47159f5e8a5 397-399
+packages/db/prisma/migrations/20261216020000_allow_partial_receipt_reconciliation/migration.sql
+  s_cd0d8932887567::t_b7c1ec88c0619a 1-41
+tests/e2e/invoice-actions-responsive.spec.ts
+  s_cd0d8932887567::t_4398598977b1ea 159-163,165-177
+  s_cd0d8932887567::t_a93e6ee2856f28 164
+apps/web/app/(authenticated)/settings/leasing/general/page.tsx
+  s_cd0d8932887567::t_3d7e5bad0224d0 70-71
+tests/e2e/income-directory.spec.ts
+  s_cd0d8932887567::t_a93e6ee2856f28 201
+  s_cd0d8932887567::t_41c0cd23cd4cb6 208,210-216
+  s_cd0d8932887567::t_18c729b985d65a 209
+apps/api/src/leases/partial-payments.ts
+  s_cd0d8932887567::t_3d7e5bad0224d0 37-44
+apps/web/components/record-payment-drawer.tsx
+  s_cd0d8932887567::t_3d7e5bad0224d0 75,134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3377562fd33448a7934e5c2851a7999dac621636",
+  "prompts": {},
+  "sessions": {
+    "s_cd0d8932887567": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28229-9e90-7743-a117-0c50b8d07abb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
