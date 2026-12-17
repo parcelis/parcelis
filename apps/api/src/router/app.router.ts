@@ -1145,12 +1145,6 @@ export const appRouter = router({
                   phone: input.phone?.trim() || null,
                   ...(input.email !== undefined ? { email: input.email } : {}),
                   ...(input.timeZone ? { timeZone: input.timeZone } : {}),
-                  ...(input.leaseStartReminderDays !== undefined
-                    ? { leaseStartReminderDays: input.leaseStartReminderDays }
-                    : {}),
-                  ...(input.leaseExpirationReminderDays !== undefined
-                    ? { leaseExpirationReminderDays: input.leaseExpirationReminderDays }
-                    : {}),
                 },
                 select: {
                   id: true,
@@ -1168,11 +1162,7 @@ export const appRouter = router({
                   leaseExpirationReminderDays: true,
                 },
               });
-              if (
-                input.timeZone !== undefined ||
-                input.leaseStartReminderDays !== undefined ||
-                input.leaseExpirationReminderDays !== undefined
-              ) {
+              if (input.timeZone !== undefined) {
                 await syncOrganizationLeaseReminders(tx, ctx.organization.organizationId);
               }
               return updated;
@@ -1191,12 +1181,6 @@ export const appRouter = router({
                   phone: input.phone?.trim() || null,
                   ...(input.email !== undefined ? { email: input.email } : {}),
                   ...(input.timeZone ? { timeZone: input.timeZone } : {}),
-                  ...(input.leaseStartReminderDays !== undefined
-                    ? { leaseStartReminderDays: input.leaseStartReminderDays }
-                    : {}),
-                  ...(input.leaseExpirationReminderDays !== undefined
-                    ? { leaseExpirationReminderDays: input.leaseExpirationReminderDays }
-                    : {}),
                 },
                 select: {
                   id: true,
@@ -1235,13 +1219,30 @@ export const appRouter = router({
     }),
     updateLeasingSettings: organizationProcedure
       .input(updateOrganizationLeasingSettingsInputSchema)
-      .mutation(({ ctx, input }) => {
+      .mutation(async ({ ctx, input }) => {
         requireOrganizationAdministrator(ctx.organization.role);
-        return ctx.prisma.organization.update({
-          where: { id: ctx.organization.organizationId },
-          data: { allowPartialPayments: input.allowPartialPayments },
-          select: { allowPartialPayments: true },
-        });
+        const save = async (tx: Prisma.TransactionClient) => {
+          const updated = await tx.organization.update({
+            where: { id: ctx.organization.organizationId },
+            data: {
+              ...(input.allowPartialPayments !== undefined ? { allowPartialPayments: input.allowPartialPayments } : {}),
+              ...(input.leaseStartReminderDays !== undefined
+                ? { leaseStartReminderDays: input.leaseStartReminderDays }
+                : {}),
+              ...(input.leaseExpirationReminderDays !== undefined
+                ? { leaseExpirationReminderDays: input.leaseExpirationReminderDays }
+                : {}),
+            },
+            select: { allowPartialPayments: true, leaseStartReminderDays: true, leaseExpirationReminderDays: true },
+          });
+          if (input.leaseStartReminderDays !== undefined || input.leaseExpirationReminderDays !== undefined) {
+            await syncOrganizationLeaseReminders(tx, ctx.organization.organizationId);
+          }
+          return updated;
+        };
+        return input.leaseStartReminderDays !== undefined || input.leaseExpirationReminderDays !== undefined
+          ? ctx.prisma.$transaction(save)
+          : save(ctx.prisma);
       }),
     emailSettings: organizationProcedure.query(async ({ ctx }) => {
       requireOrganizationAdministrator(ctx.organization.role);
