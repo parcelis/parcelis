@@ -59,6 +59,7 @@ type InvoiceDrawerProps = {
     tenantId?: number;
     dueOn: Date;
     paidCents: number;
+    reconcileReceipt?: true;
     items: Array<{ item: string; description?: string; quantity: number; rateCents: number }>;
   }) => void;
   onOpenChange: (open: boolean) => void;
@@ -163,6 +164,7 @@ export function InvoiceDrawer({
       tenantId: lease.tenant?.id,
       dueOn: new Date(`${dueOn}T00:00:00.000Z`),
       paidCents,
+      reconcileReceipt: paidCents > 0 ? true : undefined,
       items: lines.map((line) => ({
         item:
           line.chargeId === "custom"
@@ -432,7 +434,7 @@ export function InvoiceDrawer({
                   <span>{formatCurrency(subtotalCents)}</span>
                 </div>
                 <Label className="flex items-center justify-between gap-3 text-parcelis-gray dark:text-white/65">
-                  Already paid
+                  Already paid outside Parcelis
                   <Input
                     className="w-28 text-right"
                     min="0"
