@@ -53,6 +53,10 @@ export function consumeLoginIpRateLimit(ip: string | undefined) {
   consumeRateLimit(getRateLimitKey(ip, "login-ip"), maxLoginAttemptsPerIp);
 }
 
+export function consumeRegistrationRateLimit(ip: string | undefined) {
+  consumeRateLimit(getRateLimitKey(ip, "registration"), maxAttempts);
+}
+
 export function consumePasswordResetRateLimit(key: string) {
   consumeLoginRateLimit(key);
 }

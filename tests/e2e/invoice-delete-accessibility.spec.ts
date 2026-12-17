@@ -47,37 +47,82 @@ async function mockQueries(context: BrowserContext, resultFor: (procedure: strin
   });
 }
 
+const explanation = "Invoices with payment history cannot be deleted, even when all payments have been reversed.";
+
+async function mockInvoicePayment(context: BrowserContext, reversedAt: string | null) {
+  await mockQueries(context, (procedure) => {
+    let data: unknown = [];
+    if (procedure === "auth.me") data = user;
+    if (procedure === "organizations.active") data = null;
+    if (procedure === "invoices.byId")
+      data = {
+        ...invoice,
+        payments: [
+          {
+            id: 1,
+            tenant,
+            amountCents: 12345,
+            paidOn: "2020-01-02T00:00:00.000Z",
+            paymentMethod: "cash",
+            reversedAt,
+          },
+        ],
+      };
+    return { result: { data } };
+  });
+}
+
 for (const reversedAt of [null, "2020-01-03T00:00:00.000Z"]) {
-  test(`delete explanation is persistent with ${reversedAt ? "reversed" : "recorded"} payments`, async ({
+  test(`Delete menu item shows a tooltip with ${reversedAt ? "reversed" : "recorded"} payments`, async ({
     context,
     page,
   }) => {
-    await mockQueries(context, (procedure) => {
-      let data: unknown = [];
-      if (procedure === "auth.me") data = user;
-      if (procedure === "organizations.active") data = null;
-      if (procedure === "invoices.byId")
-        data = {
-          ...invoice,
-          payments: [
-            {
-              id: 1,
-              tenant,
-              amountCents: 12345,
-              paidOn: "2020-01-02T00:00:00.000Z",
-              paymentMethod: "cash",
-              reversedAt,
-            },
-          ],
-        };
-      return { result: { data } };
-    });
+    await mockInvoicePayment(context, reversedAt);
+    await page.emulateMedia({ colorScheme: reversedAt ? "dark" : "light" });
     await page.goto("/income/invoices/901");
-    const explanation = "Invoices with payment history cannot be deleted, even when all payments have been reversed.";
-    const deleteButton = page.getByRole("button", { name: "Delete", exact: true });
-    await expect(deleteButton).toBeDisabled();
-    await expect(page.getByText(explanation, { exact: true })).toBeVisible();
-    await expect(deleteButton).toHaveAccessibleDescription(explanation);
-    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await page.getByRole("button", { name: "Invoice actions" }).click();
+    const menu = page.getByRole("menu");
+    const deleteItem = menu.getByRole("menuitem", { name: "Delete", exact: true });
+    const tooltip = page.getByRole("tooltip");
+    await expect(deleteItem).toBeDisabled();
+    await expect(deleteItem).toHaveAccessibleDescription(explanation);
+    await expect(page.getByText(explanation, { exact: true }).filter({ visible: true })).toHaveCount(0);
+
+    await deleteItem.hover();
+    await expect(tooltip).toHaveText(explanation);
+    await expect(tooltip).toBeInViewport();
+    if (reversedAt) {
+      await expect(tooltip).toHaveCSS("background-color", "rgb(16, 28, 41)");
+      await expect(tooltip).toHaveCSS("color", "rgb(247, 248, 246)");
+      await expect(tooltip.locator("svg")).toHaveCSS("fill", "rgb(16, 28, 41)");
+    }
+    await menu.getByRole("menuitem", { name: "Add note" }).focus();
+    await expect(tooltip).toBeHidden();
+
+    await page.keyboard.press("End");
+    await expect(deleteItem).toBeFocused();
+    await expect(tooltip).toHaveText(explanation);
+    await expect(deleteItem).toHaveAccessibleDescription(explanation);
+    await deleteItem.press("Enter");
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
   });
 }
+
+test.describe("touch invoice actions", () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 844 } });
+
+  test("tapping disabled Delete shows its tooltip without closing the menu", async ({ context, page }) => {
+    await mockInvoicePayment(context, "2020-01-03T00:00:00.000Z");
+    await page.goto("/income/invoices/901");
+    await page.getByRole("button", { name: "Invoice actions" }).tap();
+    const menu = page.getByRole("menu");
+    const deleteItem = menu.getByRole("menuitem", { name: "Delete" });
+    await expect(deleteItem).toBeDisabled();
+    await expect(deleteItem).toHaveAccessibleDescription(explanation);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await deleteItem.tap({ force: true });
+    await expect(page.getByRole("tooltip")).toHaveText(explanation);
+    await expect(menu).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  });
+});

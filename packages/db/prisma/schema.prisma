@@ -206,6 +206,7 @@ model Organization {
   name                  String
   slug                  String                   @unique
   timeZone              String                   @default("UTC")
+  allowPartialPayments  Boolean                  @default(true)
   currencyCode          String                   @default("USD")
   currencyLockedAt      DateTime?
   seedKey               String?                  @unique

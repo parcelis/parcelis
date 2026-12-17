@@ -54,6 +54,7 @@ export const queryKeys = {
   auth: {
     me: ["auth", "me"] as const,
     pendingEmailChange: ["auth", "pendingEmailChange"] as const,
+    setupStatus: ["auth", "setup-status"] as const,
   },
   organizations: {
     active: ["organizations", "active"] as const,

@@ -12,6 +12,7 @@ import {
   verifyEmailInputSchema,
 } from "@parcelis/schemas";
 import {
+  getFirstRunSetup,
   initializeInstallationIdentity,
   Prisma,
   seedOrganizationBootstrapData,
@@ -39,6 +40,7 @@ import {
   consumeEmailSendRateLimit,
   consumeLoginRateLimit,
   consumePasswordResetRateLimit,
+  consumeRegistrationRateLimit,
   getLoginRateLimitKey,
   getPasswordChangeRateLimitKey,
   getEmailVerificationRateLimitKey,
@@ -70,6 +72,16 @@ const emailAlreadyUsed = new TRPCError({
 });
 
 type AccountEmailRecipient = { id: number; email: string; defaultOrganizationId: number | null };
+
+const firstRunSetupClosedError = new TRPCError({
+  code: "CONFLICT",
+  message: "This installation is already set up. Sign in with an existing account.",
+});
+
+async function getPublicFirstRunSetup(prisma: Prisma.TransactionClient) {
+  const setup = await getFirstRunSetup(prisma);
+  return setup?.pendingAdministratorId ? null : setup;
+}
 
 async function getAccountEmailOrganization(tx: Prisma.TransactionClient, user: AccountEmailRecipient) {
   const organizationId =
@@ -109,65 +121,99 @@ async function queuePasswordChangeNotice(
 }
 
 export const authRouter = router({
+  setupStatus: publicProcedure.query(async ({ ctx }) => ({
+    available: Boolean(await getPublicFirstRunSetup(ctx.prisma)),
+  })),
+
   register: publicProcedure.input(authRegisterInputSchema).mutation(async ({ ctx, input }) => {
     const rateLimitKey = getLoginRateLimitKey(ctx.req.ip, input.email);
     consumeLoginRateLimit(rateLimitKey);
-    const existingUser = await ctx.prisma.user.findUnique({ where: { email: input.email }, select: { id: true } });
-    if (existingUser) {
-      throw new TRPCError({ code: "CONFLICT", message: "Unable to create account." });
-    }
-
+    consumeRegistrationRateLimit(ctx.req.ip);
+    if (!(await getPublicFirstRunSetup(ctx.prisma))) throw firstRunSetupClosedError;
     consumeEmailSendRateLimit(getEmailSendRateLimitKey(ctx.req.ip));
+    const passwordHash = await hashPassword(input.password);
     let user;
     const verificationToken = createEmailVerificationToken();
     try {
-      const passwordHash = await hashPassword(input.password);
-      user = await ctx.prisma.$transaction(async (tx) => {
-        const createdUser = await tx.user.create({
-          data: { email: input.email, passwordHash, accountStatus: "pending" },
-          select: { id: true, email: true },
-        });
-        const organization = await tx.organization.create({
-          data: { name: "My organization", slug: `organization-${createdUser.id}` },
-          select: { id: true },
-        });
-        const { defaultInvoiceCharge } = await seedOrganizationBootstrapData(tx, organization.id);
-        if (input.setupMode === "demo") {
-          await seedOrganizationDemoData(tx, {
-            organizationId: organization.id,
-            defaultInvoiceChargeId: defaultInvoiceCharge.id,
+      user = await ctx.prisma.$transaction(
+        async (tx) => {
+          const setup = await getPublicFirstRunSetup(tx);
+          if (!setup) throw firstRunSetupClosedError;
+
+          if (input.setupMode === "fresh" && setup.organizationId !== null) {
+            const populatedOrganization = await tx.organization.findFirst({
+              where: {
+                id: setup.organizationId,
+                OR: [
+                  { properties: { some: {} } },
+                  { tenants: { some: {} } },
+                  { leases: { some: {} } },
+                  { invoices: { some: {} } },
+                ],
+              },
+              select: { id: true },
+            });
+            if (populatedOrganization) {
+              throw new TRPCError({
+                code: "PRECONDITION_FAILED",
+                message:
+                  "This installation already has organization data. For a fresh install, use a separate installation with an empty database.",
+              });
+            }
+          }
+
+          const createdUser = await tx.user.create({
+            data: { email: input.email, passwordHash, accountStatus: "pending", role: "administrator" },
+            select: { id: true, email: true },
           });
-        }
-        await tx.organizationMembership.create({
-          data: { userId: createdUser.id, organizationId: organization.id, role: "owner" },
-        });
-        await tx.user.update({ where: { id: createdUser.id }, data: { defaultOrganizationId: organization.id } });
-        const createdToken = await tx.emailVerificationToken.create({
-          data: {
-            userId: createdUser.id,
-            tokenHash: hashEmailVerificationToken(verificationToken),
-            expiresAt: getEmailVerificationTokenExpiration(),
-          },
-        });
-        await queueNotificationEmailOutboxEvent(tx, {
-          organizationId: organization.id,
-          recipientId: createdUser.id,
-          recipientType: "user",
-          email: createdUser.email,
-          subject: "Verify your Parcelis email",
-          body: `Verify your Parcelis email: ${getEmailVerificationUrl(verificationToken)}`,
-          template: {
-            kind: "account-verification",
-            url: getEmailVerificationUrl(verificationToken),
-          },
-          idempotencyKey: `auth.register:${createdUser.id}:token:${createdToken.id}`,
-        });
-        await initializeInstallationIdentity(tx);
-        return { ...createdUser, organizationId: organization.id };
-      });
+          const organizationData = { name: "My organization", slug: `organization-${createdUser.id}`, seedKey: null };
+          const organization =
+            setup.organizationId === null
+              ? await tx.organization.create({ data: organizationData, select: { id: true } })
+              : await tx.organization.update({
+                  where: { id: setup.organizationId },
+                  data: organizationData,
+                  select: { id: true },
+                });
+          const { defaultInvoiceCharge } = await seedOrganizationBootstrapData(tx, organization.id);
+          if (input.setupMode === "demo") {
+            await seedOrganizationDemoData(tx, {
+              organizationId: organization.id,
+              defaultInvoiceChargeId: defaultInvoiceCharge.id,
+            });
+          }
+          await tx.organizationMembership.create({
+            data: { userId: createdUser.id, organizationId: organization.id, role: "owner" },
+          });
+          await tx.user.update({ where: { id: createdUser.id }, data: { defaultOrganizationId: organization.id } });
+          const createdToken = await tx.emailVerificationToken.create({
+            data: {
+              userId: createdUser.id,
+              tokenHash: hashEmailVerificationToken(verificationToken),
+              expiresAt: getEmailVerificationTokenExpiration(),
+            },
+          });
+          await queueNotificationEmailOutboxEvent(tx, {
+            organizationId: organization.id,
+            recipientId: createdUser.id,
+            recipientType: "user",
+            email: createdUser.email,
+            subject: "Verify your Parcelis email",
+            body: `Verify your Parcelis email: ${getEmailVerificationUrl(verificationToken)}`,
+            template: {
+              kind: "account-verification",
+              url: getEmailVerificationUrl(verificationToken),
+            },
+            idempotencyKey: `auth.register:${createdUser.id}:token:${createdToken.id}`,
+          });
+          await initializeInstallationIdentity(tx);
+          return { ...createdUser, organizationId: organization.id };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        throw new TRPCError({ code: "CONFLICT", message: "Unable to create account." });
+      if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2034"].includes(error.code)) {
+        throw firstRunSetupClosedError;
       }
       throw error;
     }
@@ -191,6 +237,7 @@ export const authRouter = router({
     }
 
     await ctx.prisma.$transaction(async (tx) => {
+      await lockUserIdentity(tx, verificationToken.userId);
       const usedAt = new Date();
       const consumedToken = await tx.emailVerificationToken.updateMany({
         where: { id: verificationToken.id, usedAt: null, expiresAt: { gt: usedAt } },
@@ -223,7 +270,7 @@ export const authRouter = router({
 
       const user = await ctx.prisma.user.findUnique({
         where: { email: input.email },
-        select: { id: true, email: true, accountStatus: true, defaultOrganizationId: true },
+        select: { id: true, accountStatus: true },
       });
       const token = createEmailVerificationToken();
 
@@ -232,6 +279,13 @@ export const authRouter = router({
           try {
             let shouldSendDirectly = false;
             await ctx.prisma.$transaction(async (tx) => {
+              await lockUserIdentity(tx, user.id);
+              const currentUser = await tx.user.findUnique({
+                where: { id: user.id },
+                select: { accountStatus: true, email: true, defaultOrganizationId: true },
+              });
+              if (currentUser?.accountStatus !== "pending" || currentUser.email !== input.email) return;
+
               const now = new Date();
               await tx.emailVerificationToken.deleteMany({
                 where: {
@@ -247,12 +301,12 @@ export const authRouter = router({
                 },
               });
 
-              if (user.defaultOrganizationId) {
+              if (currentUser.defaultOrganizationId) {
                 await queueNotificationEmailOutboxEvent(tx, {
-                  organizationId: user.defaultOrganizationId,
+                  organizationId: currentUser.defaultOrganizationId,
                   recipientId: user.id,
                   recipientType: "user",
-                  email: user.email,
+                  email: currentUser.email,
                   subject: "Verify your Parcelis email",
                   body: `Verify your Parcelis email: ${getEmailVerificationUrl(token)}`,
                   template: { kind: "account-verification", url: getEmailVerificationUrl(token) },
@@ -265,7 +319,7 @@ export const authRouter = router({
 
             if (shouldSendDirectly) {
               await sendVerificationEmail({
-                to: user.email,
+                to: input.email,
                 verificationUrl: getEmailVerificationUrl(token),
               });
             }
@@ -383,12 +437,14 @@ export const authRouter = router({
   }),
 
   pendingEmailChange: protectedProcedure.query(({ ctx }) =>
-    ctx.prisma.pendingEmailChange.findUnique({
-      where: { userId: ctx.user.id },
-      select: { email: true, expiresAt: true, revision: true },
-    }).then((pending) =>
-      pending ? { email: pending.email, expiresAt: pending.expiresAt, revision: pending.revision } : null,
-    ),
+    ctx.prisma.pendingEmailChange
+      .findUnique({
+        where: { userId: ctx.user.id },
+        select: { email: true, expiresAt: true, revision: true },
+      })
+      .then((pending) =>
+        pending ? { email: pending.email, expiresAt: pending.expiresAt, revision: pending.revision } : null,
+      ),
   ),
 
   changeEmail: protectedProcedure.input(changeEmailInputSchema).mutation(async ({ ctx, input }) => {

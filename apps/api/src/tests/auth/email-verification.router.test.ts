@@ -4,8 +4,9 @@ import { randomUUID } from "node:crypto";
 import test, { mock } from "node:test";
 import { TRPCError } from "@trpc/server";
 import { getEmailTransporter, resetEmailTransporter } from "@parcelis/email";
+import argon2 from "argon2";
 import { hashEmailVerificationToken, hashPassword, hashPasswordResetToken } from "../../modules/auth";
-import { resetRateLimits } from "../../modules/login-rate-limit";
+import { consumeEmailSendRateLimit, getEmailSendRateLimitKey, resetRateLimits } from "../../modules/login-rate-limit";
 import type { Installation, Prisma, PrismaClient } from "@parcelis/db";
 import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
@@ -79,6 +80,7 @@ function createPrisma() {
   const tokens: VerificationToken[] = [];
   const passwordResetTokens: PasswordResetToken[] = [];
   const organizationMemberships: OrganizationMembership[] = [];
+  const organizations: Array<{ id: number; seedKey: string | null; slug?: string; name?: string }> = [];
   const invoiceCharges: Array<{
     id: number;
     organizationId: number;
@@ -126,11 +128,29 @@ function createPrisma() {
             (where.email === undefined || user.email === where.email) &&
             (where.id === undefined || user.id === where.id),
         ) ?? null,
+      findFirst: async () => users[0] ?? null,
+      findMany: async () => users.slice(0, 2),
       update: async ({ where, data }: { where: { id: number }; data: Partial<User> }) => {
         const user = users.find((candidate) => candidate.id === where.id);
         if (!user) throw new Error("User not found.");
         Object.assign(user, data);
         return user;
+      },
+      delete: async ({ where }: { where: { id: number } }) => {
+        const index = users.findIndex((candidate) => candidate.id === where.id);
+        if (index < 0) throw new Error("User not found.");
+        const [deleted] = users.splice(index, 1);
+        for (let membershipIndex = organizationMemberships.length - 1; membershipIndex >= 0; membershipIndex -= 1) {
+          if (organizationMemberships[membershipIndex]?.userId === where.id) {
+            organizationMemberships.splice(membershipIndex, 1);
+          }
+        }
+        for (let tokenIndex = tokens.length - 1; tokenIndex >= 0; tokenIndex -= 1) {
+          if (tokens[tokenIndex]?.userId === where.id) {
+            tokens.splice(tokenIndex, 1);
+          }
+        }
+        return deleted;
       },
       updateMany: async ({
         where,
@@ -148,7 +168,42 @@ function createPrisma() {
       },
     },
     organization: {
-      create: async () => ({ id: nextOrganizationId++ }),
+      findMany: async () => organizations.slice(0, 2),
+      findFirst: async ({ where }: { where: { id: number; OR: Prisma.OrganizationWhereInput[] } }) =>
+        organizations.find(
+          ({ id }) =>
+            id === where.id &&
+            where.OR.some(
+              (filter) =>
+                (filter.properties?.some && properties.some((property) => property.organizationId === id)) ||
+                (filter.tenants?.some && tenants.some((tenant) => tenant.organizationId === id)) ||
+                (filter.leases?.some && leases.some((lease) => lease.organizationId === id)) ||
+                (filter.invoices?.some && invoices.some((invoice) => invoice.organizationId === id)),
+            ),
+        ) ?? null,
+      findUnique: async ({ where }: { where: { id?: number; slug?: string } }) =>
+        organizations.find(
+          (organization) =>
+            (where.id === undefined || organization.id === where.id) &&
+            (where.slug === undefined || organization.slug === where.slug),
+        ) ?? null,
+      create: async ({ data }: { data: { seedKey: string | null; slug?: string; name?: string } }) => {
+        const organization = { id: nextOrganizationId++, seedKey: data.seedKey, slug: data.slug, name: data.name };
+        organizations.push(organization);
+        return organization;
+      },
+      update: async ({
+        where,
+        data,
+      }: {
+        where: { id: number };
+        data: { name?: string; slug?: string; seedKey?: string | null };
+      }) => {
+        const organization = organizations.find((candidate) => candidate.id === where.id);
+        if (!organization) throw new Error("Organization not found.");
+        Object.assign(organization, data);
+        return organization;
+      },
     },
     invoiceCharge: {
       findFirst: async ({
@@ -461,6 +516,7 @@ function createPrisma() {
     installation,
     invoiceCharges,
     organizationMemberships,
+    organizations,
     outboxEvents,
     passwordResetTokens,
     prisma,
@@ -533,7 +589,7 @@ function mockEmailDelivery() {
   };
 }
 
-test("registration creates a pending account and one verification token without a session", async (t) => {
+test("first-run registration creates a pending installation administrator and one verification token", async (t) => {
   const emailDelivery = mockEmailDelivery();
   t.after(() => {
     mock.restoreAll();
@@ -545,12 +601,18 @@ test("registration creates a pending account and one verification token without 
   const newEmail = fixtureEmail("new");
 
   assert.equal(state.installation.record, null);
+  assert.deepEqual(await caller.auth.setupStatus(), { available: true });
   const registered = await caller.auth.register({ email: newEmail, password: fixtureValue("new-account") });
   const identity = structuredClone(state.installation.record!);
   assert.match(identity.installationId, /^[0-9a-f-]{36}$/);
   assert.ok(!JSON.stringify(registered).includes(identity.installationId));
 
   assert.equal(state.users[0]?.accountStatus, "pending");
+  assert.equal(state.users[0]?.role, "administrator");
+  assert.equal(state.users[0]?.defaultOrganizationId, registered.user.organizationId);
+  assert.deepEqual(state.organizationMemberships, [
+    { userId: registered.user.id, organizationId: registered.user.organizationId, role: "owner" },
+  ]);
   assert.deepEqual(state.invoiceCharges, [
     {
       id: 1,
@@ -582,11 +644,63 @@ test("registration creates a pending account and one verification token without 
   assert.match(payload.body, /mode=verify/);
   assert.equal(payload.template.kind, "account-verification");
   assert.match(payload.template.url, /mode=verify/);
-  await caller.auth.register({ email: fixtureEmail("second"), password: fixtureValue("second-account") });
+  assert.deepEqual(await caller.auth.setupStatus(), { available: false });
+  for (const email of [newEmail, fixtureEmail("second")]) {
+    await assert.rejects(caller.auth.register({ email, password: fixtureValue("second-account") }), {
+      code: "CONFLICT",
+    });
+  }
+  assert.equal(state.users.length, 1);
+  assert.equal(state.users[0]?.id, registered.user.id);
+  assert.equal(state.users[0]?.email, newEmail);
+  assert.equal(state.tokens.length, 1);
+  assert.equal(state.organizations.length, 1);
+  assert.equal(state.outboxEvents.length, 1);
   assert.equal(state.installation.record!.installationId, identity.installationId);
   for (const [model, records] of Object.entries(state.demoRecords)) {
     assert.equal(records.length, 0, `Normal registration must leave ${model} empty.`);
   }
+});
+
+test("a preexisting organization prevents public setup before password hashing", async (t) => {
+  const hash = t.mock.method(argon2, "hash");
+  const state = createPrisma();
+  state.organizations.push({ id: 1, seedKey: "parcelis-demo" });
+  const caller = createCaller(state.prisma);
+
+  assert.deepEqual(await caller.auth.setupStatus(), { available: false });
+  await assert.rejects(caller.auth.register({ email: fixtureEmail("admin"), password: fixtureValue("account") }), {
+    code: "CONFLICT",
+  });
+  assert.equal(hash.mock.callCount(), 0);
+  assert.equal(state.users.length, 0);
+  assert.equal(state.outboxEvents.length, 0);
+});
+
+test("an exhausted email-send budget prevents registration before password hashing", async (t) => {
+  const hash = t.mock.method(argon2, "hash");
+  const state = createPrisma();
+  const caller = createCaller(state.prisma);
+  const key = getEmailSendRateLimitKey("127.0.0.1");
+  for (let attempt = 0; attempt < 5; attempt += 1) consumeEmailSendRateLimit(key);
+
+  await assert.rejects(caller.auth.register({ email: fixtureEmail("admin"), password: fixtureValue("account") }), {
+    code: "TOO_MANY_REQUESTS",
+  });
+  assert.equal(hash.mock.callCount(), 0);
+  assert.equal(state.users.length, 0);
+});
+
+test("registration attempts from one IP share a limit across emails when setup is closed", async () => {
+  const state = createPrisma();
+  state.organizations.push({ id: 1, seedKey: "parcelis-demo" });
+  const caller = createCaller(state.prisma);
+  const register = () => caller.auth.register({ email: fixtureEmail("admin"), password: fixtureValue("account") });
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await assert.rejects(register(), { code: "CONFLICT" });
+  }
+  await assert.rejects(register(), { code: "TOO_MANY_REQUESTS" });
 });
 
 test("demo registration seeds starter demo records for the new organization", async (t) => {
@@ -600,7 +714,6 @@ test("demo registration seeds starter demo records for the new organization", as
   const state = createPrisma();
   const caller = createCaller(state.prisma);
 
-  await caller.auth.register({ email: fixtureEmail("fresh"), password: fixtureValue("fresh-account") });
   const { user } = await caller.auth.register({
     email: fixtureEmail("demo"),
     password: fixtureValue("demo-account"),
@@ -608,8 +721,7 @@ test("demo registration seeds starter demo records for the new organization", as
   });
 
   const { organizationId } = user;
-  assert.notEqual(organizationId, state.users[0]?.defaultOrganizationId);
-  assert.equal(state.users[1]?.defaultOrganizationId, organizationId);
+  assert.equal(state.users[0]?.defaultOrganizationId, organizationId);
   const charge = state.invoiceCharges.find((charge) => charge.organizationId === organizationId && charge.isDefault);
   assert.ok(charge);
 
@@ -697,6 +809,25 @@ test("demo registration seeds starter demo records for the new organization", as
       },
     },
   ]);
+});
+
+test("fresh registration preserves the pending account and its records after demo setup", async () => {
+  const state = createPrisma();
+  const caller = createCaller(state.prisma);
+  await caller.auth.register({
+    email: fixtureEmail("demo"),
+    password: fixtureValue("demo-account"),
+    setupMode: "demo",
+  });
+  const { users, tokens, organizations, demoRecords, outboxEvents } = state;
+  const before = structuredClone({ users, tokens, organizations, demoRecords, outboxEvents });
+
+  await assert.rejects(
+    caller.auth.register({ email: fixtureEmail("fresh"), password: fixtureValue("fresh-account"), setupMode: "fresh" }),
+    { code: "CONFLICT" },
+  );
+
+  assert.deepEqual({ users, tokens, organizations, demoRecords, outboxEvents }, before);
 });
 
 test("verification activates a pending account and consumes its token", async () => {

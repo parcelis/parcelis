@@ -1,6 +1,8 @@
-import type { Prisma } from "@parcelis/db";
 import { createHash, randomBytes } from "node:crypto";
 import * as argon2 from "argon2";
+
+export { lockUserIdentity } from "@parcelis/db";
+
 const passwordResetTokenDurationMs = 1000 * 60 * 30;
 const emailVerificationTokenDurationMs = 1000 * 60 * 60 * 24;
 
@@ -58,9 +60,4 @@ export function getEmailChangeUrl(token: string) {
 
 export function getEmailVerificationUrl(token: string) {
   return getLoginTokenUrl("verify", token);
-}
-
-export async function lockUserIdentity(tx: Prisma.TransactionClient, userId: number) {
-  // Use a dedicated lock namespace for account identity changes.
-  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(322, ${userId}::int)`;
 }
