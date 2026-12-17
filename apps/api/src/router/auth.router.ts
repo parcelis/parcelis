@@ -168,7 +168,7 @@ export const authRouter = router({
       );
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2034"].includes(error.code)) {
-        if (!(await getFirstRunSetup(ctx.prisma))) throw firstRunSetupClosedError;
+        throw firstRunSetupClosedError;
       }
       throw error;
     }
