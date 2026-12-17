@@ -198,7 +198,7 @@ function getLeaseDraftSaveData(draft: LeaseDraft, defaultRentChargeId: number | 
     depositTerms: draft.depositTerms,
     rentDueDay: draft.rentDueDay,
     billingResponsibility: draft.billingResponsibility,
-    allowPartialPayments: canSetPartialPayments ? draft.allowPartialPayments : undefined,
+    allowPartialPayments: !draft.allowPartialPayments || canSetPartialPayments ? draft.allowPartialPayments : undefined,
     ...(draft.billingResponsibility === "individual"
       ? { tenantAllocations: synchronizeTenantAllocations(draft.tenantIds, draft.tenantAllocations) }
       : {}),
@@ -2430,7 +2430,8 @@ function NewLeasePageContent() {
                 ? {
                     tenantIds: draft.tenantIds,
                     billingResponsibility: draft.billingResponsibility,
-                    allowPartialPayments: canSetPartialPayments ? draft.allowPartialPayments : undefined,
+                    allowPartialPayments:
+                      !draft.allowPartialPayments || canSetPartialPayments ? draft.allowPartialPayments : undefined,
                     monthlyRentCents: draft.monthlyRentCents,
                     securityDepositCents: draft.securityDepositCents,
                     depositTerms: draft.depositTerms,
