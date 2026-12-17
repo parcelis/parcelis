@@ -1,0 +1,20 @@
+apps/api/src/tests/installation/installation.integration.ts
+  s_5d300e900565db::t_7578e25ffebe37 78-86,89-93,95-96
+  s_5d300e900565db::t_3048c2623a6ade 74-77,87-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f8774c8ee4f3082b1d2e553d256892ad6165b46f",
+  "prompts": {},
+  "sessions": {
+    "s_5d300e900565db": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a281e3-3916-75c1-85bd-2ddc089798e7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
