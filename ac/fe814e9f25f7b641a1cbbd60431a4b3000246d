@@ -1,0 +1,19 @@
+apps/api/src/router/auth.router.ts
+  s_166970185b9938::t_87123075969047 171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "acfe814e9f25f7b641a1cbbd60431a4b3000246d",
+  "prompts": {},
+  "sessions": {
+    "s_166970185b9938": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "efa2774d-5d8f-4ec3-aa1e-2349367e7efd",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
