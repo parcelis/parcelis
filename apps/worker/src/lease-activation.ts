@@ -187,6 +187,10 @@ export async function activateScheduledLease(
             });
           }
 
+          if (occupiedLease) {
+            await syncLeaseReminders(tx, { organizationId, leaseId: occupiedLease.id, now });
+          }
+
           const updated = await tx.lease.updateMany({
             where: { id: leaseId, organizationId, status: LeaseStatus.scheduled },
             data: { status: LeaseStatus.active },
