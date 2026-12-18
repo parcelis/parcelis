@@ -1,4 +1,5 @@
 import { Prisma } from "@parcelis/db";
+import { getCalendarDate } from "@parcelis/jobs";
 import {
   leaseByIdInputSchema,
   leaseEditInputSchema,
@@ -53,6 +54,7 @@ export const leaseOperationsRouter = router({
       ]);
       return {
         ...lease,
+        today: getCalendarDate(new Date(), ctx.organization.organization.timeZone),
         organizationAllowsPartialPayments: ctx.organization.organization.allowPartialPayments,
         tenants: permissions.tenants.view ? lease.tenants : [],
       };

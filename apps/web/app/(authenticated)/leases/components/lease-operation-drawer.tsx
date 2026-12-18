@@ -108,6 +108,19 @@ function LeaseOperationForm({
   });
   const [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const startsOn = lease.startsOn ? new Date(lease.startsOn).toISOString().slice(0, 10) : null;
+  const isCancellation = Boolean(
+    lease.status === "scheduled" && startsOn && lease.today < startsOn && date && date < startsOn,
+  );
+  const hasPendingAmendment = Boolean(
+    lease.amendmentEffectiveOn && new Date(lease.amendmentEffectiveOn).toISOString().slice(0, 10) > lease.today,
+  );
+  const renewalLink = lease.renewal
+    ? lease.renewal.status === "draft" && !lease.renewal.archivedAt
+      ? getLeaseDraftLink(lease.renewal.leaseDraftKey)
+      : getLeaseLink(lease.renewal.id)
+    : null;
+  const endBlocked = operation === "terminate" && (Boolean(lease.renewal) || hasPendingAmendment);
   const mutation = useMutation({
     mutationFn: async () => {
       const base = { id: lease.id, expectedRevision: lease.revision };
@@ -124,6 +137,7 @@ function LeaseOperationForm({
         if (lease.renewal) return lease.renewal;
         return apiClient.leaseOperations.renew.mutate(leaseRenewInputSchema.parse({ ...base, startsOn: date, reason }));
       } else {
+        if (endBlocked) throw new Error("Resolve the linked renewal or pending amendment before recording the end.");
         if (!confirmed) throw new Error("Confirm the final-period policy before terminating.");
         await apiClient.leaseOperations.terminate.mutate(
           leaseTerminateInputSchema.parse({
@@ -247,9 +261,18 @@ function LeaseOperationForm({
         {operation === "terminate" ? (
           <>
             <p className="text-sm text-parcelis-gray">
-              Record an end date and reason. Future notice ends the lease after its final day through the existing
-              lifecycle worker. A scheduled lease can be canceled before move-in.
+              Record the final day and reason. A lease on notice occupies the unit through its final day. To cancel
+              before move-in, select a date before the scheduled start.
             </p>
+            {renewalLink ? (
+              <p role="alert" className="text-sm text-red-700">
+                Resolve the <Link className="underline" href={renewalLink}>linked renewal</Link> before changing the lease end.
+              </p>
+            ) : hasPendingAmendment ? (
+              <p role="alert" className="text-sm text-red-700">
+                A lease amendment is pending. Resolve it before recording the end.
+              </p>
+            ) : null}
             <div>
               <Label htmlFor={`${id}-date`}>Last day of lease</Label>
               <Input
@@ -258,7 +281,10 @@ function LeaseOperationForm({
                 required
                 disabled={pending}
                 value={date}
-                onChange={(event) => setDate(event.target.value)}
+                onChange={(event) => {
+                  setDate(event.target.value);
+                  setConfirmed(false);
+                }}
               />
             </div>
             <div>
@@ -279,8 +305,10 @@ function LeaseOperationForm({
                 onCheckedChange={(value) => setConfirmed(value === true)}
               />
               <span>
-                Keep the existing final-period rent charge. Eligible unissued, unpaid rent for later periods will be
-                voided. Resolve any later charges that need billing review before saving the lease end.
+                {isCancellation
+                  ? "Review all generated rent for this canceled lease. Eligible unissued, unpaid charges will be voided."
+                  : "Keep the existing rent charge for the final billing period. Eligible unissued, unpaid rent for later periods will be voided."}{" "}
+                Resolve protected charges before saving the lease end.
               </span>
             </label>
           </>
@@ -299,7 +327,7 @@ function LeaseOperationForm({
           className="min-w-40"
           disabled={
             pending ||
-            (operation === "terminate" && !confirmed) ||
+            (operation === "terminate" && (!confirmed || endBlocked)) ||
             (operation === "renew" && Boolean(lease.renewal?.archivedAt))
           }
           type="submit"
