@@ -45,7 +45,7 @@ export function isPermissionResourceEnabled(resource: PermissionResource) {
   return !isApplicationResource(resource) || getFeatureFlags(process.env).applications;
 }
 
-export async function getRolePermissions(prisma: PrismaClient, role: string) {
+export async function getRolePermissions(prisma: Pick<PrismaClient, "rolePermission">, role: string) {
   const userRole = getUserRole(role);
   const rows = userRole === "administrator" ? [] : await prisma.rolePermission.findMany({ where: { role: userRole } });
 

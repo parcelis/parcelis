@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from "node:util";
 import { LeaseStatus, type Prisma } from "@parcelis/db";
 import {
   formatInvoiceChargeDescription,
-  hasInvoicePaymentHistory,
   leaseTenantBillingStepSchema,
   planLeaseRentCharges,
   type LeaseAmendmentInput,
@@ -11,8 +10,10 @@ import {
 } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { requirePermission } from "../modules/permissions";
+import { hasRecordedLeaseEnd } from "./lease-activity";
 import { createLeaseRentInvoices } from "./lease-rent-invoices";
 import { requireLeaseLocation, requireLeaseResidents } from "./lease-eligibility";
+import { findManuallyEditedInvoice, isProtectedRentInvoice } from "./rent-invoice-protection";
 
 const amendableLeaseStatuses: LeaseStatus[] = [LeaseStatus.active, LeaseStatus.notice, LeaseStatus.scheduled];
 
@@ -86,17 +87,19 @@ export async function markRentInvoiceIssued(
     organizationId: number;
     sourceKey: string | null;
     issuedAt: Date | null;
+    status: string;
     updatedAt: Date;
     billingRevision: number | null;
   },
 ) {
-  if (!invoice.sourceKey?.startsWith("rent:") || invoice.issuedAt) return;
+  if (!invoice.sourceKey?.startsWith("rent:") || invoice.issuedAt || invoice.status === "void") return;
   const updated = await prisma.invoice.updateMany({
     where: {
       id: invoice.id,
       organizationId: invoice.organizationId,
       updatedAt: invoice.updatedAt,
       billingRevision: invoice.billingRevision,
+      status: { not: "void" },
     },
     data: { issuedAt: new Date() },
   });
@@ -181,6 +184,17 @@ export async function planLeaseAmendment(
 
   const startsOn = dateOnly(lease.startsOn);
   const oldEnd = lease.endsOn ? dateOnly(lease.endsOn) : null;
+  const recordedEnd = await hasRecordedLeaseEnd(tx, lease);
+  if (input.endsOn !== oldEnd) {
+    if (recordedEnd) badRequest("Use the lease end action to change a recorded end date.");
+    const successor = await tx.lease.findFirst({
+      where: { organizationId, renewedFromId: lease.id, status: { not: LeaseStatus.draft } },
+      select: { startsOn: true },
+    });
+    if (successor && (!input.endsOn || !successor.startsOn || input.endsOn >= dateOnly(successor.startsOn))) {
+      badRequest("The lease must end before its finalized renewal starts.");
+    }
+  }
   if (
     input.effectiveOn < today ||
     input.effectiveOn < startsOn ||
@@ -260,13 +274,21 @@ export async function planLeaseAmendment(
   if (eligible !== input.tenantIds.length)
     badRequest("Select eligible, unarchived residents in this organization when adding residents.");
 
+  const finalPeriodStartsOn = recordedEnd && oldEnd ? `${oldEnd.slice(0, 7)}-01` : null;
+  if (finalPeriodStartsOn && input.effectiveOn >= finalPeriodStartsOn) {
+    badRequest("Choose an effective date before the protected final billing period.");
+  }
+
   let schedule: MonthlyRentChargePlan[];
   try {
     schedule = planLeaseRentCharges({ ...after, startsOn: endsOn ? startsOn : input.effectiveOn });
   } catch (error) {
     badRequest(error instanceof Error ? error.message : "Invalid rent schedule.");
   }
-  const charges = schedule.filter(({ periodStartsOn }) => periodStartsOn >= input.effectiveOn);
+  const charges = schedule.filter(
+    ({ periodStartsOn }) =>
+      periodStartsOn >= input.effectiveOn && (!finalPeriodStartsOn || periodStartsOn < finalPeriodStartsOn),
+  );
   if (!charges.length) badRequest("Choose an effective date within the generated rent schedule.");
   const invoices = await tx.invoice.findMany({
     where: {
@@ -275,7 +297,11 @@ export async function planLeaseAmendment(
       isSecurityDeposit: false,
       periodStartsOn: {
         gte: calendarDate(input.effectiveOn),
-        ...(endsOn ? {} : { lte: calendarDate(charges[charges.length - 1]!.periodEndsOn) }),
+        ...(finalPeriodStartsOn
+          ? { lt: calendarDate(finalPeriodStartsOn) }
+          : endsOn
+            ? {}
+            : { lte: calendarDate(charges[charges.length - 1]!.periodEndsOn) }),
       },
     },
     select: invoiceSelect,
@@ -288,14 +314,7 @@ export async function planLeaseAmendment(
     const charge = desired.get(invoice.sourceKey) ?? null;
     desired.delete(invoice.sourceKey);
     if (charge && sameCharge(invoice, charge)) continue;
-    const zeroCharge = invoice.status === "paid" && invoice.amountCents === 0 && invoice.balanceCents === 0;
-    if (
-      invoice.issuedAt ||
-      (invoice.status !== "open" && !zeroCharge) ||
-      hasInvoicePaymentHistory(invoice, invoice._count.payments) ||
-      invoice._count.notes ||
-      dateOnly(invoice.dueOn) <= today
-    ) {
+    if (isProtectedRentInvoice(invoice, today)) {
       badRequest(
         `Invoice #${invoice.invoiceNumber} is protected because it was issued, is due, or has billing history.`,
       );
@@ -305,13 +324,7 @@ export async function planLeaseAmendment(
   for (const charge of desired.values()) changes.push({ invoice: null, charge });
 
   const edited = changes.flatMap(({ invoice }) => (invoice ? [invoice.id] : []));
-  if (
-    edited.length &&
-    (await tx.activityEvent.findFirst({
-      where: { organizationId, subjectType: "invoice", subjectId: { in: edited }, action: "invoice.updated" },
-      select: { id: true },
-    }))
-  ) {
+  if (edited.length && (await findManuallyEditedInvoice(tx, organizationId, edited))) {
     badRequest("A manually edited invoice would change. Choose a later effective date.");
   }
   const remaining = invoices.filter(({ id }) => !edited.includes(id));

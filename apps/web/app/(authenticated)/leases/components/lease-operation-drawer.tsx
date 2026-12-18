@@ -267,8 +267,8 @@ function LeaseOperationForm({
                 onCheckedChange={(value) => setConfirmed(value === true)}
               />
               <span>
-                I agree to retain the existing charge for the final billing period, without proration. Only wholly
-                unpaid invoices for later periods will be voided. Payments and historical invoices will be preserved.
+                Keep the existing final-period rent charge. Eligible unissued, unpaid rent for later periods will be
+                voided. Resolve any later charges that need billing review before saving the lease end.
               </span>
             </label>
           </>

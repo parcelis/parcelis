@@ -68,12 +68,18 @@ function dueDay(day: number | undefined) {
   return `${day}${suffix} of each month`;
 }
 
-function lifecycleLabel(action: string) {
+function lifecycleLabel({ action, metadata }: LeaseLifecycleEvent) {
   if (action === "lease.amended") return "Lease amended";
   if (action === "lease.created") return "Lease created";
   if (action === "lease.finalized") return "Lease finalized";
   if (action === "lease.activated") return "Lease started";
   if (action === "lease.expired") return "Lease ended";
+  if (action === "lease.termination_recorded") {
+    const outcome = metadata && typeof metadata === "object" && "outcome" in metadata ? metadata.outcome : null;
+    if (outcome === "notice") return "Notice recorded";
+    if (outcome === "cancellation") return "Lease canceled before move-in";
+    return "Termination recorded";
+  }
   if (action === "lease.activation_failed") return "Activation needs attention";
   if (action === "lease.expiration_failed") return "Expiration needs attention";
   return "Lease activity";
@@ -125,6 +131,13 @@ function lifecycleMessage(
           messages.push("Residents changed");
         }
       }
+    }
+    if (event.action === "lease.termination_recorded") {
+      if ("endsOn" in metadata && typeof metadata.endsOn === "string") {
+        messages.push(`Last day: ${metadata.endsOn.slice(0, 10)}`);
+      }
+      if (event.actorLabel) messages.push(event.actorLabel);
+      if ("reason" in metadata && typeof metadata.reason === "string") messages.push(metadata.reason);
     }
     if ("message" in metadata && typeof metadata.message === "string") messages.push(metadata.message);
   }
@@ -576,7 +589,7 @@ export default function LeaseDetailPage() {
                             <li className="py-3" key={event.id}>
                               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                                 <span className="font-semibold text-parcelis-charcoal">
-                                  {lifecycleLabel(event.action)}
+                                  {lifecycleLabel(event)}
                                 </span>
                                 {event.createdAt ? (
                                   <time

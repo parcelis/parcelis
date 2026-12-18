@@ -813,9 +813,10 @@ export const leaseRenewInputSchema = leaseOperationInputSchema.extend({
 });
 export const leaseTerminateInputSchema = leaseOperationInputSchema.extend({
   endsOn: requiredLeaseOperationDateSchema,
-  reason: z.string().trim().min(1).max(2000),
+  reason: z.string().trim().min(1, "Enter a reason for the lease end.").max(2000),
   finalPeriodPolicy: z.literal("full_period"),
 });
+export type LeaseTerminateInput = z.infer<typeof leaseTerminateInputSchema>;
 
 export const outboxEventByIdInputSchema = z.object({ id: idSchema });
 export const outboxEventListInputSchema = z.object({ limit: z.number().int().min(1).max(100).default(50) });

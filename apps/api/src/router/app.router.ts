@@ -123,6 +123,7 @@ import {
   recordOutboxEvent,
 } from "@parcelis/db";
 import { getCalendarDate, getStartOfCalendarDate, outboxEventTypes } from "@parcelis/jobs";
+import { leaseEndRecordedAction } from "../leases/lease-activity";
 import {
   applyLeaseAmendment,
   isOnLeaseRoster,
@@ -897,7 +898,7 @@ async function loadPendingLeaseTerms(
 function redactLeaseEventInvoices<T extends { action: string; metadata: Prisma.JsonValue }>(event: T): T {
   const metadata = event.metadata;
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return event;
-  if (event.action === "lease.termination_recorded") {
+  if (event.action === leaseEndRecordedAction) {
     const { voidedInvoiceIds: _voidedInvoiceIds, ...visibleMetadata } = metadata;
     return { ...event, metadata: visibleMetadata };
   }
@@ -4939,7 +4940,7 @@ export const appRouter = router({
           select: { id: true, action: true, metadata: true, createdAt: true, actorLabel: true },
         });
         const events =
-          storedEvents.some(({ action }) => action === "lease.amended" || action === "lease.termination_recorded") &&
+          storedEvents.some(({ action }) => action === "lease.amended" || action === leaseEndRecordedAction) &&
           !(await getRolePermissions(ctx.prisma, ctx.user.role)).invoices.view
             ? storedEvents.map(redactLeaseEventInvoices)
             : storedEvents;

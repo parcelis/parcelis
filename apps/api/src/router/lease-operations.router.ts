@@ -1,8 +1,6 @@
 import { isLeaseWriteConflict, requireLeaseLocation, requireLeaseResidents } from "../leases/lease-eligibility";
-import { ActivitySubjectType, Prisma } from "@parcelis/db";
-import { getCalendarDate } from "@parcelis/jobs";
+import { Prisma } from "@parcelis/db";
 import {
-  hasInvoicePaymentHistory,
   leaseByIdInputSchema,
   leaseEditInputSchema,
   leaseRenewInputSchema,
@@ -10,6 +8,8 @@ import {
   type PermissionAction,
 } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
+import { hasRecordedLeaseEnd, recordLeaseActivity } from "../leases/lease-activity";
+import { recordLeaseEndDate } from "../leases/lease-end-date";
 import { leaseOverlapWhere, leaseRosterWhere } from "../leases/lease-amendments";
 import { resolveLeasePartialPayments } from "../leases/partial-payments";
 import { getRolePermissions, requirePermission } from "../modules/permissions";
@@ -41,28 +41,6 @@ function editable(lease: { status: string; archivedAt: Date | null }) {
       message: "Use Resume draft for drafts. Ended or archived leases cannot be edited.",
     });
   }
-}
-
-async function event(
-  tx: Prisma.TransactionClient,
-  lease: { id: number; organizationId: number; propertyId: number | null },
-  actor: { id: string | number; name: string },
-  action: string,
-  metadata: Prisma.InputJsonObject,
-) {
-  await tx.activityEvent.create({
-    data: {
-      organizationId: lease.organizationId,
-      subjectType: ActivitySubjectType.lease,
-      subjectId: lease.id,
-      subjectLabel: `Lease #${lease.id}`,
-      propertyId: lease.propertyId,
-      actorId: String(actor.id),
-      actorLabel: actor.name,
-      action,
-      metadata,
-    },
-  });
 }
 
 export const leaseOperationsRouter = router({
@@ -100,7 +78,7 @@ export const leaseOperationsRouter = router({
           }
           if (
             input.continueMonthToMonthAfterEnd &&
-            (lease.termType !== "fixed" || lease.status === "notice" || lease.renewal)
+            (lease.termType !== "fixed" || lease.renewal || (await hasRecordedLeaseEnd(tx, lease)))
           ) {
             throw new TRPCError({
               code: "BAD_REQUEST",
@@ -151,7 +129,7 @@ export const leaseOperationsRouter = router({
               revision: { increment: 1 },
             },
           });
-          await event(tx, lease, ctx.user, "lease.updated", {
+          await recordLeaseActivity(tx, lease, ctx.user, "lease.updated", {
             previousAllowPartialPayments: lease.allowPartialPayments,
             allowPartialPayments,
             previousContinueMonthToMonthAfterEnd: lease.continueMonthToMonthAfterEnd,
@@ -249,8 +227,10 @@ export const leaseOperationsRouter = router({
             select: { id: true, leaseDraftKey: true, status: true },
           });
           await tx.lease.update({ where: { id: lease.id }, data: { revision: { increment: 1 } } });
-          await event(tx, lease, ctx.user, "lease.renewal_started", { renewalId: renewal.id });
-          await event(tx, { ...lease, id: renewal.id }, ctx.user, "lease.created", { renewedFromId: lease.id });
+          await recordLeaseActivity(tx, lease, ctx.user, "lease.renewal_started", { renewalId: renewal.id });
+          await recordLeaseActivity(tx, { ...lease, id: renewal.id }, ctx.user, "lease.created", {
+            renewedFromId: lease.id,
+          });
           return renewal;
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -265,118 +245,5 @@ export const leaseOperationsRouter = router({
 
   terminate: permitted("edit")
     .input(leaseTerminateInputSchema)
-    .mutation(({ ctx, input }) =>
-      ctx.prisma.$transaction(
-        async (tx) => {
-          const organizationId = ctx.organization.organizationId;
-          const lease = await getLease(tx, organizationId, input.id, input.expectedRevision);
-          editable(lease);
-          const organization = await tx.organization.findUniqueOrThrow({
-            where: { id: organizationId },
-            select: { timeZone: true },
-          });
-          const today = getCalendarDate(new Date(), organization.timeZone);
-          if (lease.amendmentEffectiveOn && lease.amendmentEffectiveOn.toISOString().slice(0, 10) > today) {
-            throw new TRPCError({
-              code: "CONFLICT",
-              message: "A lease amendment is pending. Resolve it before recording termination.",
-            });
-          }
-          if (lease.renewal)
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message: "Resolve the linked renewal before terminating this lease.",
-            });
-          if (lease.endsOn && !lease.continueMonthToMonthAfterEnd && input.endsOn > lease.endsOn)
-            throw new TRPCError({ code: "BAD_REQUEST", message: "Termination cannot extend the lease." });
-          if (lease.startsOn && input.endsOn < lease.startsOn && lease.status !== "scheduled") {
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message: "The termination date cannot precede the lease start.",
-            });
-          }
-          const futureInvoices = await tx.invoice.findMany({
-            where: {
-              organizationId,
-              leaseId: lease.id,
-              sourceKey: { startsWith: "rent:" },
-              status: { not: "void" },
-              periodStartsOn: { gt: input.endsOn },
-            },
-            include: { _count: { select: { payments: true } } },
-          });
-          if (futureInvoices.length > 0) {
-            await requirePermission(tx, ctx.user.role, "invoices", "edit");
-          }
-          if (
-            futureInvoices.some(
-              (invoice) =>
-                hasInvoicePaymentHistory(invoice, invoice._count.payments) ||
-                invoice.balanceCents !== invoice.amountCents,
-            )
-          ) {
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message: "A future invoice has payments or adjustments. Resolve its credit/refund before terminating.",
-            });
-          }
-          if (futureInvoices.length > 0) {
-            await tx.invoice.updateMany({
-              where: { id: { in: futureInvoices.map(({ id }) => id) } },
-              data: { status: "void", balanceCents: 0 },
-            });
-          }
-          for (const invoice of futureInvoices)
-            await tx.activityEvent.create({
-              data: {
-                organizationId,
-                subjectType: ActivitySubjectType.invoice,
-                subjectId: invoice.id,
-                subjectLabel: `Invoice #${invoice.invoiceNumber}`,
-                propertyId: lease.propertyId,
-                action: "invoice.voided",
-                actorId: String(ctx.user.id),
-                actorLabel: ctx.user.name,
-                metadata: { reason: "Lease termination", leaseId: lease.id },
-              },
-            });
-          const endsImmediately =
-            input.endsOn.toISOString().slice(0, 10) < today ||
-            (lease.status === "scheduled" && lease.startsOn && input.endsOn < lease.startsOn);
-          const status = endsImmediately ? "ended" : lease.status === "scheduled" ? "scheduled" : "notice";
-          await tx.lease.update({
-            where: { id: lease.id },
-            data: {
-              endsOn: input.endsOn,
-              termType: "fixed",
-              continueMonthToMonthAfterEnd: false,
-              status,
-              revision: { increment: 1 },
-            },
-          });
-          if (endsImmediately && (lease.status === "active" || lease.status === "notice") && lease.propertyId) {
-            const released = await tx.property.updateMany({
-              where: { id: lease.propertyId, organizationId, occupiedUnits: { gt: 0 } },
-              data: { occupiedUnits: { decrement: 1 } },
-            });
-            if (released.count !== 1)
-              throw new TRPCError({
-                code: "CONFLICT",
-                message: "Occupancy is inconsistent. Reload before terminating.",
-              });
-          }
-          await event(tx, lease, ctx.user, "lease.termination_recorded", {
-            previousStatus: lease.status,
-            nextStatus: status,
-            reason: input.reason,
-            endsOn: input.endsOn.toISOString(),
-            previousEndsOn: lease.endsOn?.toISOString() ?? null,
-            finalPeriodPolicy: input.finalPeriodPolicy,
-            voidedInvoiceIds: futureInvoices.map(({ id }) => id),
-          });
-          return { id: lease.id };
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      ),
-    ),
+    .mutation(({ ctx, input }) => recordLeaseEndDate(ctx.prisma, ctx.organization.organizationId, ctx.user, input)),
 });
