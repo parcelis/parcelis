@@ -121,9 +121,8 @@ function LeaseOperationForm({
           }),
         );
       } else if (operation === "renew") {
-        return apiClient.leaseOperations.renew.mutate(
-          leaseRenewInputSchema.parse({ ...base, startsOn: `${date}T00:00:00.000Z` }),
-        );
+        if (lease.renewal) return lease.renewal;
+        return apiClient.leaseOperations.renew.mutate(leaseRenewInputSchema.parse({ ...base, startsOn: date, reason }));
       } else {
         if (!confirmed) throw new Error("Confirm the final-period policy before terminating.");
         await apiClient.leaseOperations.terminate.mutate(
@@ -138,7 +137,8 @@ function LeaseOperationForm({
       return null;
     },
     onSuccess: async (renewal) => {
-      toast.success(operation === "renew" ? "Renewal draft ready for review." : "Lease updated.");
+      if (operation !== "renew") toast.success("Lease updated.");
+      else if (!lease.renewal) toast.success("Renewal draft ready for review.");
       onClose();
       if (renewal)
         router.push(renewal.status === "draft" ? getLeaseDraftLink(renewal.leaseDraftKey) : getLeaseLink(renewal.id));
@@ -200,11 +200,6 @@ function LeaseOperationForm({
         ) : null}
         {operation === "renew" ? (
           <>
-            <p className="text-sm text-parcelis-gray">
-              Create a linked draft with the same property, unit, residents, and billing settings. Review the new end
-              date, rent, deposit, and allocations in the lease wizard before creating invoices. The current lease
-              remains unchanged.
-            </p>
             {lease.renewal ? (
               lease.renewal.archivedAt ? (
                 <div className="flex flex-col items-start gap-3">
@@ -218,18 +213,35 @@ function LeaseOperationForm({
                   A renewal already exists. Continue to its {lease.renewal.status === "draft" ? "draft" : "details"}.
                 </p>
               )
-            ) : null}
-            <div>
-              <Label htmlFor={`${id}-date`}>Renewal start date</Label>
-              <Input
-                id={`${id}-date`}
-                type="date"
-                required
-                disabled={pending}
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-              />
-            </div>
+            ) : (
+              <>
+                <p className="text-sm text-parcelis-gray">
+                  Review the dates, residents, and billing settings in the renewal draft before creating invoices.
+                </p>
+                <div>
+                  <Label htmlFor={`${id}-date`}>Renewal start date</Label>
+                  <Input
+                    id={`${id}-date`}
+                    type="date"
+                    required
+                    disabled={pending}
+                    value={date}
+                    onChange={(event) => setDate(event.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor={`${id}-reason`}>Renewal reason</Label>
+                  <Textarea
+                    id={`${id}-reason`}
+                    required
+                    maxLength={2000}
+                    disabled={pending}
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                  />
+                </div>
+              </>
+            )}
           </>
         ) : null}
         {operation === "terminate" ? (

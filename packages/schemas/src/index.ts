@@ -786,9 +786,13 @@ export const leaseDraftUpdateInputSchema = z.object({
   }),
 });
 
+const leaseRenewalReasonSchema = z.string().trim().min(1, "Enter a reason for the renewal.").max(2000);
+
 export const leaseDraftFinalizeInputSchema = z.object({
   leaseId: idSchema,
   expectedRevision: z.number().int().nonnegative(),
+  confirmRenewalDeposit: z.boolean().optional(),
+  renewalReason: leaseRenewalReasonSchema.optional(),
 });
 
 export const leaseByIdInputSchema = z.object({ id: idSchema });
@@ -810,7 +814,9 @@ const requiredLeaseOperationDateSchema = z.union([z.date(), z.iso.date(), z.iso.
 
 export const leaseRenewInputSchema = leaseOperationInputSchema.extend({
   startsOn: requiredLeaseOperationDateSchema,
+  reason: leaseRenewalReasonSchema,
 });
+export type LeaseRenewInput = z.infer<typeof leaseRenewInputSchema>;
 export const leaseTerminateInputSchema = leaseOperationInputSchema.extend({
   endsOn: requiredLeaseOperationDateSchema,
   reason: z.string().trim().min(1, "Enter a reason for the lease end.").max(2000),

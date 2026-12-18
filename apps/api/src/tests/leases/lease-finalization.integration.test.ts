@@ -248,6 +248,7 @@ test(
           id: scheduled.id,
           expectedRevision: scheduled.revision,
           startsOn: new Date(Date.UTC(futureYear + 1, 0, 1)),
+          reason: "Renew the current term",
         };
         await assert.rejects(caller.leaseOperations.renew(renewInput), { code: "BAD_REQUEST", message: /property/ });
         await caller.properties.reactivate({ id: archiveProperty.id });
@@ -1543,6 +1544,202 @@ test(
         },
       );
 
+      await t.test(
+        "renewal retries share one draft and finalization rechecks the source, reservations, and deposits",
+        async () => {
+          const db = prisma!;
+          const source = await createDraft("Renewal review", futureStart, new Date(`${futureYear}-06-30`));
+          await db.lease.update({
+            where: { id: source.id },
+            data: {
+              securityDepositCents: 45_000,
+              depositTerms: [{ tenantId: null, dueOn: `${futureYear}-01-01`, payment: null }],
+            },
+          });
+          const finalized = await caller.leases.finalizeDraft({
+            leaseId: source.id,
+            expectedRevision: source.revision,
+          });
+          const originalDeposit = await db.invoice.findFirstOrThrow({
+            where: { leaseId: source.id, isSecurityDeposit: true },
+          });
+          await caller.invoices.recordPayment({
+            id: originalDeposit.id,
+            amountCents: 45_000,
+            paidByTenantId: tenant.id,
+            paidOn: futureStart,
+            paymentMethod: "check",
+          });
+          const sourceInvoices = await db.invoice.findMany({ where: { leaseId: source.id }, orderBy: { id: "asc" } });
+          const occupiedBefore = (await db.property.findUniqueOrThrow({ where: { id: property.id } })).occupiedUnits;
+          const reservation = await db.lease.create({
+            data: {
+              organizationId: organization.id,
+              propertyId: source.propertyId,
+              unitId: source.unitId,
+              status: "scheduled",
+              termType: "fixed",
+              startsOn: new Date(`${futureYear}-09-01`),
+              endsOn: futureEnd,
+            },
+          });
+          const request = {
+            id: source.id,
+            expectedRevision: finalized.revision,
+            startsOn: `${futureYear}-07-01`,
+            reason: "Residents staying another term",
+          };
+          await assert.rejects(foreign.leaseOperations.renew(request), { code: "NOT_FOUND" });
+          await assert.rejects(termsOnly.leaseOperations.renew(request), {
+            code: "FORBIDDEN",
+            message: /create leases/,
+          });
+          await assert.rejects(
+            caller.leaseOperations.renew({ ...request, startsOn: `${futureYear}-06-30` }),
+            /after the existing lease ends/,
+          );
+          await assert.rejects(
+            caller.leaseOperations.renew({ ...request, startsOn: `${futureYear}-09-01` }),
+            /proposed start date/,
+          );
+          const [draft, retry] = await Promise.all([
+            caller.leaseOperations.renew(request),
+            caller.leaseOperations.renew(request),
+          ]);
+          assert.deepEqual(retry, draft);
+          await assert.rejects(caller.leaseOperations.renew({ ...request, reason: "Different renewal terms" }), {
+            code: "CONFLICT",
+            message: /already exists/,
+          });
+          assert.equal(await db.lease.count({ where: { renewedFromId: source.id } }), 1);
+          assert.equal(await db.invoice.count({ where: { leaseId: draft.id } }), 0);
+          assert.equal(
+            (await db.property.findUniqueOrThrow({ where: { id: property.id } })).occupiedUnits,
+            occupiedBefore,
+          );
+          const loaded = await caller.leases.draftByKey({ leaseDraftKey: draft.leaseDraftKey });
+          assert.equal(loaded?.securityDepositCents, 0);
+          assert.deepEqual(loaded?.depositTerms, []);
+          assert.deepEqual(loaded?.renewalReview?.deposit?.invoices, [
+            {
+              id: originalDeposit.id,
+              invoiceNumber: originalDeposit.invoiceNumber,
+              amountCents: 45_000,
+              balanceCents: 0,
+              currencyCode: originalDeposit.currencyCode,
+            },
+          ]);
+          assert.equal(
+            (await restrictedCaller.leases.draftByKey({ leaseDraftKey: draft.leaseDraftKey }))?.renewalReview?.deposit,
+            null,
+          );
+          assert.equal(await foreign.leases.draftByKey({ leaseDraftKey: draft.leaseDraftKey }), null);
+
+          const fullRange = await caller.leases.updateDraft({
+            leaseId: draft.id,
+            expectedRevision: 0,
+            data: { endsOn: futureEnd },
+          });
+          await assert.rejects(
+            caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: fullRange.revision }),
+            /overlapping dates/,
+          );
+          await db.lease.update({ where: { id: reservation.id }, data: { status: "ended" } });
+          await assert.rejects(
+            caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: fullRange.revision }),
+            /overlapping dates/,
+          );
+          await caller.leases.archive({ id: source.id });
+          await assert.rejects(
+            caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: fullRange.revision }),
+            /unarchived fixed lease/,
+          );
+          await caller.leases.reactivate({ id: source.id });
+          const terms = await caller.leases.updateDraft({
+            leaseId: draft.id,
+            expectedRevision: fullRange.revision,
+            data: {
+              endsOn: new Date(`${futureYear}-08-31`),
+              securityDepositCents: 5_000,
+              depositTerms: [{ tenantId: null, dueOn: `${futureYear}-07-01`, payment: null }],
+            },
+          });
+          const finish = { leaseId: draft.id, expectedRevision: terms.revision };
+          await assert.rejects(caller.leases.finalizeDraft(finish), /Confirm the new deposit charge/);
+          assert.equal(await db.invoice.count({ where: { leaseId: draft.id } }), 0);
+          const successors = await Promise.all([
+            caller.leases.finalizeDraft({ ...finish, confirmRenewalDeposit: true }),
+            caller.leases.finalizeDraft({ ...finish, confirmRenewalDeposit: true }),
+          ]);
+          assert.deepEqual(
+            successors.map(({ status }) => status),
+            ["scheduled", "scheduled"],
+          );
+          assert.equal(await db.invoice.count({ where: { leaseId: draft.id } }), 3);
+          assert.equal(await db.invoice.count({ where: { leaseId: draft.id, isSecurityDeposit: true } }), 1);
+          assert.deepEqual(
+            await db.invoice.findMany({ where: { leaseId: source.id }, orderBy: { id: "asc" } }),
+            sourceInvoices,
+          );
+          const activities = await db.activityEvent.findMany({
+            where: {
+              subjectType: "lease",
+              subjectId: source.id,
+              action: { in: ["lease.renewal_started", "lease.renewal_finalized"] },
+            },
+            orderBy: { id: "asc" },
+          });
+          assert.deepEqual(
+            activities.map(({ action }) => action),
+            ["lease.renewal_started", "lease.renewal_finalized"],
+          );
+          for (const { metadata } of activities) {
+            assert.ok(metadata && typeof metadata === "object" && !Array.isArray(metadata));
+            assert.equal(metadata.reason, request.reason);
+            assert.equal(metadata.startsOn, request.startsOn);
+            assert.equal(metadata.renewalId, draft.id);
+          }
+        },
+      );
+
+      await t.test("renewal finalization blocks a period already billed on the source lease", async () => {
+        const db = prisma!;
+        const source = await createDraft("Renewal after notice");
+        await caller.leases.finalizeDraft({ leaseId: source.id, expectedRevision: source.revision });
+        await caller.leaseOperations.terminate({
+          id: source.id,
+          expectedRevision: source.revision + 1,
+          endsOn: `${futureYear}-06-15`,
+          reason: "Shorten the prior term",
+          finalPeriodPolicy: "full_period",
+        });
+        const draft = await caller.leaseOperations.renew({
+          id: source.id,
+          expectedRevision: source.revision + 2,
+          startsOn: `${futureYear}-06-16`,
+          reason: "Offer a new term",
+        });
+        const saved = await caller.leases.updateDraft({
+          leaseId: draft.id,
+          expectedRevision: 0,
+          data: { endsOn: futureEnd },
+        });
+        await assert.rejects(
+          caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: saved.revision }),
+          /Existing billing for this unit overlaps/,
+        );
+        assert.equal(await db.invoice.count({ where: { leaseId: draft.id } }), 0);
+        const adjusted = await caller.leases.updateDraft({
+          leaseId: draft.id,
+          expectedRevision: saved.revision,
+          data: { startsOn: new Date(`${futureYear}-07-01`) },
+        });
+        assert.equal(
+          (await caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: adjusted.revision })).status,
+          "scheduled",
+        );
+      });
+
       await t.test("a finalized amendment cannot move the end into a linked successor", async () => {
         const db = prisma!;
         const source = await createDraft("Renewal cutoff", futureStart, new Date(`${futureYear}-06-30`));
@@ -1551,9 +1748,22 @@ test(
           id: source.id,
           expectedRevision: source.revision + 1,
           startsOn: `${futureYear}-07-01`,
+          reason: "Renew for another term",
         });
         await db.lease.update({ where: { id: renewal.id }, data: { endsOn: futureEnd } });
-        await caller.leases.finalizeDraft({ leaseId: renewal.id, expectedRevision: 0 });
+        await db.activityEvent.updateMany({
+          where: { subjectType: "lease", subjectId: source.id, action: "lease.renewal_started" },
+          data: { metadata: { renewalId: renewal.id } },
+        });
+        await assert.rejects(
+          caller.leases.finalizeDraft({ leaseId: renewal.id, expectedRevision: 0 }),
+          /Enter a reason for the renewal/,
+        );
+        await caller.leases.finalizeDraft({
+          leaseId: renewal.id,
+          expectedRevision: 0,
+          renewalReason: "Finish a saved renewal",
+        });
         await assert.rejects(
           caller.leases.previewAmendment({
             ...amendment,

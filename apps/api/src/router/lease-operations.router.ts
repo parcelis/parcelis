@@ -1,4 +1,3 @@
-import { isLeaseWriteConflict, requireLeaseLocation, requireLeaseResidents } from "../leases/lease-eligibility";
 import { Prisma } from "@parcelis/db";
 import {
   leaseByIdInputSchema,
@@ -10,7 +9,8 @@ import {
 import { TRPCError } from "@trpc/server";
 import { hasRecordedLeaseEnd, recordLeaseActivity } from "../leases/lease-activity";
 import { recordLeaseEndDate } from "../leases/lease-end-date";
-import { leaseOverlapWhere, leaseRosterWhere } from "../leases/lease-amendments";
+import { leaseOverlapWhere } from "../leases/lease-amendments";
+import { createRenewalDraft } from "../leases/lease-renewals";
 import { resolveLeasePartialPayments } from "../leases/partial-payments";
 import { getRolePermissions, requirePermission } from "../modules/permissions";
 import { organizationProcedure, router } from "./trpc";
@@ -143,104 +143,15 @@ export const leaseOperationsRouter = router({
 
   renew: permitted("create")
     .input(leaseRenewInputSchema)
-    .mutation(({ ctx, input }) => {
-      const renewal = ctx.prisma.$transaction(
-        async (tx) => {
-          await requirePermission(tx, ctx.user.role, "leases", "edit");
-          const organizationId = ctx.organization.organizationId;
-          const lease = await getLease(tx, organizationId, input.id, input.expectedRevision);
-          if (lease.renewal) {
-            if (lease.renewal.archivedAt) {
-              throw new TRPCError({
-                code: "BAD_REQUEST",
-                message: "Unarchive the linked renewal from its lease details before continuing.",
-              });
-            }
-            return lease.renewal;
-          }
-          if (
-            lease.archivedAt ||
-            lease.status === "draft" ||
-            lease.termType !== "fixed" ||
-            !lease.endsOn ||
-            lease.continueMonthToMonthAfterEnd
-          ) {
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message: "Renew a fixed lease with an end date. End any month-to-month continuation first.",
-            });
-          }
-          if (input.startsOn <= lease.endsOn)
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message: "The renewal must start after the existing lease ends.",
-            });
-          if (lease.unitId === null || lease.propertyId === null) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: "A renewal requires a property and unit." });
-          }
-          await requireLeaseLocation(tx, organizationId, {
-            unitId: lease.unitId,
-            propertyId: lease.propertyId,
-          });
-          const unitDraft = await tx.lease.findFirst({
-            where: { organizationId, unitId: lease.unitId, status: "draft", archivedAt: null },
-            select: { id: true },
-          });
-          if (unitDraft) {
-            throw new TRPCError({
-              code: "CONFLICT",
-              message:
-                "This unit already has an unfinished lease. Resume, archive, or delete that draft before creating a renewal.",
-            });
-          }
-          const residents = await tx.leaseTenant.findMany({
-            where: {
-              organizationId,
-              leaseId: lease.id,
-              tenant: { archivedAt: null },
-              ...leaseRosterWhere(input.startsOn.toISOString().slice(0, 10)),
-            },
-            select: { tenantId: true, rentShareCents: true, depositShareCents: true },
-          });
-          await requireLeaseResidents(
-            tx,
-            organizationId,
-            residents.map(({ tenantId }) => tenantId),
-          );
-          const renewal = await tx.lease.create({
-            data: {
-              organizationId,
-              renewedFromId: lease.id,
-              propertyId: lease.propertyId,
-              unitId: lease.unitId,
-              monthlyRentCents: lease.monthlyRentCents,
-              rentChargeId: lease.rentChargeId,
-              securityDepositCents: lease.securityDepositCents,
-              billingResponsibility: lease.billingResponsibility,
-              allowPartialPayments: ctx.organization.organization.allowPartialPayments && lease.allowPartialPayments,
-              rentDueDay: lease.rentDueDay,
-              termType: lease.termType,
-              startsOn: input.startsOn,
-              draftStep: "terms",
-              tenants: { create: residents },
-            },
-            select: { id: true, leaseDraftKey: true, status: true },
-          });
-          await tx.lease.update({ where: { id: lease.id }, data: { revision: { increment: 1 } } });
-          await recordLeaseActivity(tx, lease, ctx.user, "lease.renewal_started", { renewalId: renewal.id });
-          await recordLeaseActivity(tx, { ...lease, id: renewal.id }, ctx.user, "lease.created", {
-            renewedFromId: lease.id,
-          });
-          return renewal;
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    .mutation(async ({ ctx, input }) => {
+      await requirePermission(ctx.prisma, ctx.user.role, "leases", "edit");
+      return createRenewalDraft(
+        ctx.prisma,
+        ctx.organization.organizationId,
+        ctx.user,
+        ctx.organization.organization.allowPartialPayments,
+        input,
       );
-      return renewal.catch((error: unknown) => {
-        if (isLeaseWriteConflict(error)) {
-          throw new TRPCError({ code: "CONFLICT", message: "The lease or its selections changed. Please try again." });
-        }
-        throw error;
-      });
     }),
 
   terminate: permitted("edit")

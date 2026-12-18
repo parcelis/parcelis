@@ -69,9 +69,12 @@ function dueDay(day: number | undefined) {
 }
 
 function lifecycleLabel({ action, metadata }: LeaseLifecycleEvent) {
+  const linkedSource = metadata && typeof metadata === "object" && "renewedFromId" in metadata;
   if (action === "lease.amended") return "Lease amended";
-  if (action === "lease.created") return "Lease created";
-  if (action === "lease.finalized") return "Lease finalized";
+  if (action === "lease.renewal_started") return "Renewal draft created";
+  if (action === "lease.renewal_finalized") return "Renewal finalized";
+  if (action === "lease.created") return linkedSource ? "Renewal draft created" : "Lease created";
+  if (action === "lease.finalized") return linkedSource ? "Renewal finalized" : "Lease finalized";
   if (action === "lease.activated") return "Lease started";
   if (action === "lease.expired") return "Lease ended";
   if (action === "lease.termination_recorded") {
@@ -135,6 +138,13 @@ function lifecycleMessage(
     if (event.action === "lease.termination_recorded") {
       if ("endsOn" in metadata && typeof metadata.endsOn === "string") {
         messages.push(`Last day: ${metadata.endsOn.slice(0, 10)}`);
+      }
+      if (event.actorLabel) messages.push(event.actorLabel);
+      if ("reason" in metadata && typeof metadata.reason === "string") messages.push(metadata.reason);
+    }
+    if ("renewalId" in metadata || "renewedFromId" in metadata) {
+      if ("startsOn" in metadata && typeof metadata.startsOn === "string") {
+        messages.push(`Start date: ${metadata.startsOn}`);
       }
       if (event.actorLabel) messages.push(event.actorLabel);
       if ("reason" in metadata && typeof metadata.reason === "string") messages.push(metadata.reason);
