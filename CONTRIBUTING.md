@@ -635,3 +635,12 @@ busy on your machine, run `docker network ls` and change the subnet in
 Parcelis uses shadcn/ui-style primitives through `@parcelis/ui`. Add or extend
 shared components in `packages/ui/src/components`, then import them into apps
 instead of hand-styling repeated controls in page files.
+
+### Shared form validation
+
+Use the shared form pattern in `apps/web/components/forms` (`useParcelisForm`, `FormAlert`), `apps/web/lib/form-validation.ts`, and `@parcelis/ui` (`FormField`, `FormFieldset`, `FormLabel`, `FormLegend`, `FormControl`, `FormHint`, `FormError`) for new and migrated forms.
+
+- **Ownership:** React Hook Form owns editable field values, touched state, errors, and submission. Feature components own navigation, step state, image uploads, and mutations.
+- **Schemas and adapters:** Reuse `@parcelis/schemas` directly. When raw form values differ from the API contract (for example, omitting blank strings, preserving `0`, or omitting unchanged edit-only fields), adapt values before parsing via `adaptValues` (see `toTenantCreateInput` and `toTenantUpdateInput` in `apps/web/components/tenant-drawer.tsx`). Export shared conditional predicates from `@parcelis/schemas` (such as `isTenantRentAgainReasonRequired`) so refinements and UI required markers stay aligned.
+- **Timing and recovery:** Forms use `noValidate`, `mode: "onTouched"`, `reValidateMode: "onChange"`, and `shouldUnregister: false` for retained steps. Use `validateStep` on `Next` and `createSubmitHandler` on `Save`, and map typed server `data.reason` errors with `mapServerError`.
+- **Pilots:** See `apps/web/components/notes-drawer.tsx` (single-field composer and independent inline editor) and `apps/web/components/tenant-drawer.tsx` (create/edit differences, multi-step validation, dependent fields, and duplicate-email recovery).

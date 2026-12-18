@@ -428,12 +428,12 @@ export default function TenantDetailPage() {
       <TenantDrawer
         drawerTitle="Edit Tenant"
         error={updateTenantMutation.error}
-        form={tenantForm}
         imageFile={tenantImageFile}
         imageUrl={tenant?.imageUrl}
+        initialAssessment={initialAssessment}
+        initialValues={tenantForm}
         isImageDeletePending={deleteTenantImageMutation.isPending}
         isPending={updateTenantMutation.isPending}
-        onFormChange={setTenantForm}
         onImageChange={setTenantImageFile}
         onImageDelete={() => deleteTenantImageMutation.mutate(tenantId)}
         onOpenChange={(open) => {
@@ -450,6 +450,7 @@ export default function TenantDetailPage() {
         open={isTenantDrawerOpen && canEditTenant}
         showRentAgain={canEditTenant}
         submitLabel="Save"
+        tenantId={tenantId}
       />
       <NotesDrawer
         onOpenChange={setIsNotesDrawerOpen}

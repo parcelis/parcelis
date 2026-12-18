@@ -156,8 +156,12 @@ test("unset tenant shows Not assessed, leaves the select unset, and requires rea
 
   await dialog.getByRole("combobox", { name: "Eligible to re-rent" }).selectOption("REVIEW");
   await dialog.getByRole("button", { name: "Next" }).click();
-  await expect(dialog.getByText("A reason is required when Eligible to re-rent is set to Review.")).toBeVisible();
+  await expect(dialog.getByText("A reason is required when the re-rental status is REVIEW.")).toBeVisible();
 
+  await dialog.getByRole("combobox", { name: "Eligible to re-rent" }).selectOption("YES");
+  await expect(dialog.getByText("A reason is required when the re-rental status is REVIEW.")).toHaveCount(0);
+
+  await dialog.getByRole("combobox", { name: "Eligible to re-rent" }).selectOption("REVIEW");
   await dialog.getByLabel(/Re-rental Reason/).fill("Verify ledger balance before re-renting");
   await dialog.getByRole("button", { name: "Next" }).click();
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -194,7 +198,7 @@ test("failed save keeps drawer open and preserves re-rental input", async ({ con
   await dialog.getByRole("button", { name: "Save" }).click();
 
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("Unable to save tenant assessment.")).toBeVisible();
+  await expect(dialog.getByText("Unable to save changes. Please try again.")).toBeVisible();
   await dialog.getByRole("button", { name: "Tenant Details" }).click();
   await expect(dialog.getByRole("combobox", { name: "Eligible to re-rent" })).toHaveValue("NO");
   await expect(dialog.getByLabel(/Re-rental Reason/)).toHaveValue("Unpaid damages");
@@ -276,4 +280,106 @@ test("assessment select is labeled and focusable on mobile", async ({ context, p
   await select.selectOption("REVIEW");
   await select.scrollIntoViewIfNeeded();
   await page.screenshot({ path: "/tmp/parcelis-741-select-mobile.png" });
+});
+
+test("create tenant validates step 1 on Next and recovers from duplicate email on Save", async ({
+  context,
+  page,
+}) => {
+  const createInputs: Array<Record<string, unknown>> = [];
+  let createAttempts = 0;
+
+  await context.route("**/trpc/**", async (route) => {
+    const url = new URL(route.request().url());
+    const procedures = decodeURIComponent(url.pathname.split("/trpc/")[1]!).split(",");
+    const isMutation = route.request().method() === "POST";
+
+    if (isMutation && procedures.includes("tenants.create")) {
+      createAttempts += 1;
+      const body = route.request().postDataJSON() as Record<string, unknown> | Record<string, unknown>[];
+      const rawInput = (
+        Array.isArray(body) ? body[0] : ((body["0"] as Record<string, unknown> | undefined) ?? body)
+      ) as Record<string, unknown>;
+      const input = (rawInput?.json as Record<string, unknown> | undefined) ?? rawInput;
+      createInputs.push(input);
+
+      if (createAttempts === 1) {
+        const errorPayload = {
+          error: {
+            message: "A tenant with this email already exists.",
+            code: -32009,
+            data: {
+              code: "CONFLICT",
+              httpStatus: 409,
+              path: "tenants.create",
+              reason: "duplicate_tenant_email",
+            },
+          },
+        };
+        await route.fulfill({
+          status: 409,
+          json: url.searchParams.has("batch") ? [errorPayload] : errorPayload,
+        });
+        return;
+      }
+
+      const result = { result: { data: makeTenant({ id: 202, ...input }) } };
+      await route.fulfill({ json: url.searchParams.has("batch") ? [result] : result });
+      return;
+    }
+
+    const results = procedures.map((procedure) => {
+      if (procedure === "auth.me") {
+        return {
+          result: {
+            data: {
+              user: { id: 1, name: "Manager User", role: "property_manager" },
+              permissions: makePermissions(true),
+            },
+          },
+        };
+      }
+      if (procedure === "tenants.list") return { result: { data: [makeTenant()] } };
+      return { result: { data: [] } };
+    });
+
+    await route.fulfill({ json: url.searchParams.has("batch") ? results : results[0] });
+  });
+
+  await page.goto("/tenants");
+  await page.getByRole("button", { name: "Tenant", exact: true }).click();
+  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Add Tenant", exact: true }) });
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(dialog.getByText("Enter a first name.")).toBeVisible();
+  await expect(dialog.getByText("Enter a last name.")).toBeVisible();
+  await expect(dialog.getByText("Enter an email address.")).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "First Name", exact: true })).toBeFocused();
+  expect(createAttempts).toBe(0);
+
+  await dialog.getByRole("textbox", { name: "First Name", exact: true }).fill("Jordan");
+  await dialog.getByRole("textbox", { name: "Last Name", exact: true }).fill("Lee");
+  await dialog.getByRole("textbox", { name: "Email", exact: true }).fill("alice@example.test");
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Emergency Contact", exact: true })).toBeVisible();
+
+  await dialog.getByRole("textbox", { name: "First Name", exact: true }).fill("Sam");
+  await dialog.getByRole("button", { name: "Add Tenant", exact: true }).click();
+
+  await expect(dialog.getByRole("heading", { name: "Tenant Details", exact: true })).toBeVisible();
+  await expect(dialog.getByText("A tenant with this email already exists.")).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "Email", exact: true })).toBeFocused();
+
+  await dialog.getByRole("textbox", { name: "Email", exact: true }).fill("jordan@example.test");
+  await expect(dialog.getByText("A tenant with this email already exists.")).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(dialog.getByRole("textbox", { name: "First Name", exact: true })).toHaveValue("Sam");
+  await dialog.getByRole("button", { name: "Add Tenant", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  expect(createAttempts).toBe(2);
+  expect(createInputs[1]).not.toHaveProperty("rentAgain");
+  expect(createInputs[1]).not.toHaveProperty("rentAgainReason");
 });

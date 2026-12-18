@@ -529,13 +529,19 @@ export const noteListInputSchema = z.union(
   noteSubjectSchemas.map((schema) => schema.extend({ limit: z.number().int().min(1).max(100).default(50) })),
 );
 
+export const noteBodySchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a note.")
+  .max(5000, "Note must be 5,000 characters or fewer.");
+
 export const createNoteInputSchema = z.union(
-  noteSubjectSchemas.map((schema) => schema.extend({ body: z.string().trim().min(1).max(5000) })),
+  noteSubjectSchemas.map((schema) => schema.extend({ body: noteBodySchema })),
 );
 
 export const updateNoteInputSchema = z.object({
   id: idSchema,
-  body: z.string().trim().min(1).max(5000),
+  body: noteBodySchema,
 });
 
 export const deleteNoteInputSchema = z.object({
@@ -1340,11 +1346,15 @@ export const updateEmergencyContactInputSchema = z.object({
   phone: z.string().trim().optional(),
 });
 
+export function isTenantRentAgainReasonRequired(rentAgain: RentAgain | null | undefined): boolean {
+  return rentAgain === "REVIEW";
+}
+
 const tenantDetailsInputSchema = z.object({
   id: idSchema,
-  firstName: z.string().trim().min(1),
-  lastName: z.string().trim().min(1),
-  email: z.string().trim().email(),
+  firstName: z.string().trim().min(1, "Enter a first name."),
+  lastName: z.string().trim().min(1, "Enter a last name."),
+  email: z.string().trim().min(1, "Enter an email address.").email("Enter a valid email address."),
   phone: z.string().trim().optional(),
   emergencyContactFirstName: z.string().trim().optional(),
   emergencyContactLastName: z.string().trim().optional(),
@@ -1361,7 +1371,7 @@ export const updateTenantInputSchema = tenantDetailsInputSchema
     rentAgainReason: z.string().trim().max(2000).nullable().optional(),
   })
   .superRefine((input, ctx) => {
-    if (input.rentAgain === "REVIEW" && !input.rentAgainReason) {
+    if (isTenantRentAgainReasonRequired(input.rentAgain) && !input.rentAgainReason) {
       ctx.addIssue({
         code: "custom",
         path: ["rentAgainReason"],
