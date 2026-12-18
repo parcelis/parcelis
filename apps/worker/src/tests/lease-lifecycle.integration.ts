@@ -143,6 +143,26 @@ test(
     assert.equal(await history(missed.id, "lease.expired"), 1);
     assert.equal(await history(missed.id, "lease.activated"), 0);
     assert.equal(await history(current.id, "lease.activated"), 1);
+
+    await prisma.lease.update({ where: { id: current.id }, data: { continueMonthToMonthAfterEnd: true } });
+    const canceled = await createLease("2027-07-01", "2027-06-30", "ended");
+    const next = await createLease("2027-07-01", "2027-08-31", "scheduled");
+    const july = new Date("2027-07-01T05:00:00Z");
+    assert.equal(await activateScheduledLease(prisma, organizationId, canceled.id, july), false);
+    assert.equal(await endExpiredLease(prisma, organizationId, canceled.id, july), false);
+    assert.equal(await endExpiredLease(prisma, organizationId, current.id, july), false);
+    await assert.rejects(activateScheduledLease(prisma, organizationId, next.id, july), /occupies its unit/);
+    assert.equal(await occupied(), 1);
+    await prisma.lease.update({
+      where: { id: current.id },
+      data: { continueMonthToMonthAfterEnd: false, revision: { increment: 1 } },
+    });
+    assert.equal(await activateScheduledLease(prisma, organizationId, next.id, july), true);
+    assert.equal(await occupied(), 1);
+    assert.equal(await history(current.id, "lease.expired"), 1);
+    assert.equal(await history(next.id, "lease.activated"), 1);
+    assert.equal(await history(canceled.id, "lease.activated"), 0);
+    assert.equal(await history(canceled.id, "lease.expired"), 0);
     assert.equal(await prisma.invoice.count({ where: { organizationId } }), 0);
   },
 );

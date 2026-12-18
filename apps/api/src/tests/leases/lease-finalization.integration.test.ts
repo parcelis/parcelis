@@ -1412,6 +1412,46 @@ test(
         assert.equal((await db.invoice.findUniqueOrThrow({ where: { id: later.id } })).status, "void");
       });
 
+      await t.test("termination preserves paid, partially paid, and reversed rent history", async () => {
+        const db = prisma!;
+        for (const history of ["paid", "partial", "reversed"] as const) {
+          const draft = await createDraft(`Protect ${history} rent`);
+          await caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: draft.revision });
+          const invoice = await db.invoice.findFirstOrThrow({
+            where: { leaseId: draft.id, periodStartsOn: new Date(`${futureYear}-07-01`) },
+          });
+          const payment = await caller.invoices.recordPayment({
+            id: invoice.id,
+            paidByTenantId: tenant.id,
+            paidOn: futureStart,
+            paymentMethod: "check",
+            amountCents: history === "partial" ? 1_000 : invoice.amountCents,
+          });
+          if (history === "reversed") {
+            await caller.invoices.reversePayment({ id: payment.id, reason: "Correct a recorded receipt" });
+          }
+          const invoices = () =>
+            db.invoice.findMany({
+              where: { leaseId: draft.id },
+              include: { payments: true },
+              orderBy: { id: "asc" },
+            });
+          const before = await invoices();
+          await assert.rejects(
+            caller.leaseOperations.terminate({
+              id: draft.id,
+              expectedRevision: draft.revision + 1,
+              endsOn: `${futureYear}-06-15`,
+              reason: "Agreed move-out",
+              finalPeriodPolicy: "full_period",
+            }),
+            { code: "BAD_REQUEST", message: /requires billing review/ },
+          );
+          assert.deepEqual(await invoices(), before);
+          assert.equal((await db.lease.findUniqueOrThrow({ where: { id: draft.id } })).revision, draft.revision + 1);
+        }
+      });
+
       await t.test("orders pre-move-in cancellation against concurrent payment and issuance", async () => {
         const db = prisma!;
         const occupiedBefore = (await db.property.findUniqueOrThrow({ where: { id: property.id } })).occupiedUnits;
@@ -1586,7 +1626,7 @@ test(
           const request = {
             id: source.id,
             expectedRevision: finalized.revision,
-            startsOn: `${futureYear}-07-01`,
+            startsOn: `${futureYear}-07-02`,
             reason: "Residents staying another term",
           };
           await assert.rejects(foreign.leaseOperations.renew(request), { code: "NOT_FOUND" });
@@ -1661,7 +1701,7 @@ test(
             data: {
               endsOn: new Date(`${futureYear}-08-31`),
               securityDepositCents: 5_000,
-              depositTerms: [{ tenantId: null, dueOn: `${futureYear}-07-01`, payment: null }],
+              depositTerms: [{ tenantId: null, dueOn: `${futureYear}-07-02`, payment: null }],
             },
           });
           const finish = { leaseId: draft.id, expectedRevision: terms.revision };
