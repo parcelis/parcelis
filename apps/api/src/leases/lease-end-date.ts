@@ -1,5 +1,5 @@
-import { ActivitySubjectType, LeaseStatus, Prisma, type PrismaClient } from "@parcelis/db";
-import { getCalendarDate } from "@parcelis/jobs";
+import { ActivitySubjectType, LeaseStatus, Prisma, recordOutboxEvent, type PrismaClient } from "@parcelis/db";
+import { getCalendarDate, getStartOfCalendarDate, outboxEventTypes } from "@parcelis/jobs";
 import type { LeaseTerminateInput } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { getRolePermissions, requirePermission } from "../modules/permissions";
@@ -173,6 +173,18 @@ async function applyLeaseEndDate(
         message: "Occupancy is inconsistent. Reload before changing the lease end.",
       });
     }
+  }
+  if (!endsImmediately) {
+    const dayAfterEnd = new Date(input.endsOn);
+    dayAfterEnd.setUTCDate(dayAfterEnd.getUTCDate() + 1);
+    await recordOutboxEvent(tx, {
+      organizationId,
+      eventType: outboxEventTypes.leaseExpiration,
+      schemaVersion: 1,
+      payload: { organizationId, leaseId: lease.id },
+      idempotencyKey: `lease:${lease.id}:expire:revision:${lease.revision + 1}`,
+      availableAt: getStartOfCalendarDate(dayAfterEnd.toISOString().slice(0, 10), lease.organization.timeZone),
+    });
   }
   await recordLeaseActivity(tx, lease, actor, leaseEndRecordedAction, {
     expectedRevision: input.expectedRevision,

@@ -1438,6 +1438,10 @@ test(
                 }),
           ]);
           assert.notEqual(canceled.status, billed.status);
+          assert.equal(
+            await db.outboxEvent.count({ where: { idempotencyKey: { startsWith: `lease:${draft.id}:expire:` } } }),
+            0,
+          );
           const saved = await db.invoice.findUniqueOrThrow({ where: { id: invoice.id }, include: { payments: true } });
           if (canceled.status === "fulfilled") {
             assert.equal(saved.status, "void");
@@ -1465,47 +1469,79 @@ test(
         );
       });
 
-      await t.test("uses the local last day and releases occupancy only once", async (testContext) => {
-        const db = prisma!;
-        const draft = await createDraft("Local last day");
-        await db.organization.update({ where: { id: organization.id }, data: { timeZone: "America/Chicago" } });
-        const lastDay = `${futureYear}-01-14`;
-        testContext.mock.timers.enable({ apis: ["Date"], now: new Date(`${futureYear}-01-15T05:30:00Z`).getTime() });
-        try {
-          await caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: draft.revision });
-          const occupied = (await db.property.findUniqueOrThrow({ where: { id: property.id } })).occupiedUnits;
-          const notice = {
-            id: draft.id,
-            expectedRevision: draft.revision + 1,
-            endsOn: lastDay,
-            reason: "Agreed move-out",
-            finalPeriodPolicy: "full_period" as const,
-          };
-          await caller.leaseOperations.terminate(notice);
-          assert.equal((await db.lease.findUniqueOrThrow({ where: { id: draft.id } })).status, "notice");
-          assert.equal((await db.property.findUniqueOrThrow({ where: { id: property.id } })).occupiedUnits, occupied);
-          testContext.mock.timers.setTime(new Date(`${futureYear}-01-15T06:30:00Z`).getTime());
-          const termination = { ...notice, expectedRevision: notice.expectedRevision + 1 };
-          await Promise.all([
-            caller.leaseOperations.terminate(termination),
-            caller.leaseOperations.terminate(termination),
-          ]);
-          assert.equal((await db.lease.findUniqueOrThrow({ where: { id: draft.id } })).status, "ended");
-          assert.equal(
-            (await db.property.findUniqueOrThrow({ where: { id: property.id } })).occupiedUnits,
-            occupied - 1,
-          );
-          assert.equal(
-            await db.activityEvent.count({
-              where: { subjectType: "lease", subjectId: draft.id, action: "lease.termination_recorded" },
-            }),
-            2,
-          );
-        } finally {
-          testContext.mock.timers.reset();
-          await db.organization.update({ where: { id: organization.id }, data: { timeZone: organization.timeZone } });
-        }
-      });
+      await t.test(
+        "schedules each committed cutoff at local midnight and releases occupancy only once",
+        async (testContext) => {
+          const db = prisma!;
+          const draft = await createDraft("Local last day");
+          await db.organization.update({ where: { id: organization.id }, data: { timeZone: "America/Chicago" } });
+          const marchFirst = new Date(Date.UTC(futureYear, 2, 1));
+          const dstSunday = 8 + ((7 - marchFirst.getUTCDay()) % 7);
+          const date = (day: number) => new Date(Date.UTC(futureYear, 2, day)).toISOString().slice(0, 10);
+          const lastDay = date(dstSunday);
+          const dayAfter = date(dstSunday + 1);
+          testContext.mock.timers.enable({ apis: ["Date"], now: new Date(`${dayAfter}T04:30:00Z`).getTime() });
+          try {
+            await caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: draft.revision });
+            const occupied = (await db.property.findUniqueOrThrow({ where: { id: property.id } })).occupiedUnits;
+            const notice = {
+              id: draft.id,
+              expectedRevision: draft.revision + 1,
+              endsOn: dayAfter,
+              reason: "Agreed move-out",
+              finalPeriodPolicy: "full_period" as const,
+            };
+            await caller.leaseOperations.terminate(notice);
+            const earlier = { ...notice, expectedRevision: notice.expectedRevision + 1, endsOn: lastDay };
+            await Promise.all([caller.leaseOperations.terminate(earlier), caller.leaseOperations.terminate(earlier)]);
+            assert.equal((await db.lease.findUniqueOrThrow({ where: { id: draft.id } })).status, "notice");
+            assert.equal((await db.property.findUniqueOrThrow({ where: { id: property.id } })).occupiedUnits, occupied);
+            const expiration = {
+              organizationId: organization.id,
+              eventType: "lease.expire",
+              idempotencyKey: { startsWith: `lease:${draft.id}:expire:` },
+            };
+            const events = await db.outboxEvent.findMany({
+              where: expiration,
+              select: { availableAt: true, idempotencyKey: true, payload: true },
+              orderBy: { availableAt: "asc" },
+            });
+            assert.deepEqual(events, [
+              {
+                availableAt: new Date(`${dayAfter}T05:00:00Z`),
+                idempotencyKey: `lease:${draft.id}:expire:revision:${earlier.expectedRevision + 1}`,
+                payload: { organizationId: organization.id, leaseId: draft.id },
+              },
+              {
+                availableAt: new Date(`${date(dstSunday + 2)}T05:00:00Z`),
+                idempotencyKey: `lease:${draft.id}:expire:revision:${notice.expectedRevision + 1}`,
+                payload: { organizationId: organization.id, leaseId: draft.id },
+              },
+            ]);
+            testContext.mock.timers.setTime(new Date(`${dayAfter}T05:30:00Z`).getTime());
+            const termination = { ...earlier, expectedRevision: earlier.expectedRevision + 1 };
+            await Promise.all([
+              caller.leaseOperations.terminate(termination),
+              caller.leaseOperations.terminate(termination),
+            ]);
+            assert.equal((await db.lease.findUniqueOrThrow({ where: { id: draft.id } })).status, "ended");
+            assert.equal(
+              (await db.property.findUniqueOrThrow({ where: { id: property.id } })).occupiedUnits,
+              occupied - 1,
+            );
+            assert.equal(
+              await db.activityEvent.count({
+                where: { subjectType: "lease", subjectId: draft.id, action: "lease.termination_recorded" },
+              }),
+              3,
+            );
+            assert.equal(await db.outboxEvent.count({ where: expiration }), 2);
+          } finally {
+            testContext.mock.timers.reset();
+            await db.organization.update({ where: { id: organization.id }, data: { timeZone: organization.timeZone } });
+          }
+        },
+      );
 
       await t.test("a finalized amendment cannot move the end into a linked successor", async () => {
         const db = prisma!;
