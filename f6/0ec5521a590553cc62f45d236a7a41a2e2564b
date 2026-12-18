@@ -1,0 +1,22 @@
+apps/worker/src/tests/lease-lifecycle.integration.ts
+  s_76b0c9e935ce3e::t_f34d7a1fbc444e 146-165
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_76b0c9e935ce3e::t_cb8367666204cc 1433-1438,1440-1449,1629,1704
+  s_76b0c9e935ce3e::t_a25bcf730c8773 1415-1432,1439,1450-1454
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f60ec5521a590553cc62f45d236a7a41a2e2564b",
+  "prompts": {},
+  "sessions": {
+    "s_76b0c9e935ce3e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2873e-454f-7341-b5cd-e1acd639a9d1",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
