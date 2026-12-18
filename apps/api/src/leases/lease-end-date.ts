@@ -107,7 +107,8 @@ async function applyLeaseEndDate(
   const voidedInvoiceIds = futureInvoices.map(({ id }) => id);
   if (voidedInvoiceIds.length) {
     await requirePermission(tx, actor.role, "invoices", "edit");
-    const protectedInvoice = futureInvoices.find((invoice) => isProtectedRentInvoice(invoice, today));
+    const billingCutoffDate = getCalendarDate(new Date(), lease.organization.timeZone);
+    const protectedInvoice = futureInvoices.find((invoice) => isProtectedRentInvoice(invoice, billingCutoffDate));
     const manuallyEdited = protectedInvoice
       ? null
       : await findManuallyEditedInvoice(tx, organizationId, voidedInvoiceIds);
@@ -117,8 +118,8 @@ async function applyLeaseEndDate(
       throw new TRPCError({
         code: "BAD_REQUEST",
         message: invoices.view
-          ? `Invoice #${blocked.invoiceNumber} requires billing review before changing the lease end.`
-          : "Changing the lease end requires billing review. Ask a user with invoice access to review it.",
+          ? `Invoice #${blocked.invoiceNumber} has protected billing history. Keep the lease through that billed period or reconcile the invoice before changing the lease end.`
+          : "Changing the lease end is blocked by protected billing history. Ask a user with invoice access to reconcile the invoice or keep the lease through that billed period.",
       });
     }
     const voided = await tx.invoice.updateMany({

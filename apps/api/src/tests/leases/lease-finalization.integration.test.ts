@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { promisify } from "node:util";
 import { PrismaClient, PrismaPg } from "@parcelis/db";
-import { planLeaseRentCharges } from "@parcelis/schemas";
+import { leaseRenewInputSchema, planLeaseRentCharges } from "@parcelis/schemas";
 import {
   applyLeaseAmendment,
   leaseRosterWhere,
@@ -1317,7 +1317,8 @@ test(
         });
         await assert.rejects(restrictedCaller.leaseOperations.terminate(request), {
           code: "BAD_REQUEST",
-          message: "Changing the lease end requires billing review. Ask a user with invoice access to review it.",
+          message:
+            "Changing the lease end is blocked by protected billing history. Ask a user with invoice access to reconcile the invoice or keep the lease through that billed period.",
         });
         await db.invoice.update({ where: { id: later.id }, data: { issuedAt: null } });
         const note = await db.note.create({ data: { invoiceId: later.id, body: "Manual billing note" } });
@@ -1349,6 +1350,23 @@ test(
         assert.equal(await db.activityEvent.count({ where: activity }), 0);
         assert.equal(await db.invoice.count({ where: { leaseId: draft.id, status: "void" } }), 0);
         await db.invoice.update({ where: { id: later.id }, data: { dueOn: later.dueOn } });
+        const expectedVoidedInvoiceIds = (
+          await db.invoice.findMany({
+            where: {
+              organizationId: organization.id,
+              leaseId: draft.id,
+              isSecurityDeposit: false,
+              sourceKey: { startsWith: "rent:" },
+              status: { not: "void" },
+              periodStartsOn: { gt: new Date(request.endsOn) },
+              issuedAt: null,
+              payments: { none: {} },
+              notes: { none: {} },
+            },
+            select: { id: true },
+            orderBy: { id: "asc" },
+          })
+        ).map(({ id }) => id);
 
         const [applied, replay] = await Promise.all([
           restrictedCaller.leaseOperations.terminate(request),
@@ -1372,10 +1390,16 @@ test(
           endsOn: new Date(request.endsOn).toISOString(),
           previousEndsOn: futureEnd.toISOString(),
           finalPeriodPolicy: "full_period",
-          voidedInvoiceIds: (
-            await db.invoice.findMany({ where: { leaseId: draft.id, status: "void" }, orderBy: { id: "asc" } })
-          ).map(({ id }) => id),
+          voidedInvoiceIds: expectedVoidedInvoiceIds,
         });
+        const voidedInvoiceIds = (
+          await db.invoice.findMany({
+            where: { organizationId: organization.id, leaseId: draft.id, status: "void" },
+            select: { id: true },
+            orderBy: { id: "asc" },
+          })
+        ).map(({ id }) => id);
+        assert.deepEqual(voidedInvoiceIds, expectedVoidedInvoiceIds);
         for (const events of [
           await restrictedCaller.leases.lifecycleEvents({ id: draft.id }),
           await restrictedCaller.activityEvents.list({ subjectType: "lease", subjectId: draft.id }),
@@ -1445,7 +1469,7 @@ test(
               reason: "Agreed move-out",
               finalPeriodPolicy: "full_period",
             }),
-            { code: "BAD_REQUEST", message: /requires billing review/ },
+            { code: "BAD_REQUEST", message: /protected billing history/ },
           );
           assert.deepEqual(await invoices(), before);
           assert.equal((await db.lease.findUniqueOrThrow({ where: { id: draft.id } })).revision, draft.revision + 1);
@@ -1500,7 +1524,7 @@ test(
             assert.equal((await db.lease.findUniqueOrThrow({ where: { id: draft.id } })).status, "scheduled");
             await assert.rejects(caller.leaseOperations.terminate(request), {
               code: "BAD_REQUEST",
-              message: /billing review/,
+              message: /protected billing history/,
             });
           }
         }
@@ -1629,25 +1653,34 @@ test(
             startsOn: `${futureYear}-07-02`,
             reason: "Residents staying another term",
           };
-          await assert.rejects(foreign.leaseOperations.renew(request), { code: "NOT_FOUND" });
-          await assert.rejects(termsOnly.leaseOperations.renew(request), {
+          const toRenewInput = (
+            overrides: Partial<{ startsOn: string; reason: string; expectedRevision: number }> = {},
+          ) =>
+            leaseRenewInputSchema.parse({
+              ...request,
+              ...overrides,
+            });
+          await assert.rejects(foreign.leaseOperations.renew(toRenewInput()), { code: "NOT_FOUND" });
+          await assert.rejects(termsOnly.leaseOperations.renew(toRenewInput()), {
             code: "FORBIDDEN",
             message: /create leases/,
           });
           await assert.rejects(
-            caller.leaseOperations.renew({ ...request, startsOn: `${futureYear}-06-30` }),
+            caller.leaseOperations.renew(toRenewInput({ startsOn: `${futureYear}-06-30` })),
             /after the existing lease ends/,
           );
           await assert.rejects(
-            caller.leaseOperations.renew({ ...request, startsOn: `${futureYear}-09-01` }),
+            caller.leaseOperations.renew(toRenewInput({ startsOn: `${futureYear}-09-01` })),
             /proposed start date/,
           );
+          const parsedRequest = toRenewInput();
+          assert.equal(parsedRequest.startsOn.toISOString().slice(0, 10), request.startsOn);
           const [draft, retry] = await Promise.all([
-            caller.leaseOperations.renew(request),
-            caller.leaseOperations.renew(request),
+            caller.leaseOperations.renew(parsedRequest),
+            caller.leaseOperations.renew(parsedRequest),
           ]);
           assert.deepEqual(retry, draft);
-          await assert.rejects(caller.leaseOperations.renew({ ...request, reason: "Different renewal terms" }), {
+          await assert.rejects(caller.leaseOperations.renew(toRenewInput({ reason: "Different renewal terms" })), {
             code: "CONFLICT",
             message: /already exists/,
           });

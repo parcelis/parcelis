@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -76,6 +76,8 @@ export function LeaseOperationDrawer({
             operation={operation}
             onClose={onClose}
             onPendingChange={setPending}
+            onRefreshDetails={() => leaseQuery.refetch()}
+            refreshing={leaseQuery.isFetching}
           />
         ) : null}
       </DrawerContent>
@@ -88,11 +90,15 @@ function LeaseOperationForm({
   operation,
   onClose,
   onPendingChange,
+  onRefreshDetails,
+  refreshing,
 }: {
   lease: Lease;
   operation: LeaseOperation;
   onClose: () => void;
   onPendingChange: (pending: boolean) => void;
+  onRefreshDetails: () => Promise<unknown>;
+  refreshing: boolean;
 }) {
   const id = useId();
   const queryClient = useQueryClient();
@@ -108,6 +114,7 @@ function LeaseOperationForm({
   });
   const [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const previousToday = useRef(lease.today);
   const startsOn = lease.startsOn ? new Date(lease.startsOn).toISOString().slice(0, 10) : null;
   const isCancellation = Boolean(
     lease.status === "scheduled" && startsOn && lease.today < startsOn && date && date < startsOn,
@@ -168,7 +175,16 @@ function LeaseOperationForm({
     onPendingChange(pending);
     return () => onPendingChange(false);
   }, [onPendingChange, pending]);
+  useEffect(() => {
+    if (operation !== "terminate") return;
+    if (previousToday.current === lease.today) return;
+    previousToday.current = lease.today;
+    setConfirmed(false);
+  }, [lease.today, operation]);
   const error = mutation.error?.message;
+  const canRefreshBlockedDetails =
+    operation === "terminate" &&
+    (endBlocked || Boolean(error && /billing review|protected billing history/i.test(error)));
   return (
     <form
       className="flex min-h-0 flex-1 flex-col"
@@ -308,9 +324,20 @@ function LeaseOperationForm({
                 {isCancellation
                   ? "Review all generated rent for this canceled lease. Eligible unissued, unpaid charges will be voided."
                   : "Keep the existing rent charge for the final billing period. Eligible unissued, unpaid rent for later periods will be voided."}{" "}
-                Resolve protected charges before saving the lease end.
+                If billing history is protected, reconcile the invoice or keep the lease through that billed period.
               </span>
             </label>
+            {canRefreshBlockedDetails ? (
+              <Button
+                className="min-w-40 self-start"
+                disabled={pending || refreshing}
+                onClick={() => void onRefreshDetails()}
+                type="button"
+                variant="secondary"
+              >
+                {refreshing ? "Refreshing…" : "Refresh details"}
+              </Button>
+            ) : null}
           </>
         ) : null}
         {error ? (
