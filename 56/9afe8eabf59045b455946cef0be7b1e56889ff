@@ -1,0 +1,29 @@
+apps/api/src/router/lease-operations.router.ts
+  s_76b0c9e935ce3e::t_375696637092c7 2,57
+apps/api/src/router/app.router.ts
+  s_76b0c9e935ce3e::t_375696637092c7 4895-4896
+apps/web/app/(authenticated)/leases/[id]/page.tsx
+  s_76b0c9e935ce3e::t_375696637092c7 34,247-252,598-611
+  s_76b0c9e935ce3e::t_7e0d6708adb342 140
+  s_76b0c9e935ce3e::t_44c464f6e7084b 141,150
+apps/web/app/(authenticated)/leases/components/lease-operation-drawer.tsx
+  s_76b0c9e935ce3e::t_44c464f6e7084b 140
+  s_76b0c9e935ce3e::t_37f0b75f0364b6 112-122,267,269
+  s_76b0c9e935ce3e::t_375696637092c7 111,123,264-265,268,270-275,284-287,308-311,330
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "569afe8eabf59045b455946cef0be7b1e56889ff",
+  "prompts": {},
+  "sessions": {
+    "s_76b0c9e935ce3e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2873e-454f-7341-b5cd-e1acd639a9d1",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
