@@ -1,0 +1,28 @@
+apps/web/app/(authenticated)/leases/components/lease-operation-drawer.tsx
+  s_25e8d7bf63d7f9::t_7d857f3322a730 93-94
+  s_25e8d7bf63d7f9::t_9b23087b4c914c 327
+  s_25e8d7bf63d7f9::t_a2edc38a6cb3d0 3,79-80,100-101,117,178-183,185-187,330-340
+apps/api/src/leases/lease-end-date.ts
+  s_25e8d7bf63d7f9::t_7f61cecb9b3d7d 110-111,122
+  s_25e8d7bf63d7f9::t_39f5b1ca7072db 121
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_25e8d7bf63d7f9::t_38df45ef6d1332 1663-1664
+  s_25e8d7bf63d7f9::t_406b3f2715f644 8,1320-1321,1353-1369,1393,1395-1402,1656-1662,1669,1673,1676-1677,1679-1680,1683
+  s_25e8d7bf63d7f9::t_28dd8b3f3797e9 1472,1527
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c826e6c7931d427b8405e15194a9c9a27e706141",
+  "prompts": {},
+  "sessions": {
+    "s_25e8d7bf63d7f9": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "91acdaaa-34f0-4d96-92e5-1016ac3dddab",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
