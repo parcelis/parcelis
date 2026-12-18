@@ -1,0 +1,43 @@
+apps/api/src/router/lease-operations.router.ts
+  s_76b0c9e935ce3e::t_70162d8b2f2e4d 12-13,146-153
+apps/web/app/(authenticated)/leases/[id]/page.tsx
+  s_76b0c9e935ce3e::t_09dcbf606cb7ea 72,74-77,145-147
+  s_76b0c9e935ce3e::t_b3364a574f46d9 148-150
+  s_76b0c9e935ce3e::t_9695437f01ca6a 151
+apps/api/src/leases/lease-renewals.ts
+  s_76b0c9e935ce3e::t_26b9603a6cb5e5 1-13,20,25-88,104-131,136-148,176,182,203,210,239,245,251-254
+  s_76b0c9e935ce3e::t_c684885a63dc32 95
+  s_76b0c9e935ce3e::t_18373b3d2f68ef 14-19,21-24,89-94,96-103,132-135,149-175,177-181,183-202,204-209,211-238,240-244,246-250
+apps/api/src/router/app.router.ts
+  s_76b0c9e935ce3e::t_5069ee902c2243 126,144-150,4857-4859,4861,4867-4874,4876-4879,5336,5407-5410,5412-5415,5421,5423-5425,5463-5465,5467-5468,5482-5484,5573-5585,5593-5595,5597
+  s_76b0c9e935ce3e::t_c684885a63dc32 4875,5427-5436
+  s_76b0c9e935ce3e::t_93b0dfcb59e308 5418,5422,5426,5437-5440,5466,5596
+packages/schemas/src/index.ts
+  s_76b0c9e935ce3e::t_26b9603a6cb5e5 789-790,794-795,817,819
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_76b0c9e935ce3e::t_bfb8d0a6eefa3c 1547-1636,1638-1703,1709-1730,1732-1740,1757-1765
+  s_76b0c9e935ce3e::t_a6b74ce61970e3 1637,1704-1708,1731,1741-1742,1754-1756,1766
+  s_76b0c9e935ce3e::t_09dcbf606cb7ea 251,1751
+apps/web/app/(authenticated)/leases/new/page.tsx
+  s_76b0c9e935ce3e::t_c684885a63dc32 2984-2987,2990
+  s_76b0c9e935ce3e::t_bb4a3458eb83e5 63,82,1986-1997,1999-2002,2109-2110,2196-2197,2527-2534,2549-2550,2949-2974,2978-2983,2991-3009,3070
+  s_76b0c9e935ce3e::t_72b251c895d6cc 1998,2975-2977,2988-2989
+apps/web/app/(authenticated)/leases/components/lease-operation-drawer.tsx
+  s_76b0c9e935ce3e::t_4cca8749164671 124-125,140-141,216-244
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "292deea6697f265d596d13b1b55e14495902572d",
+  "prompts": {},
+  "sessions": {
+    "s_76b0c9e935ce3e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2873e-454f-7341-b5cd-e1acd639a9d1",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
