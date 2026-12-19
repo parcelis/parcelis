@@ -225,7 +225,11 @@ function createDatabase(
       },
     },
     activityEvent: {
-      findFirst: async () => activityRows.find(({ action }) => action === "lease.finalized") ?? null,
+      findFirst: async ({ where }: { where: { organizationId: number; subjectId: number; action: string } }) => {
+        assert.equal(where.organizationId, 7);
+        assert.equal(where.subjectId, 9);
+        return activityRows.findLast(({ action }) => action === where.action) ?? null;
+      },
       create: async ({ data }: { data: Record<string, unknown> }) => {
         activityRows.push(data);
         return { id: activityRows.length };
