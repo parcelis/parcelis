@@ -1,0 +1,37 @@
+apps/api/src/router/app.router.ts
+  s_87831ca5dad60e::t_79d0bd471f5b56 147,5451-5454
+apps/api/src/tests/leases/lease-finalization.router.test.ts
+  s_87831ca5dad60e::t_ac0bae5eb3d021 84-86,90-91,95,99
+  s_87831ca5dad60e::t_45998d14878953 87-89,101
+apps/api/src/leases/lease-amendments.ts
+  s_87831ca5dad60e::t_79d0bd471f5b56 20-26,35,41-42
+  s_87831ca5dad60e::t_16b321743001f3 54-59
+  s_87831ca5dad60e::t_17ce25626477c1 3,60-61,208,210-214
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_87831ca5dad60e::t_a78f3108947606 2012-2085
+  s_87831ca5dad60e::t_459308023bbffa 2139-2145,2150-2157,2167-2169
+  s_87831ca5dad60e::t_e8f17aacca6669 2146-2149
+  s_87831ca5dad60e::t_c046693e0356fc 2124,2162,2170-2182,2187-2200
+  s_87831ca5dad60e::t_6ecbf9052a6f7d 2183-2186
+apps/api/src/leases/lease-renewals.ts
+  s_87831ca5dad60e::t_79d0bd471f5b56 24,40,48-65,203-210
+  s_87831ca5dad60e::t_16b321743001f3 5-10
+  s_87831ca5dad60e::t_17ce25626477c1 66
+  s_87831ca5dad60e::t_847d57f7cd04fd 164,174-175,178-189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b590ecd9273dcc11a36f95908ae6fe05f7d0b77b",
+  "prompts": {},
+  "sessions": {
+    "s_87831ca5dad60e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28bcc-549c-7293-b167-58d36c5d0069",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
