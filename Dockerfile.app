@@ -13,7 +13,7 @@
 # PostgreSQL and S3-compatible object storage remain external services in both
 # topologies, and database migrations stay an explicit deployment step.
 
-FROM docker.io/library/node:26.15.0-alpine AS pnpm-base
+FROM docker.io/library/node:26.15.1-alpine AS pnpm-base
 WORKDIR /repo
 COPY package.json ./
 RUN npm install --global "$(node -p 'require("./package.json").packageManager')"

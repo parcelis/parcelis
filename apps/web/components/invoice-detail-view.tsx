@@ -365,12 +365,16 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                             </p>
                             <div className="mt-3 flex items-center gap-3">
                               <UserRound className="h-5 w-5 text-parcelis-green" />
-                              <Link
-                                className="font-semibold text-parcelis-charcoal hover:text-parcelis-green"
-                                href={`/tenants/${invoice.tenant.id}`}
-                              >
-                                {invoice.tenant.firstName} {invoice.tenant.lastName}
-                              </Link>
+                              {invoice.tenant ? (
+                                <Link
+                                  className="font-semibold text-parcelis-charcoal hover:text-parcelis-green"
+                                  href={`/tenants/${invoice.tenant.id}`}
+                                >
+                                  {invoice.tenant.firstName} {invoice.tenant.lastName}
+                                </Link>
+                              ) : (
+                                <span className="font-semibold text-parcelis-charcoal">Restricted</span>
+                              )}
                             </div>
                           </div>
                           <div>
@@ -455,7 +459,9 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                                     {payments.map((payment) => (
                                       <tr className="border-t border-parcelis-border" key={payment.id}>
                                         <td className="py-3 font-medium text-parcelis-charcoal">
-                                          {payment.tenant.firstName} {payment.tenant.lastName}
+                                          {payment.tenant
+                                            ? `${payment.tenant.firstName} ${payment.tenant.lastName}`
+                                            : "Restricted"}
                                         </td>
                                         <td className="py-3 text-parcelis-gray">{formatDate(payment.paidOn)}</td>
                                         <td className="py-3 text-parcelis-gray">

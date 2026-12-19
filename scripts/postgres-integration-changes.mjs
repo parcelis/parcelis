@@ -43,22 +43,46 @@ export function selectPostgresIntegrationSuites(files, force = false) {
       files.some((file) => {
         if (suite === "lease-billing") {
           return (
-            file === "apps/api/src/router/app.router.ts" ||
-            file === "apps/api/src/modules/permissions.ts" ||
-            file.startsWith("apps/api/src/leases/") ||
-            file.startsWith("apps/api/src/tests/leases/") ||
-            file.startsWith("packages/schemas/")
+            [
+              "apps/api/src/router/app.router.ts",
+              "apps/api/src/router/leases.router.ts",
+              "apps/api/src/router/lease-operations.router.ts",
+              "apps/api/src/router/tenants.router.ts",
+              "apps/api/src/router/invoices.router.ts",
+              "apps/api/src/router/properties.router.ts",
+              "apps/api/src/router/units.router.ts",
+              "apps/api/src/router/organizations.router.ts",
+              "apps/api/src/router/procedures.ts",
+              "apps/api/src/modules/permissions.ts",
+              "apps/api/src/modules/activity-events.ts",
+            ].includes(file) ||
+            [
+              "apps/api/src/leases/",
+              "apps/api/src/properties/",
+              "apps/api/src/units/",
+              "apps/api/src/invoices/",
+              "apps/api/src/tests/leases/",
+              "packages/schemas/",
+            ].some((prefix) => file.startsWith(prefix))
           );
         }
         if (suite === "tenant-deletion") {
           return (
-            ["apps/api/src/tests/tenants/", "packages/schemas/", "packages/email/", "packages/jobs/"].some((prefix) =>
-              file.startsWith(prefix),
-            ) ||
+            [
+              "apps/api/src/leases/",
+              "apps/api/src/tests/tenants/",
+              "packages/schemas/",
+              "packages/email/",
+              "packages/jobs/",
+            ].some((prefix) => file.startsWith(prefix)) ||
             [
               "apps/api/package.json",
               "apps/api/tsconfig.json",
               "apps/api/src/router/app.router.ts",
+              "apps/api/src/router/leases.router.ts",
+              "apps/api/src/router/tenants.router.ts",
+              "apps/api/src/router/invoices.router.ts",
+              "apps/api/src/router/procedures.ts",
               "apps/api/src/router/trpc.ts",
               "apps/api/src/modules/activity-actor.ts",
               "apps/api/src/modules/api-tokens.ts",
@@ -75,7 +99,9 @@ export function selectPostgresIntegrationSuites(files, force = false) {
               "apps/api/src/tests/auth/email-change.integration.ts",
               "apps/api/src/router/app.router.ts",
               "apps/api/src/router/auth.router.ts",
+              "apps/api/src/router/users.router.ts",
               "apps/api/src/router/installation-license.router.ts",
+              "apps/api/src/router/procedures.ts",
               "apps/api/src/router/trpc.ts",
               "apps/api/src/modules/activity-actor.ts",
               "apps/api/src/modules/api-tokens.ts",

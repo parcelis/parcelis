@@ -25,8 +25,8 @@ for (const canView of [false, true]) {
                 "subjectType" in input
                   ? "property"
                   : canView
-                    ? { notIn: ["lease", "invoice"] }
-                    : { notIn: ["lease", "property", "invoice"] },
+                    ? { notIn: ["lease", "invoice", "maintenance_ticket"] }
+                    : { notIn: ["lease", "property", "invoice", "maintenance_ticket"] },
               );
               return canView ? [event] : [];
             },
