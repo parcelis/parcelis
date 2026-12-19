@@ -1,0 +1,26 @@
+apps/api/src/leases/lease-renewals.ts
+  h_a5ff85794783c2 3,6-7,21,194-563
+apps/api/src/router/leases.router.ts
+  h_a5ff85794783c2 5,13,42-43,47,183-184,186,195-203,211,214-225,728,773-797,818-835
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  h_a5ff85794783c2 2248-2252,2262-2268
+apps/api/src/tests/leases/lease-finalization.router.test.ts
+  h_a5ff85794783c2 55,77,609,663-668,684-904
+apps/api/src/tests/leases/lease-renewal-preview.router.test.ts
+  h_a5ff85794783c2 1-175
+apps/web/app/(authenticated)/leases/new/page.tsx
+  h_a5ff85794783c2 94,259-262,1247-1337,2233-2243,2246-2266,2279-2284,2481-2483,2816-2819,2824-2835,2855-2857,3037-3071,3359-3375,3389-3513,3523-3528,3531-3560,3636-3641
+packages/schemas/src/index.ts
+  h_a5ff85794783c2 800-802,806-811
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "460d1cb903851f0dc9bce5038df6d4a5638e945d",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
