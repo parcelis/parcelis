@@ -228,7 +228,11 @@ function createDatabase(
       findFirst: async ({ where }: { where: { organizationId: number; subjectId: number; action: string } }) => {
         assert.equal(where.organizationId, 7);
         assert.equal(where.subjectId, 9);
-        return activityRows.findLast(({ action }) => action === where.action) ?? null;
+        for (let index = activityRows.length - 1; index >= 0; index -= 1) {
+          const row = activityRows[index];
+          if (row?.action === where.action) return row;
+        }
+        return null;
       },
       create: async ({ data }: { data: Record<string, unknown> }) => {
         activityRows.push(data);
