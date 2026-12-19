@@ -78,6 +78,7 @@ export function LeaseOperationDrawer({
             onPendingChange={setPending}
             onRefreshDetails={() => leaseQuery.refetch()}
             refreshing={leaseQuery.isFetching}
+            refreshError={leaseQuery.error?.message}
           />
         ) : null}
       </DrawerContent>
@@ -92,6 +93,7 @@ function LeaseOperationForm({
   onPendingChange,
   onRefreshDetails,
   refreshing,
+  refreshError,
 }: {
   lease: Lease;
   operation: LeaseOperation;
@@ -99,6 +101,7 @@ function LeaseOperationForm({
   onPendingChange: (pending: boolean) => void;
   onRefreshDetails: () => Promise<unknown>;
   refreshing: boolean;
+  refreshError?: string;
 }) {
   const id = useId();
   const queryClient = useQueryClient();
@@ -119,6 +122,7 @@ function LeaseOperationForm({
   const isCancellation = Boolean(
     lease.status === "scheduled" && startsOn && lease.today < startsOn && date && date < startsOn,
   );
+  const isLaterEnd = lease.endsOn && date > new Date(lease.endsOn).toISOString().slice(0, 10);
   const hasPendingAmendment = Boolean(
     lease.amendmentEffectiveOn && new Date(lease.amendmentEffectiveOn).toISOString().slice(0, 10) > lease.today,
   );
@@ -182,9 +186,10 @@ function LeaseOperationForm({
     setConfirmed(false);
   }, [lease.today, operation]);
   const error = mutation.error?.message;
-  const canRefreshBlockedDetails =
-    operation === "terminate" &&
-    (endBlocked || Boolean(error && /billing review|protected billing history/i.test(error)));
+  const canRefreshDetails =
+    Boolean(refreshError) ||
+    (operation === "terminate" &&
+      (endBlocked || Boolean(error && /billing review|protected billing history/i.test(error))));
   return (
     <form
       className="flex min-h-0 flex-1 flex-col"
@@ -198,7 +203,8 @@ function LeaseOperationForm({
           <>
             <p className="text-sm text-parcelis-gray">
               Update payment and continuation settings. Contract dates, rent, deposits, and individual billing
-              allocations are preserved; use a renewal to agree new terms or Terminate to record an earlier end.
+              allocations are preserved. Use Renew Lease to agree new terms or Terminate Lease to record or correct an
+              end.
             </p>
             <label className="flex items-center gap-3">
               <Checkbox
@@ -282,7 +288,11 @@ function LeaseOperationForm({
             </p>
             {renewalLink ? (
               <p role="alert" className="text-sm text-red-700">
-                Resolve the <Link className="underline" href={renewalLink}>linked renewal</Link> before changing the lease end.
+                Resolve the{" "}
+                <Link className="underline" href={renewalLink}>
+                  linked renewal
+                </Link>{" "}
+                before changing the lease end.
               </p>
             ) : hasPendingAmendment ? (
               <p role="alert" className="text-sm text-red-700">
@@ -321,24 +331,31 @@ function LeaseOperationForm({
                 onCheckedChange={(value) => setConfirmed(value === true)}
               />
               <span>
-                {isCancellation
-                  ? "Review all generated rent for this canceled lease. Eligible unissued, unpaid charges will be voided."
-                  : "Keep the existing rent charge for the final billing period. Eligible unissued, unpaid rent for later periods will be voided."}{" "}
+                {isLaterEnd
+                  ? "Review rent for the added periods. Eligible voided rent may be restored, and missing rent may be added."
+                  : isCancellation
+                    ? "Review all generated rent for this canceled lease. Eligible unissued, unpaid charges will be voided."
+                    : "Keep the existing rent charge for the final billing period. Eligible unissued, unpaid rent for later periods will be voided."}{" "}
                 If billing history is protected, reconcile the invoice or keep the lease through that billed period.
               </span>
             </label>
-            {canRefreshBlockedDetails ? (
-              <Button
-                className="min-w-40 self-start"
-                disabled={pending || refreshing}
-                onClick={() => void onRefreshDetails()}
-                type="button"
-                variant="secondary"
-              >
-                {refreshing ? "Refreshing…" : "Refresh details"}
-              </Button>
-            ) : null}
           </>
+        ) : null}
+        {refreshError ? (
+          <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">
+            Could not refresh lease details. {refreshError}
+          </p>
+        ) : null}
+        {canRefreshDetails ? (
+          <Button
+            className="min-w-40 self-start"
+            disabled={pending || refreshing}
+            onClick={() => void onRefreshDetails()}
+            type="button"
+            variant="secondary"
+          >
+            {refreshing ? "Refreshing…" : "Refresh details"}
+          </Button>
         ) : null}
         {error ? (
           <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">

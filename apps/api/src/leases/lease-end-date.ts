@@ -1,15 +1,165 @@
 import { ActivitySubjectType, LeaseStatus, Prisma, recordOutboxEvent, type PrismaClient } from "@parcelis/db";
 import { getCalendarDate, getStartOfCalendarDate, outboxEventTypes } from "@parcelis/jobs";
-import type { LeaseTerminateInput } from "@parcelis/schemas";
+import { planLeaseRentCharges, type LeaseTerminateInput } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { getRolePermissions, requirePermission } from "../modules/permissions";
-import { leaseEndRecordedAction, recordLeaseActivity } from "./lease-activity";
+import { hasRecordedLeaseEnd, leaseEndRecordedAction, recordLeaseActivity } from "./lease-activity";
+import { leaseOverlapWhere, leaseRosterWhere } from "./lease-amendments";
 import { isLeaseWriteConflict } from "./lease-eligibility";
+import { createLeaseRentInvoices } from "./lease-rent-invoices";
 import { findManuallyEditedInvoice, isProtectedRentInvoice } from "./rent-invoice-protection";
 
 // Helper function to create a TRPCError for stale lease end date conflicts.
 function staleEndDate() {
   return new TRPCError({ code: "CONFLICT", message: "The lease or its billing changed. Reload and try again." });
+}
+
+async function reconcileCorrectedEndBilling(
+  tx: Prisma.TransactionClient,
+  lease: Prisma.LeaseGetPayload<{ include: { organization: { select: { currencyCode: true; timeZone: true } } } }>,
+  role: string,
+  startsOn: Date,
+  oldEnd: Date,
+  newEnd: Date,
+  today: string,
+) {
+  const afterOldEnd = { gt: oldEnd, lte: newEnd };
+  const oldMonth = oldEnd.toISOString().slice(0, 7);
+  const month = newEnd.toISOString().slice(0, 7);
+  if (oldMonth === month) return;
+
+  const billingConflict = () =>
+    new TRPCError({
+      code: "BAD_REQUEST",
+      message: "A billing review is required before moving the lease end. Reconcile rent for the added periods.",
+    });
+  const { monthlyRentCents } = lease;
+  if (lease.propertyId === null || monthlyRentCents === null) throw billingConflict();
+  await requirePermission(tx, role, "invoices", "edit");
+  const startDate = startsOn.toISOString().slice(0, 10);
+  const tenants = await tx.leaseTenant.findMany({
+    where: {
+      organizationId: lease.organizationId,
+      leaseId: lease.id,
+      ...leaseRosterWhere(today < startDate ? startDate : today),
+    },
+    orderBy: { tenantId: "asc" },
+  });
+  const charges = (() => {
+    try {
+      return planLeaseRentCharges({
+        startsOn: startDate,
+        endsOn: newEnd.toISOString().slice(0, 10),
+        monthlyRentCents,
+        rentDueDay: lease.rentDueDay,
+        billingResponsibility: lease.billingResponsibility ?? "joint",
+        tenantIds: tenants.map(({ tenantId }) => tenantId),
+        tenantAllocations: tenants.flatMap(({ tenantId, rentShareCents, depositShareCents }) =>
+          rentShareCents === null ? [] : [{ tenantId, rentShareCents, depositShareCents: depositShareCents ?? 0 }],
+        ),
+      }).filter(({ periodStartsOn }) => periodStartsOn.slice(0, 7) > oldMonth);
+    } catch {
+      throw billingConflict();
+    }
+  })();
+  const desired = new Map(charges.map((charge) => [charge.sourceKey, charge]));
+  const invoices = await tx.invoice.findMany({
+    where: {
+      organizationId: lease.organizationId,
+      leaseId: lease.id,
+      isSecurityDeposit: false,
+      periodStartsOn: afterOldEnd,
+    },
+    include: {
+      _count: { select: { payments: true, notes: true } },
+      recipients: { select: { tenantId: true }, orderBy: { tenantId: "asc" } },
+    },
+  });
+  const restore = invoices.filter(({ status }) => status === "void");
+  const restoreIds = restore.map(({ id }) => id);
+  const cutoff = getCalendarDate(new Date(), lease.organization.timeZone);
+  if (restoreIds.length) {
+    const recordedEnds = await tx.activityEvent.findMany({
+      where: {
+        organizationId: lease.organizationId,
+        subjectType: ActivitySubjectType.lease,
+        subjectId: lease.id,
+        action: leaseEndRecordedAction,
+      },
+      select: { metadata: true },
+    });
+    const recordedVoids = new Set(
+      recordedEnds.flatMap(({ metadata }) =>
+        metadata && typeof metadata === "object" && !Array.isArray(metadata) && Array.isArray(metadata.voidedInvoiceIds)
+          ? metadata.voidedInvoiceIds
+          : [],
+      ),
+    );
+    if (
+      restore.some(
+        (invoice) =>
+          !recordedVoids.has(invoice.id) ||
+          invoice.balanceCents !== 0 ||
+          isProtectedRentInvoice({ ...invoice, status: "open", balanceCents: invoice.amountCents }, cutoff),
+      ) ||
+      (await findManuallyEditedInvoice(tx, lease.organizationId, restoreIds))
+    ) {
+      throw billingConflict();
+    }
+  }
+  for (const invoice of invoices) {
+    const charge = desired.get(invoice.sourceKey ?? "");
+    if (
+      !charge ||
+      invoice.tenantId !== charge.primaryTenantId ||
+      invoice.recipients.length !== charge.recipientTenantIds.length ||
+      invoice.recipients.some(({ tenantId }, index) => tenantId !== charge.recipientTenantIds[index]) ||
+      (charge.periodStartsOn.slice(0, 7) !== month &&
+        (invoice.amountCents !== charge.amountCents ||
+          invoice.periodEndsOn.toISOString().slice(0, 10) !== charge.periodEndsOn))
+    ) {
+      throw billingConflict();
+    }
+    desired.delete(charge.sourceKey);
+  }
+  if ([...desired.values()].some(({ dueOn }) => dueOn <= cutoff)) throw billingConflict();
+  for (const invoice of restore) {
+    const writeCutoff = getCalendarDate(new Date(), lease.organization.timeZone);
+    const restored = await tx.invoice.updateMany({
+      where: {
+        id: invoice.id,
+        organizationId: lease.organizationId,
+        status: "void",
+        dueOn: { gt: new Date(`${writeCutoff}T23:59:59.999Z`) },
+      },
+      data: { status: invoice.amountCents === 0 ? "paid" : "open", balanceCents: invoice.amountCents },
+    });
+    if (restored.count !== 1) throw staleEndDate();
+  }
+  if (desired.size) {
+    await requirePermission(tx, role, "invoices", "create");
+    const rentCharge = await tx.invoiceCharge.findFirst({
+      where: {
+        organizationId: lease.organizationId,
+        ...(lease.rentChargeId ? { id: lease.rentChargeId } : { isDefault: true }),
+      },
+    });
+    if (!rentCharge) throw billingConflict();
+    const charges = [...desired.values()];
+    const billingDate = getCalendarDate(new Date(), lease.organization.timeZone);
+    if (charges.some(({ dueOn }) => dueOn <= billingDate)) throw staleEndDate();
+    await createLeaseRentInvoices(tx, {
+      organizationId: lease.organizationId,
+      leaseId: lease.id,
+      propertyId: lease.propertyId,
+      currencyCode: lease.currencyCode ?? lease.organization.currencyCode ?? "USD",
+      item: rentCharge.name,
+      description: rentCharge.description,
+      billingRevision: lease.revision + 1,
+      today: billingDate,
+      charges,
+    });
+  }
 }
 
 // Applies the lease end date, performing necessary validations and recording the activity.
@@ -22,11 +172,10 @@ async function applyLeaseEndDate(
   // Fetch the lease and its organization time zone for validation and activity recording.
   const lease = await tx.lease.findFirst({
     where: { id: input.id, organizationId },
-    include: { organization: { select: { timeZone: true } } },
+    include: { organization: { select: { timeZone: true, currencyCode: true } } },
   });
   if (!lease) throw new TRPCError({ code: "NOT_FOUND", message: "Lease not found." });
 
-  
   const endsOn = input.endsOn.toISOString();
   if (lease.revision !== input.expectedRevision) {
     const prior = await tx.activityEvent.findFirst({
@@ -73,8 +222,28 @@ async function applyLeaseEndDate(
   if (renewal) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Resolve the linked renewal before changing the lease end." });
   }
-  if (lease.endsOn && !lease.continueMonthToMonthAfterEnd && input.endsOn > lease.endsOn) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "The new end date cannot extend the lease." });
+  const oldEnd = lease.endsOn;
+  const correcting = oldEnd && !lease.continueMonthToMonthAfterEnd && input.endsOn > oldEnd;
+  if (correcting) {
+    if (
+      oldEnd.toISOString().slice(0, 10) < today ||
+      !lease.startsOn ||
+      lease.unitId === null ||
+      !(await hasRecordedLeaseEnd(tx, lease))
+    ) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Only a recorded end that has not passed can be moved later.",
+      });
+    }
+    const overlap = await tx.lease.findFirst({
+      where: leaseOverlapWhere(organizationId, lease.unitId, lease.startsOn, input.endsOn, lease.id),
+      select: { id: true },
+    });
+    if (overlap) {
+      throw new TRPCError({ code: "CONFLICT", message: "The corrected end overlaps another lease for this unit." });
+    }
+    await reconcileCorrectedEndBilling(tx, lease, actor.role, lease.startsOn, oldEnd, input.endsOn, today);
   }
 
   const startsOn = lease.startsOn?.toISOString().slice(0, 10);
@@ -122,12 +291,14 @@ async function applyLeaseEndDate(
           : "Changing the lease end is blocked by protected billing history. Ask a user with invoice access to reconcile the invoice or keep the lease through that billed period.",
       });
     }
+    const writeCutoff = getCalendarDate(new Date(), lease.organization.timeZone);
     const voided = await tx.invoice.updateMany({
       where: {
         organizationId,
         leaseId: lease.id,
         id: { in: voidedInvoiceIds },
         issuedAt: null,
+        dueOn: { gt: new Date(`${writeCutoff}T23:59:59.999Z`) },
         payments: { none: {} },
         notes: { none: {} },
       },
@@ -144,11 +315,14 @@ async function applyLeaseEndDate(
         action: "invoice.voided",
         actorId: String(actor.id),
         actorLabel: actor.name,
-        metadata: { reason: input.reason, leaseId: lease.id, outcome },
+        metadata: { reason: "Lease termination", leaseId: lease.id, outcome },
       })),
     });
   }
 
+  if (correcting && oldEnd.toISOString().slice(0, 10) < getCalendarDate(new Date(), lease.organization.timeZone)) {
+    throw staleEndDate();
+  }
   const updated = await tx.lease.updateMany({
     where: { id: lease.id, organizationId, revision: input.expectedRevision, status: lease.status, archivedAt: null },
     data: {
