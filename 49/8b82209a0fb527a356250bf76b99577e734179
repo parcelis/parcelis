@@ -1,0 +1,14 @@
+apps/web/components/record-payment-drawer.tsx
+  h_a5ff85794783c2 71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "498b82209a0fb527a356250bf76b99577e734179",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
