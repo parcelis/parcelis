@@ -35,7 +35,6 @@ async function reconcileCorrectedEndBilling(
     });
   const { monthlyRentCents } = lease;
   if (lease.propertyId === null || monthlyRentCents === null) throw billingConflict();
-  await requirePermission(tx, role, "invoices", "edit");
   const startDate = startsOn.toISOString().slice(0, 10);
   const tenants = await tx.leaseTenant.findMany({
     where: {
@@ -79,6 +78,7 @@ async function reconcileCorrectedEndBilling(
   const restoreIds = restore.map(({ id }) => id);
   const cutoff = getCalendarDate(new Date(), lease.organization.timeZone);
   if (restoreIds.length) {
+    await requirePermission(tx, role, "invoices", "edit");
     const recordedEnds = await tx.activityEvent.findMany({
       where: {
         organizationId: lease.organizationId,
@@ -315,7 +315,7 @@ async function applyLeaseEndDate(
         action: "invoice.voided",
         actorId: String(actor.id),
         actorLabel: actor.name,
-        metadata: { reason: input.reason, leaseId: lease.id, outcome },
+        metadata: { reason: "Lease termination", leaseId: lease.id, outcome },
       })),
     });
   }

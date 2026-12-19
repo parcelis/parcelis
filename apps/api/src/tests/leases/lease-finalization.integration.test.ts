@@ -1485,6 +1485,16 @@ test(
         assert.equal((await db.invoice.findUniqueOrThrow({ where: { id: later.id } })).status, "void");
       });
 
+      await prisma.rolePermission.update({
+        where: { role_resource: { role: "property_owner", resource: "leases" } },
+        data: { canView: true },
+      });
+      const createInvoicesCaller = appRouter.createCaller({
+        prisma,
+        session: { user: { id: 2, role: "property_owner" } },
+        organization: { organizationId: organization.id, organization },
+      } as unknown as Context);
+
       await t.test("corrects a recorded end only after rechecking rent and unit reservations", async () => {
         const db = prisma!;
         const draft = await createDraft("End correction");
@@ -1523,6 +1533,10 @@ test(
         });
         await assert.rejects(caller.leaseOperations.terminate(correction), { code: "CONFLICT", message: /overlaps/ });
         await db.lease.update({ where: { id: successor.id }, data: { startsOn: new Date(`${futureYear}-07-16`) } });
+        await assert.rejects(createInvoicesCaller.leaseOperations.terminate(correction), {
+          code: "FORBIDDEN",
+          message: /edit invoices/,
+        });
         const note = await db.note.create({ data: { invoiceId: july.id, body: "Check this charge" } });
         await assert.rejects(caller.leaseOperations.terminate(correction), {
           code: "BAD_REQUEST",
@@ -1538,7 +1552,9 @@ test(
         await caller.leaseOperations.terminate(correction);
         const restored = await db.invoice.findUniqueOrThrow({ where: { id: july.id } });
         assert.equal(restored.status, "open");
+        assert.equal(restored.amountCents, july.amountCents);
         assert.equal(restored.balanceCents, july.amountCents);
+        assert.deepEqual(restored.periodEndsOn, new Date(`${futureYear}-07-31`));
         assert.equal((await db.invoice.findUniqueOrThrow({ where: { id: august.id } })).status, "void");
         const lease = await db.lease.findUniqueOrThrow({ where: { id: draft.id } });
         assert.equal(lease.endsOn?.toISOString().slice(0, 10), correction.endsOn);
@@ -1564,6 +1580,36 @@ test(
         });
         assert.equal(added.status, "open");
         assert.equal(added.periodEndsOn.toISOString().slice(0, 10), longerCorrection.endsOn);
+      });
+
+      await t.test("an end correction that only creates rent needs invoice create permission", async () => {
+        const db = prisma!;
+        const draft = await createDraft("Correction with new rent", futureStart, new Date(`${futureYear}-06-30`));
+        await caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: draft.revision });
+        const notice = {
+          id: draft.id,
+          expectedRevision: draft.revision + 1,
+          endsOn: `${futureYear}-06-15`,
+          reason: "Original move-out date",
+          finalPeriodPolicy: "full_period" as const,
+        };
+        await caller.leaseOperations.terminate(notice);
+        const correction = {
+          ...notice,
+          expectedRevision: notice.expectedRevision + 1,
+          endsOn: `${futureYear}-07-15`,
+          reason: "Corrected move-out date",
+        };
+        await assert.rejects(restrictedCaller.leaseOperations.terminate(correction), {
+          code: "FORBIDDEN",
+          message: /create invoices/,
+        });
+        await createInvoicesCaller.leaseOperations.terminate(correction);
+        const invoice = await db.invoice.findFirstOrThrow({
+          where: { leaseId: draft.id, periodStartsOn: new Date(`${futureYear}-07-01`) },
+        });
+        assert.equal(invoice.status, "open");
+        assert.deepEqual(invoice.periodEndsOn, new Date(correction.endsOn));
       });
 
       await t.test("rolls back when a candidate invoice becomes due before the void write", async (testContext) => {
