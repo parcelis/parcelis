@@ -122,7 +122,9 @@ function LeaseOperationForm({
   const isCancellation = Boolean(
     lease.status === "scheduled" && startsOn && lease.today < startsOn && date && date < startsOn,
   );
-  const isLaterEnd = lease.endsOn && date > new Date(lease.endsOn).toISOString().slice(0, 10);
+  const isLaterEnd = Boolean(
+    lease.endsOn && !lease.continueMonthToMonthAfterEnd && date > new Date(lease.endsOn).toISOString().slice(0, 10),
+  );
   const hasPendingAmendment = Boolean(
     lease.amendmentEffectiveOn && new Date(lease.amendmentEffectiveOn).toISOString().slice(0, 10) > lease.today,
   );
