@@ -1,0 +1,32 @@
+apps/api/src/router/amenities.router.ts
+  h_a5ff85794783c2 28
+apps/api/src/router/invoices.router.ts
+  h_a5ff85794783c2 125,131-143,145-161,166-169
+apps/api/src/router/maintenance.router.ts
+  h_a5ff85794783c2 17
+apps/api/src/router/users.router.ts
+  h_a5ff85794783c2 69-79,81,87-95,377
+apps/api/src/tests/properties/tags-amenities.router.test.ts
+  h_a5ff85794783c2 1-45
+apps/api/src/units/unit-serialization.ts
+  h_a5ff85794783c2 38-40
+apps/web/components/invoice-actions.tsx
+  h_a5ff85794783c2 156,309-310
+apps/web/components/record-payment-drawer.tsx
+  h_a5ff85794783c2 71,131,253-257
+scripts/postgres-integration-changes.mjs
+  h_a5ff85794783c2 51,55,84-85,104
+scripts/postgres-integration-changes.test.mjs
+  h_a5ff85794783c2 32-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7755e44ed1c80b852615e7fd4663a505cfd833c0",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
