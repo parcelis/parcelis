@@ -1,0 +1,32 @@
+apps/api/src/leases/lease-renewals.ts
+  h_a5ff85794783c2 275-281,284,305-313
+apps/api/src/router/leases.router.ts
+  h_a5ff85794783c2 457-458,475-502,524,526,611,794-812,823-848,902,966,981-983
+apps/api/src/tests/leases/lease-draft.router.test.ts
+  h_a5ff85794783c2 608-678
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  h_a5ff85794783c2 1985-1986,2040-2043,2084-2150
+apps/api/src/tests/leases/lease-finalization.router.test.ts
+  h_a5ff85794783c2 54,106-108,110,202-206,239,571-675
+apps/api/src/tests/leases/lease-renewals.router.test.ts
+  h_a5ff85794783c2 27,56-57,59,71,81-93,100,107,132-135,138,142,182-184,222
+apps/web/app/(authenticated)/leases/new/page.tsx
+  h_a5ff85794783c2 109,139,203,1230-1350,1388,1715-1727,1729-1731,1760,1778,2032,2118-2121,2141,2144,2381,2502,2614,2628,3025-3041,3100-3160,3165,3183-3193,3212
+packages/db/prisma/migrations/20261219000000_add_renewal_deposit_treatment/migration.sql
+  h_a5ff85794783c2 1-3
+packages/db/prisma/schema.prisma
+  h_a5ff85794783c2 62-66,706
+packages/schemas/src/index.ts
+  h_a5ff85794783c2 605-607,760
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "98b2a0bdadbd5ffb6c94ffb90360dbd1b4899de5",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
