@@ -1,0 +1,76 @@
+AGENTS.md
+  h_a5ff85794783c2 81-84
+ARCHITECTURE.md
+  h_a5ff85794783c2 102,162-163
+apps/api/src/invoices/invoice-status.ts
+  h_a5ff85794783c2 1-31
+apps/api/src/leases/lease-activity.ts
+  h_a5ff85794783c2 1-59
+apps/api/src/leases/lease-schedules.ts
+  h_a5ff85794783c2 1-118
+apps/api/src/modules/activity-events.ts
+  h_a5ff85794783c2 1-117
+apps/api/src/modules/image-upload.ts
+  h_a5ff85794783c2 1-25
+apps/api/src/properties/property-helpers.ts
+  h_a5ff85794783c2 1-132
+apps/api/src/router/activity-events.router.ts
+  h_a5ff85794783c2 1-52
+apps/api/src/router/amenities.router.ts
+  h_a5ff85794783c2 1-24
+apps/api/src/router/api-tokens.router.ts
+  h_a5ff85794783c2 1-171
+apps/api/src/router/app.router.ts
+  h_a5ff85794783c2 1-23,26-27,34-38,44-56,58-59
+apps/api/src/router/application-statuses.router.ts
+  h_a5ff85794783c2 1-73
+apps/api/src/router/applications.router.ts
+  h_a5ff85794783c2 1-218
+apps/api/src/router/invoices.router.ts
+  h_a5ff85794783c2 1-762
+apps/api/src/router/landlords.router.ts
+  h_a5ff85794783c2 1-11
+apps/api/src/router/leases.router.ts
+  h_a5ff85794783c2 1-1186
+apps/api/src/router/maintenance-categories.router.ts
+  h_a5ff85794783c2 1-11
+apps/api/src/router/maintenance.router.ts
+  h_a5ff85794783c2 1-374
+apps/api/src/router/notes.router.ts
+  h_a5ff85794783c2 1-255
+apps/api/src/router/organizations.router.ts
+  h_a5ff85794783c2 1-333
+apps/api/src/router/outbox-events.router.ts
+  h_a5ff85794783c2 1-41
+apps/api/src/router/procedures.ts
+  h_a5ff85794783c2 1-19
+apps/api/src/router/properties.router.ts
+  h_a5ff85794783c2 1-771
+apps/api/src/router/roles.router.ts
+  h_a5ff85794783c2 1-46
+apps/api/src/router/tags.router.ts
+  h_a5ff85794783c2 1-18
+apps/api/src/router/tenants.router.ts
+  h_a5ff85794783c2 1-671
+apps/api/src/router/unit-options.router.ts
+  h_a5ff85794783c2 1-21
+apps/api/src/router/units.router.ts
+  h_a5ff85794783c2 1-174
+apps/api/src/router/users.router.ts
+  h_a5ff85794783c2 1-383
+apps/api/src/tests/invoices/invoices.router.test.ts
+  h_a5ff85794783c2 6-7
+apps/api/src/units/unit-serialization.ts
+  h_a5ff85794783c2 1-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1c871de5bc2342d451d858b7b903af0aace7ac25",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
