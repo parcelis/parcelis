@@ -91,7 +91,7 @@ import { uploadPropertyImage } from "../../../../components/property-image-uploa
 import { entityCreatedMessage } from "../../../../components/toast-messages";
 import { TenantDrawer, initialTenantFormState, type TenantFormState } from "../../../../components/tenant-drawer";
 import { uploadTenantImage } from "../../../../components/tenant-image-upload";
-import { getLeaseLink } from "../../../../lib/entity-links";
+import { getInvoiceLink, getLeaseLink } from "../../../../lib/entity-links";
 
 type LeaseDraft = {
   version: 6;
@@ -254,6 +254,10 @@ function formatDateInput(date: Date) {
 
 function formatDateLabel(date: Date) {
   return new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", year: "numeric" }).format(date);
+}
+
+function formatCalendarDateLabel(value: string) {
+  return formatDateLabel(parseDateInput(value) ?? new Date(value));
 }
 
 function formatDayOfMonth(day: number) {
@@ -1240,6 +1244,97 @@ type RenewalDepositReview = {
   }>;
 };
 
+type RenewalGuidance = {
+  nextDay: string | null;
+  blockedMessage: string | null;
+  gap: { from: string; to: string } | null;
+  backdated: boolean;
+  backdatedAllowed: boolean;
+};
+
+type RenewalSourceSummary = {
+  id: number;
+  status: string;
+  startsOn: string | null;
+  endsOn: string | null;
+  property: { id: number; name: string } | null;
+  unit: { id: number; name: string } | null;
+  currencyCode: string;
+};
+
+type RenewalContext = {
+  source: RenewalSourceSummary;
+  reason: string | null;
+  today: string;
+  guidance: RenewalGuidance;
+  depositInvoices: Array<{
+    id: number;
+    invoiceNumber: number;
+    amountCents: number;
+    balanceCents: number;
+    currencyCode: string;
+    payments: Array<{ id: number; amountCents: number; paidOn: string; paymentMethod: string }>;
+  }> | null;
+  permissions: { invoicesView: boolean; invoicesCreate: boolean; invoicesEdit: boolean };
+  requiredConfirmations: {
+    residentsStaying: boolean;
+    agreedStartDate: boolean;
+    backdatedCharges: boolean;
+  };
+};
+
+type RenewalPreview = {
+  leaseId: number;
+  revision: number;
+  startsOn: string | null;
+  endsOn: string | null;
+  reason: string | null;
+  today: string;
+  guidance: RenewalGuidance;
+  source: RenewalSourceSummary;
+  plannedRentInvoices: Array<{
+    sourceKey: string;
+    periodStartsOn: string;
+    periodEndsOn: string;
+    dueOn: string;
+    amountCents: number;
+    pastDue: boolean;
+  }>;
+  periodCount: number;
+  rentTotalCents: number;
+  sourceInvoices: Array<{
+    id: number;
+    invoiceNumber: number;
+    isSecurityDeposit: boolean;
+    amountCents: number;
+    balanceCents: number;
+    dueOn: string;
+    status: string;
+    currencyCode: string;
+  }> | null;
+  conflicts: Array<{
+    code: string;
+    message: string;
+    leaseId?: number;
+    invoiceId?: number;
+    invoiceNumber?: number | null;
+  }>;
+  deposit: {
+    treatment: "carry_over" | "new_charge" | null;
+    carriedDepositCents: number;
+    newDepositCents: number;
+    newDepositCount: number;
+  };
+  requiredConfirmations: {
+    residentsStaying: boolean;
+    agreedStartDate: boolean;
+    backdatedCharges: boolean;
+    newDepositCharge: boolean;
+    renewalReason: boolean;
+  };
+  permissions: { invoicesView: boolean };
+};
+
 function SourceDepositHistory({ deposit }: { deposit: RenewalDepositReview | null }) {
   if (!deposit) {
     return <p className="text-sm text-parcelis-gray">Source deposit details are hidden.</p>;
@@ -2135,8 +2230,40 @@ function NewLeasePageContent() {
   const currencyCode = leaseDraftQuery.data?.currencyCode ?? "USD";
   const renewalSourceId = leaseDraftQuery.data?.renewedFromId;
   const renewalReview = leaseDraftQuery.data?.renewalReview;
+  const renewalContext = (leaseDraftQuery.data?.renewalContext ?? null) as RenewalContext | null;
+  const renewalPreviewQuery = useQuery({
+    queryKey: ["renewal-preview", draftIdentity.leaseId, draftIdentity.revision],
+    queryFn: () =>
+      apiClient.leases.renewalPreview.query({
+        leaseId: draftIdentity.leaseId!,
+        expectedRevision: draftIdentity.revision,
+      }),
+    enabled: Boolean(renewalSourceId && draftIdentity.leaseId && draft.currentStep === "review"),
+  });
+  const renewalPreview = (renewalPreviewQuery.data ?? null) as RenewalPreview | null;
   const [renewalReason, setRenewalReason] = React.useState("");
   const [confirmedDeposit, setConfirmedDeposit] = React.useState<string | null>(null);
+  const [confirmedResidentsStaying, setConfirmedResidentsStaying] = React.useState(false);
+  const [confirmedAgreedStartDate, setConfirmedAgreedStartDate] = React.useState(false);
+  const [confirmedBackdatedCharges, setConfirmedBackdatedCharges] = React.useState(false);
+  const renewalGuidance = renewalPreview?.guidance ?? renewalContext?.guidance ?? null;
+  const requiresResidentsStaying = Boolean(
+    renewalPreview?.requiredConfirmations.residentsStaying ??
+      renewalContext?.requiredConfirmations.residentsStaying,
+  );
+  const requiresAgreedStartDate = Boolean(
+    renewalPreview?.requiredConfirmations.agreedStartDate ??
+      renewalContext?.requiredConfirmations.agreedStartDate,
+  );
+  const requiresBackdatedConfirmation = Boolean(
+    renewalPreview?.requiredConfirmations.backdatedCharges ??
+      renewalContext?.requiredConfirmations.backdatedCharges,
+  );
+  const renewalHasConflicts = Boolean(renewalPreview && renewalPreview.conflicts.length > 0);
+  const renewalConfirmationsMissing =
+    (requiresResidentsStaying && !confirmedResidentsStaying) ||
+    (requiresAgreedStartDate && !confirmedAgreedStartDate) ||
+    (requiresBackdatedConfirmation && !confirmedBackdatedCharges);
   const renewalDeposit =
     renewalSourceId && draft.renewalDepositTreatment !== "carry_over" && (draft.securityDepositCents ?? 0) > 0
       ? JSON.stringify([
@@ -2149,7 +2276,12 @@ function NewLeasePageContent() {
           draft.depositTerms,
         ])
       : null;
-  const needsRenewalReason = Boolean(renewalSourceId && renewalReview?.reason === null);
+  const needsRenewalReason = Boolean(
+    renewalSourceId &&
+      (renewalPreview
+        ? renewalPreview.requiredConfirmations.renewalReason
+        : renewalReview?.reason === null),
+  );
   const needsDepositConfirmation = renewalDeposit !== null && confirmedDeposit !== renewalDeposit;
   const [isPropertyDrawerOpen, setIsPropertyDrawerOpen] = React.useState(false);
   const [propertyForm, setPropertyForm] = React.useState<PropertyFormState>(initialPropertyFormState);
@@ -2346,6 +2478,9 @@ function NewLeasePageContent() {
   React.useEffect(() => {
     setRenewalReason("");
     setConfirmedDeposit(null);
+    setConfirmedResidentsStaying(false);
+    setConfirmedAgreedStartDate(false);
+    setConfirmedBackdatedCharges(false);
     setDraftIdentity((current) => {
       if (draftKeyFromUrl && current.leaseDraftKey === draftKeyFromUrl) return current;
       return { leaseDraftKey: draftKeyFromUrl || crypto.randomUUID(), leaseId: null, revision: 0 };
@@ -2678,8 +2813,24 @@ function NewLeasePageContent() {
       return;
     }
     if (finalizeLeaseDraft.isPending) return;
+    if (renewalHasConflicts) {
+      setStepError("Resolve the renewal conflicts before finalizing.");
+      return;
+    }
     if (needsRenewalReason && !renewalReason.trim()) {
       setStepError("Enter a reason for the renewal.");
+      return;
+    }
+    if (requiresResidentsStaying && !confirmedResidentsStaying) {
+      setStepError("Confirm the residents are staying under a new lease.");
+      return;
+    }
+    if (requiresAgreedStartDate && !confirmedAgreedStartDate) {
+      setStepError("Confirm the agreed start date for the renewal.");
+      return;
+    }
+    if (requiresBackdatedConfirmation && !confirmedBackdatedCharges) {
+      setStepError("Confirm the backdated charges before finalizing the renewal.");
       return;
     }
     if (needsDepositConfirmation) {
@@ -2701,6 +2852,9 @@ function NewLeasePageContent() {
         leaseId: draftIdentity.leaseId,
         expectedRevision: draftRevisionRef.current,
         ...(needsRenewalReason ? { renewalReason: renewalReason.trim() } : {}),
+        ...(requiresResidentsStaying ? { confirmResidentsStaying: true } : {}),
+        ...(requiresAgreedStartDate ? { confirmAgreedStartDate: true } : {}),
+        ...(requiresBackdatedConfirmation ? { confirmBackdatedCharges: true } : {}),
         ...(renewalDeposit ? { confirmRenewalDeposit: true } : {}),
       });
       await Promise.all([
@@ -2880,6 +3034,41 @@ function NewLeasePageContent() {
           </header>
 
           <div className="parcelis-page-shell flex flex-1 flex-col">
+            {renewalSourceId && renewalContext ? (
+              <section className="mb-6 flex flex-col gap-4 rounded-lg border border-parcelis-border bg-white p-5 md:flex-row md:items-center md:justify-between">
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm font-semibold uppercase tracking-[0.14em] text-parcelis-green">Renewal</p>
+                  <h2 className="text-xl font-bold text-parcelis-charcoal">Renewing Lease #{renewalSourceId}</h2>
+                  <p className="text-sm text-parcelis-gray">
+                    {renewalContext.source.property?.name ?? "Property"} ·{" "}
+                    {renewalContext.source.unit?.name ?? "Unit"} ·{" "}
+                    {renewalContext.source.startsOn
+                      ? formatCalendarDateLabel(renewalContext.source.startsOn)
+                      : "No start date"}{" "}
+                    to{" "}
+                    {renewalContext.source.endsOn
+                      ? formatCalendarDateLabel(renewalContext.source.endsOn)
+                      : "No end date"}
+                  </p>
+                  {renewalGuidance?.gap ? (
+                    <p role="status" className="text-sm text-amber-800">
+                      The unit will be vacant from {formatCalendarDateLabel(renewalGuidance.gap.from)} through{" "}
+                      {formatCalendarDateLabel(renewalGuidance.gap.to)}.
+                    </p>
+                  ) : null}
+                  {renewalGuidance?.backdated && renewalGuidance.backdatedAllowed ? (
+                    <p role="alert" className="text-sm text-amber-800">
+                      This renewal starts in the past and creates backdated charges.
+                    </p>
+                  ) : null}
+                </div>
+                <Button asChild className="min-w-40" variant="secondary">
+                  <Link href={getLeaseLink(renewalSourceId)} onClick={preventUnsafeExit}>
+                    Open source lease
+                  </Link>
+                </Button>
+              </section>
+            ) : null}
             <section className="mb-6 flex flex-col gap-4 rounded-lg bg-parcelis-charcoal p-6 text-white md:flex-row md:items-end md:justify-between">
               <div>
                 <p className="text-sm font-semibold uppercase tracking-[0.18em] text-parcelis-green">Leases</p>
@@ -3167,6 +3356,23 @@ function NewLeasePageContent() {
                           <Link className="w-fit font-medium underline" href={getLeaseLink(renewalSourceId)}>
                             Source lease #{renewalSourceId}
                           </Link>
+                          {renewalContext ? (
+                            <div className="flex flex-col gap-1 text-sm">
+                              <h3 className="font-semibold">Source lease terms</h3>
+                              <p>
+                                {renewalContext.source.property?.name ?? "Property"} ·{" "}
+                                {renewalContext.source.unit?.name ?? "Unit"} ·{" "}
+                                {renewalContext.source.startsOn
+                                  ? formatCalendarDateLabel(renewalContext.source.startsOn)
+                                  : "No start date"}{" "}
+                                to{" "}
+                                {renewalContext.source.endsOn
+                                  ? formatCalendarDateLabel(renewalContext.source.endsOn)
+                                  : "No end date"}{" "}
+                                · {renewalContext.source.status}
+                              </p>
+                            </div>
+                          ) : null}
                           {renewalReview.reason ? (
                             <p className="text-sm">{renewalReview.reason}</p>
                           ) : (
@@ -3180,6 +3386,131 @@ function NewLeasePageContent() {
                               />
                             </Label>
                           )}
+                          {renewalGuidance?.gap ? (
+                            <p role="status" className="text-sm text-amber-800">
+                              The unit will be vacant from {formatCalendarDateLabel(renewalGuidance.gap.from)} through{" "}
+                              {formatCalendarDateLabel(renewalGuidance.gap.to)}.
+                            </p>
+                          ) : null}
+                          {renewalGuidance?.backdated && renewalGuidance.backdatedAllowed ? (
+                            <p role="alert" className="text-sm text-amber-800">
+                              This renewal starts in the past and creates backdated charges.
+                            </p>
+                          ) : null}
+                          {renewalPreviewQuery.isError ? (
+                            <p role="alert" className="text-sm text-red-700">
+                              Unable to load the renewal preview: {renewalPreviewQuery.error.message}
+                            </p>
+                          ) : null}
+                          {renewalPreviewQuery.isPending && renewalSourceId ? (
+                            <p className="text-sm text-parcelis-gray">Checking billing periods and conflicts…</p>
+                          ) : null}
+                          {renewalPreview ? (
+                            <>
+                              {renewalPreview.conflicts.length ? (
+                                <div
+                                  role="alert"
+                                  className="flex flex-col gap-2 rounded-md bg-red-50 p-3 text-sm text-red-800"
+                                >
+                                  <p className="font-semibold">Resolve these conflicts before finalizing</p>
+                                  <ul className="flex list-disc flex-col gap-1 pl-5">
+                                    {renewalPreview.conflicts.map((conflict, index) => (
+                                      <li key={`${conflict.code}-${index}`}>
+                                        {conflict.message}
+                                        {conflict.leaseId ? (
+                                          <>
+                                            {" "}
+                                            <Link
+                                              className="font-medium underline"
+                                              href={getLeaseLink(conflict.leaseId)}
+                                            >
+                                              Lease #{conflict.leaseId}
+                                            </Link>
+                                          </>
+                                        ) : null}
+                                        {conflict.invoiceId &&
+                                        conflict.invoiceNumber &&
+                                        renewalPreview.permissions.invoicesView ? (
+                                          <>
+                                            {" "}
+                                            <Link
+                                              className="font-medium underline"
+                                              href={getInvoiceLink(conflict.invoiceId)}
+                                            >
+                                              Invoice #{conflict.invoiceNumber}
+                                            </Link>
+                                          </>
+                                        ) : null}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              ) : null}
+                              <div className="flex flex-col gap-2 text-sm">
+                                <h3 className="font-semibold">New rent invoices</h3>
+                                {renewalPreview.plannedRentInvoices.length ? (
+                                  <>
+                                    <Table>
+                                      <TableHeader>
+                                        <TableRow>
+                                          <TableHead>Period</TableHead>
+                                          <TableHead>Due date</TableHead>
+                                          <TableHead className="text-right">Amount</TableHead>
+                                        </TableRow>
+                                      </TableHeader>
+                                      <TableBody>
+                                        {renewalPreview.plannedRentInvoices.map((invoice) => (
+                                          <TableRow key={invoice.sourceKey}>
+                                            <TableCell>
+                                              {formatCalendarDateLabel(invoice.periodStartsOn)} –{" "}
+                                              {formatCalendarDateLabel(invoice.periodEndsOn)}
+                                            </TableCell>
+                                            <TableCell>
+                                              {formatCalendarDateLabel(invoice.dueOn)}
+                                              {invoice.pastDue ? " · Past due" : ""}
+                                            </TableCell>
+                                            <TableCell className="text-right">
+                                              {formatCurrencyExact(invoice.amountCents, currencyCode)}
+                                            </TableCell>
+                                          </TableRow>
+                                        ))}
+                                      </TableBody>
+                                    </Table>
+                                    <p className="font-medium">
+                                      {renewalPreview.periodCount} periods ·{" "}
+                                      {formatCurrencyExact(renewalPreview.rentTotalCents, currencyCode)} total
+                                    </p>
+                                  </>
+                                ) : (
+                                  <p className="text-parcelis-gray">No rent invoices are planned.</p>
+                                )}
+                              </div>
+                              <div className="flex flex-col gap-2 text-sm">
+                                <h3 className="font-semibold">Source lease invoices</h3>
+                                {renewalPreview.sourceInvoices === null ? (
+                                  <p className="text-parcelis-gray">Source invoice details are hidden.</p>
+                                ) : renewalPreview.sourceInvoices.length ? (
+                                  <ul className="flex flex-col gap-1">
+                                    {renewalPreview.sourceInvoices.map((invoice) => (
+                                      <li key={invoice.id}>
+                                        <Link
+                                          className="font-medium underline"
+                                          href={getInvoiceLink(invoice.id)}
+                                        >
+                                          Invoice #{invoice.invoiceNumber}
+                                        </Link>{" "}
+                                        · {invoice.isSecurityDeposit ? "Security deposit" : "Rent"} ·{" "}
+                                        {formatCurrencyExact(invoice.amountCents, invoice.currencyCode)} ·{" "}
+                                        {formatCurrencyExact(invoice.balanceCents, invoice.currencyCode)} outstanding
+                                      </li>
+                                    ))}
+                                  </ul>
+                                ) : (
+                                  <p className="text-parcelis-gray">No source invoices.</p>
+                                )}
+                              </div>
+                            </>
+                          ) : null}
                           <div className="flex flex-col gap-1 text-sm">
                             <h3 className="font-semibold">Deposit treatment</h3>
                             <p>
@@ -3189,8 +3520,44 @@ function NewLeasePageContent() {
                                   ? "Create a new deposit charge. The source lease keeps its existing deposit invoices and balances."
                                   : "No new deposit charge is planned."}
                             </p>
+                            {renewalPreview && renewalPreview.deposit.treatment === "new_charge" ? (
+                              <p>
+                                {renewalPreview.deposit.newDepositCount} new deposit charge(s) totaling{" "}
+                                {formatCurrencyExact(renewalPreview.deposit.newDepositCents, currencyCode)}.
+                              </p>
+                            ) : null}
                           </div>
                           <SourceDepositHistory deposit={renewalReview.deposit} />
+                          {requiresResidentsStaying ? (
+                            <label className="flex items-start gap-3 text-sm">
+                              <Checkbox
+                                checked={confirmedResidentsStaying}
+                                onCheckedChange={(checked) => setConfirmedResidentsStaying(checked === true)}
+                              />
+                              <span>The residents are staying under a new lease.</span>
+                            </label>
+                          ) : null}
+                          {requiresAgreedStartDate ? (
+                            <label className="flex items-start gap-3 text-sm">
+                              <Checkbox
+                                checked={confirmedAgreedStartDate}
+                                onCheckedChange={(checked) => setConfirmedAgreedStartDate(checked === true)}
+                              />
+                              <span>
+                                I confirm the agreed start date is{" "}
+                                {draft.startsOn ? formatCalendarDateLabel(draft.startsOn) : "the selected date"}.
+                              </span>
+                            </label>
+                          ) : null}
+                          {requiresBackdatedConfirmation ? (
+                            <label className="flex items-start gap-3 text-sm">
+                              <Checkbox
+                                checked={confirmedBackdatedCharges}
+                                onCheckedChange={(checked) => setConfirmedBackdatedCharges(checked === true)}
+                              />
+                              <span>I confirm this renewal starts in the past and creates backdated charges.</span>
+                            </label>
+                          ) : null}
                           {renewalDeposit ? (
                             <label className="flex items-start gap-3 text-sm">
                               <Checkbox
@@ -3266,7 +3633,12 @@ function NewLeasePageContent() {
                         createLeaseDraft.isPending ||
                         isSelectingUnit ||
                         Boolean(existingUnitDraft) ||
-                        (isLastStep && (needsDepositConfirmation || (needsRenewalReason && !renewalReason.trim()))) ||
+                        (isLastStep &&
+                          (needsDepositConfirmation ||
+                            (needsRenewalReason && !renewalReason.trim()) ||
+                            renewalHasConflicts ||
+                            renewalConfirmationsMissing ||
+                            Boolean(renewalSourceId && (renewalPreviewQuery.isPending || renewalPreviewQuery.isError)))) ||
                         (currentIndex === 0 && draft.unitId === null)
                       }
                       type="submit"

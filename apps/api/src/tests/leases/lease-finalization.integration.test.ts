@@ -2245,7 +2245,11 @@ test(
           data: { endsOn: futureEnd },
         });
         await assert.rejects(
-          caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: saved.revision }),
+          caller.leases.finalizeDraft({
+            leaseId: draft.id,
+            expectedRevision: saved.revision,
+            confirmResidentsStaying: true,
+          }),
           /Existing billing for this unit overlaps/,
         );
         assert.equal(await db.invoice.count({ where: { leaseId: draft.id } }), 0);
@@ -2255,7 +2259,13 @@ test(
           data: { startsOn: new Date(`${futureYear}-07-01`) },
         });
         assert.equal(
-          (await caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: adjusted.revision })).status,
+          (
+            await caller.leases.finalizeDraft({
+              leaseId: draft.id,
+              expectedRevision: adjusted.revision,
+              confirmResidentsStaying: true,
+            })
+          ).status,
           "scheduled",
         );
       });

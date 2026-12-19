@@ -797,8 +797,17 @@ export const leaseDraftFinalizeInputSchema = z.object({
   leaseId: idSchema,
   expectedRevision: z.number().int().nonnegative(),
   confirmRenewalDeposit: z.boolean().optional(),
+  confirmResidentsStaying: z.boolean().optional(),
+  confirmAgreedStartDate: z.boolean().optional(),
+  confirmBackdatedCharges: z.boolean().optional(),
   renewalReason: leaseRenewalReasonSchema.optional(),
 });
+
+export const leaseRenewalPreviewInputSchema = z.object({
+  leaseId: idSchema,
+  expectedRevision: z.number().int().nonnegative(),
+});
+export type LeaseRenewalPreviewInput = z.infer<typeof leaseRenewalPreviewInputSchema>;
 
 export const leaseByIdInputSchema = z.object({ id: idSchema });
 
