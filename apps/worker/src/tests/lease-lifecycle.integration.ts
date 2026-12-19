@@ -65,6 +65,7 @@ test(
         },
       });
     const statusOf = async (id: number) => (await prisma.lease.findUniqueOrThrow({ where: { id } })).status;
+    const revisionOf = async (id: number) => (await prisma.lease.findUniqueOrThrow({ where: { id } })).revision;
     const occupied = async () =>
       (await prisma.property.findUniqueOrThrow({ where: { id: property.id } })).occupiedUnits;
     const history = (subjectId: number, action: string) =>
@@ -92,6 +93,8 @@ test(
     ]);
     assert.equal(await statusOf(notice.id), "ended");
     assert.equal(await statusOf(successor.id), "active");
+    assert.equal(await revisionOf(notice.id), notice.revision + 2);
+    assert.equal(await revisionOf(successor.id), successor.revision + 1);
     assert.equal(await occupied(), 1);
     assert.equal(await history(notice.id, "lease.expired"), 1);
     assert.equal(await history(successor.id, "lease.activated"), 1);
@@ -138,6 +141,9 @@ test(
     assert.equal(await statusOf(successor.id), "ended");
     assert.equal(await statusOf(missed.id), "ended");
     assert.equal(await statusOf(current.id), "active");
+    assert.equal(await revisionOf(successor.id), successor.revision + 2);
+    assert.equal(await revisionOf(missed.id), missed.revision + 1);
+    assert.equal(await revisionOf(current.id), current.revision + 1);
     assert.equal(await occupied(), 1);
     assert.equal(await history(successor.id, "lease.expired"), 1);
     assert.equal(await history(missed.id, "lease.expired"), 1);

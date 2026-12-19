@@ -216,6 +216,7 @@ export async function createRenewalDraft(
               renewedFromId: source.id,
               ...location,
               monthlyRentCents: source.monthlyRentCents,
+              currencyCode: source.currencyCode,
               rentChargeId: source.rentChargeId,
               billingResponsibility: source.billingResponsibility,
               allowPartialPayments: organizationAllowsPartialPayments && source.allowPartialPayments,

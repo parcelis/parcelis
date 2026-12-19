@@ -108,7 +108,7 @@ async function expireLease(tx: Prisma.TransactionClient, lease: LeaseExpiration)
       continueMonthToMonthAfterEnd: false,
       endsOn,
     },
-    data: { status: LeaseStatus.ended },
+    data: { status: LeaseStatus.ended, revision: { increment: 1 } },
   });
   if (ended.count !== 1) return false;
 
@@ -217,7 +217,7 @@ export async function activateScheduledLease(
 
           const updated = await tx.lease.updateMany({
             where: { id: leaseId, organizationId, status: LeaseStatus.scheduled, revision: lease.revision },
-            data: { status: LeaseStatus.active },
+            data: { status: LeaseStatus.active, revision: { increment: 1 } },
           });
           if (updated.count !== 1) throw new Error(`Scheduled lease ${leaseId} changed during activation.`);
           const property = await tx.property.updateMany({

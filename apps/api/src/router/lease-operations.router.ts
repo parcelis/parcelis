@@ -55,6 +55,7 @@ export const leaseOperationsRouter = router({
       return {
         ...lease,
         today: getCalendarDate(new Date(), ctx.organization.organization.timeZone),
+        hasRecordedEnd: await hasRecordedLeaseEnd(ctx.prisma, lease),
         organizationAllowsPartialPayments: ctx.organization.organization.allowPartialPayments,
         tenants: permissions.tenants.view ? lease.tenants : [],
       };

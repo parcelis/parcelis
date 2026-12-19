@@ -1277,6 +1277,46 @@ test(
       await assert.rejects(restrictedCaller.leases.previewAmendment(amendment), { code: "FORBIDDEN" });
       assert.equal(await prisma.invoice.count({ where: { leaseId: rollbackLease.id } }), 1);
 
+      await t.test("a lease created on notice can be amended or continued before an end is recorded", async () => {
+        const unit = await prisma!.unit.create({
+          data: { propertyId: property.id, name: "Direct notice", marketRateCents: 120_000 },
+        });
+        const created = await caller.tenants.createLease({
+          propertyId: property.id,
+          unitId: unit.id,
+          tenantIds: [tenant.id],
+          startsOn: new Date(paymentDate),
+          endsOn: new Date(`${futureYear}-06-30`),
+          termType: "fixed",
+          monthlyRentCents: 120_000,
+          billingResponsibility: "joint",
+          status: "notice",
+        });
+        const lease = await caller.leaseOperations.details({ id: created.id });
+        assert.equal(lease.status, "notice");
+        assert.equal(lease.hasRecordedEnd, false);
+        const request = {
+          ...amendment,
+          leaseId: lease.id,
+          expectedRevision: lease.revision,
+          endsOn: `${futureYear}-07-31`,
+          monthlyRentCents: 120_000,
+          rentDueDay: lease.rentDueDay,
+          billingResponsibility: "joint" as const,
+          tenantIds: [tenant.id],
+          tenantAllocations: [],
+        };
+        const preview = await caller.leases.previewAmendment(request);
+        assert.ok(preview.changes.some(({ periodStartsOn }) => periodStartsOn === `${futureYear}-07-01`));
+        await caller.leaseOperations.edit({
+          id: lease.id,
+          expectedRevision: lease.revision,
+          endsOn: lease.endsOn,
+          continueMonthToMonthAfterEnd: true,
+        });
+        assert.equal((await caller.leaseOperations.details({ id: lease.id })).continueMonthToMonthAfterEnd, true);
+      });
+
       await t.test("records a hard end once, preserves final rent, and protects later invoices", async () => {
         const db = prisma!;
         const draft = await createDraft("Notice billing");
@@ -1379,6 +1419,7 @@ test(
           message: /Reload/,
         });
         assert.equal(await db.activityEvent.count({ where: activity }), 1);
+        assert.equal((await caller.leaseOperations.details({ id: draft.id })).hasRecordedEnd, true);
         const recorded = await db.activityEvent.findFirstOrThrow({ where: activity });
         assert.equal(recorded.actorId, "2");
         assert.deepEqual(recorded.metadata, {
@@ -1750,6 +1791,7 @@ test(
           await db.lease.update({
             where: { id: source.id },
             data: {
+              currencyCode: "CAD",
               securityDepositCents: 45_000,
               depositTerms: [{ tenantId: null, dueOn: `${futureYear}-01-01`, payment: null }],
             },
@@ -1825,6 +1867,8 @@ test(
             occupiedBefore,
           );
           const loaded = await caller.leases.draftByKey({ leaseDraftKey: draft.leaseDraftKey });
+          assert.equal((await db.lease.findUniqueOrThrow({ where: { id: draft.id } })).currencyCode, "CAD");
+          assert.equal(loaded?.currencyCode, "CAD");
           assert.equal(loaded?.securityDepositCents, 0);
           assert.deepEqual(loaded?.depositTerms, []);
           assert.deepEqual(loaded?.renewalReview?.deposit?.invoices, [
@@ -1841,6 +1885,14 @@ test(
             null,
           );
           assert.equal(await foreign.leases.draftByKey({ leaseDraftKey: draft.leaseDraftKey }), null);
+          assert.equal((await leaseReader.leases.byId({ id: source.id }))?.renewal?.leaseDraftKey, draft.leaseDraftKey);
+          assert.equal((await leaseReader.leases.draftByKey({ leaseDraftKey: draft.leaseDraftKey }))?.id, draft.id);
+          await assert.rejects(
+            leaseReader.leases.updateDraft({ leaseId: draft.id, expectedRevision: 0, data: { endsOn: futureEnd } }),
+            { code: "FORBIDDEN" },
+          );
+          await db.lease.update({ where: { id: draft.id }, data: { currencyCode: null } });
+          assert.equal((await caller.leases.draftByKey({ leaseDraftKey: draft.leaseDraftKey }))?.currencyCode, "CAD");
 
           const fullRange = await caller.leases.updateDraft({
             leaseId: draft.id,
@@ -1883,6 +1935,8 @@ test(
             ["scheduled", "scheduled"],
           );
           assert.equal(await db.invoice.count({ where: { leaseId: draft.id } }), 3);
+          assert.equal(await db.invoice.count({ where: { leaseId: draft.id, currencyCode: "CAD" } }), 3);
+          assert.equal((await db.lease.findUniqueOrThrow({ where: { id: draft.id } })).currencyCode, "CAD");
           assert.equal(await db.invoice.count({ where: { leaseId: draft.id, isSecurityDeposit: true } }), 1);
           assert.deepEqual(
             await db.invoice.findMany({ where: { leaseId: source.id }, orderBy: { id: "asc" } }),

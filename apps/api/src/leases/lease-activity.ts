@@ -26,9 +26,8 @@ export async function recordLeaseActivity(
 
 export async function hasRecordedLeaseEnd(
   tx: Prisma.TransactionClient,
-  lease: Pick<Lease, "id" | "organizationId" | "status" | "endsOn">,
+  lease: Pick<Lease, "id" | "organizationId" | "endsOn">,
 ) {
-  if (lease.status === "notice") return true;
   if (!lease.endsOn) return false;
   return Boolean(
     await tx.activityEvent.findFirst({

@@ -245,7 +245,7 @@ export default function LeaseDetailPage() {
   const canViewTenants = hasPermission(currentUserQuery.data?.permissions, "tenants", "view");
   const lifecycleEvents: LeaseLifecycleEvent[] = lifecycleQuery.data ?? [];
   const successor = leaseRecord?.renewal;
-  const successorLink = successor && (successor.status !== "draft" || successor.archivedAt || canRenewLease)
+  const successorLink = successor
     ? successor.status === "draft" && !successor.archivedAt
       ? getLeaseDraftLink(successor.leaseDraftKey)
       : getLeaseLink(successor.id)

@@ -2899,6 +2899,7 @@ export const appRouter = router({
                   monthlyRentCents: input.monthlyRentCents,
                   startsOn: input.startsOn,
                   endsOn: input.endsOn,
+                  termType: input.termType,
                   status: input.status,
                   tenants: {
                     create: input.tenantIds.map((tenantId) => {
@@ -4875,7 +4876,21 @@ export const appRouter = router({
               (await getRolePermissions(ctx.prisma, ctx.user.role)).invoices.view === true,
             )
           : null;
-        return { ...draft, renewalReview };
+        const sourceCurrency =
+          draft.renewedFromId && draft.currencyCode === null
+            ? await ctx.prisma.lease.findFirst({
+                where: { id: draft.renewedFromId, organizationId },
+                select: { currencyCode: true },
+              })
+            : null;
+        return {
+          ...draft,
+          currencyCode:
+            draft.currencyCode ??
+            sourceCurrency?.currencyCode ??
+            (draft.renewedFromId ? ctx.organization.organization.currencyCode : null),
+          renewalReview,
+        };
       }),
     /** Retrieves a lease and its identifying property, unit, and tenant context. */
     byId: permissionProcedure("leases", "view")
@@ -5467,7 +5482,8 @@ export const appRouter = router({
                     message: "Confirm the new deposit charge before finalizing the renewal.",
                   });
                 }
-                const currencyCode = lease.currencyCode ?? organization.currencyCode ?? "USD";
+                const currencyCode =
+                  lease.currencyCode ?? sourceLease?.currencyCode ?? organization.currencyCode ?? "USD";
                 const rentCharges = planCompleteLeaseRentCharges({
                   monthlyRentCents: completeLease.monthlyRentCents,
                   rentDueDay: completeLease.rentDueDay,
@@ -5516,6 +5532,7 @@ export const appRouter = router({
                   data: {
                     status,
                     revision: { increment: 1 },
+                    currencyCode: sourceLease ? currencyCode : undefined,
                     rentChargeId: rentChargeId ?? undefined,
                     depositTerms: [],
                   },

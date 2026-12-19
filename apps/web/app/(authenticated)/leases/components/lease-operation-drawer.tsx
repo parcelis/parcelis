@@ -222,7 +222,7 @@ function LeaseOperationForm({
                   : "Enable partial payments in Settings → Leasing → General before turning them on for this lease."}
               </p>
             )}
-            {lease.termType === "fixed" && lease.status !== "notice" ? (
+            {lease.termType === "fixed" && !lease.hasRecordedEnd && !lease.renewal ? (
               <label className="flex items-center gap-3">
                 <Checkbox
                   checked={continueMonthToMonth}
