@@ -524,6 +524,7 @@ export const tenantsRouter = router({
                 monthlyRentCents: input.monthlyRentCents,
                 startsOn: input.startsOn,
                 endsOn: input.endsOn,
+                termType: input.termType,
                 status: input.status,
                 tenants: {
                   create: input.tenantIds.map((tenantId) => {
