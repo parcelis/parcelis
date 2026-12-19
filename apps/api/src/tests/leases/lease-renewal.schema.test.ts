@@ -77,15 +77,22 @@ test("renewal eligibility returns the active linked renewal and blocks an archiv
       linkedRenewal: { id: 5, status: "draft", leaseDraftKey: "draft-key", archivedAt: null },
     },
   );
+  const archivedAt = new Date("2026-01-15T00:00:00.000Z");
   assert.deepEqual(
     getRenewalEligibility({
       ...baseLease,
-      renewal: { id: 5, status: "active", leaseDraftKey: "draft-key", archivedAt: new Date() },
+      renewal: { id: 5, status: "active", leaseDraftKey: "draft-key", archivedAt },
     }),
     {
       allowed: false,
       reasonCode: "linked_renewal_archived",
       reason: "Open the archived renewal and unarchive it.",
+      linkedRenewal: {
+        id: 5,
+        status: "active",
+        leaseDraftKey: "draft-key",
+        archivedAt: archivedAt.toISOString(),
+      },
     },
   );
 });

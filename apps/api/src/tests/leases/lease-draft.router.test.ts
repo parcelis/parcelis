@@ -676,6 +676,43 @@ test("renewal draft keeps an explicit carry-over treatment", async () => {
   assert.equal(saved.renewalDepositTreatment, "carry_over");
 });
 
+test("renewal draft overrides explicit carry-over when the deposit changes", async () => {
+  const saved: Record<string, unknown> = {};
+  const current = draft({
+    renewedFromId: 20,
+    renewalDepositTreatment: "carry_over",
+    securityDepositCents: 25_000,
+    billingResponsibility: "joint",
+    tenants: [{ tenantId: 11, rentShareCents: null, depositShareCents: 25_000 }],
+  });
+  const tx = {
+    lease: {
+      findFirst: async ({ where }: { where: { id: number } }) =>
+        where.id === 20 ? { securityDepositCents: 25_000 } : current,
+      updateMany: async ({ data }: { data: Record<string, unknown> }) => {
+        Object.assign(saved, data);
+        return { count: 1 };
+      },
+      findFirstOrThrow: async () => ({ ...current, ...saved, revision: 1 }),
+    },
+  };
+  const caller = createCaller({
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(withLeaseSelectionQueries(tx)),
+  });
+
+  await caller.leases.updateDraft({
+    leaseId: 9,
+    expectedRevision: 0,
+    data: {
+      renewalDepositTreatment: "carry_over",
+      securityDepositCents: 5_000,
+      depositTerms: [{ tenantId: null, dueOn: "2026-07-01", payment: null }],
+    },
+  });
+
+  assert.equal(saved.renewalDepositTreatment, "new_charge");
+});
+
 test("changing a draft to individual billing saves supplied tenant allocations", async () => {
   let createdRows: unknown;
   const current = draft({ billingResponsibility: "joint" });

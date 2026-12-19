@@ -391,8 +391,9 @@ export async function getRenewalPreview(
         conflicts.push({ code: "validation", message: finalizationValidationMessage(validation.error.issues[0]) });
       } else {
         const completeLease = validation.data;
+        let charges: ReturnType<typeof planCompleteLeaseRentCharges> | null = null;
         try {
-          const charges = planCompleteLeaseRentCharges({
+          charges = planCompleteLeaseRentCharges({
             monthlyRentCents: completeLease.monthlyRentCents,
             rentDueDay: completeLease.rentDueDay,
             startsOn: completeLease.startsOn,
@@ -404,6 +405,13 @@ export async function getRenewalPreview(
               rentShareCents,
             })),
           });
+        } catch (error) {
+          conflicts.push({
+            code: "schedule",
+            message: error instanceof Error ? error.message : "Invalid lease rent schedule.",
+          });
+        }
+        if (charges) {
           plannedRentInvoices = charges.map((charge) => ({
             sourceKey: charge.sourceKey,
             periodStartsOn: charge.periodStartsOn,
@@ -486,11 +494,6 @@ export async function getRenewalPreview(
               }
             }
           }
-        } catch (error) {
-          conflicts.push({
-            code: "schedule",
-            message: error instanceof Error ? error.message : "Invalid lease rent schedule.",
-          });
         }
       }
 

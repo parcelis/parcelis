@@ -252,6 +252,14 @@ export default function LeaseDetailPage() {
   const successor = leaseRecord?.renewal;
   const renewalEligibility = leaseRecord?.renewalEligibility;
   const linkedRenewal = renewalEligibility?.linkedRenewal;
+  function linkedRenewalHref(renewal: NonNullable<typeof linkedRenewal>) {
+    if (renewal.archivedAt) return getLeaseLink(renewal.id);
+    return renewal.status === "draft" ? getLeaseDraftLink(renewal.leaseDraftKey) : getLeaseLink(renewal.id);
+  }
+  function linkedRenewalLabel(renewal: NonNullable<typeof linkedRenewal>) {
+    if (renewal.archivedAt) return "Open archived renewal";
+    return renewal.status === "draft" ? "Resume renewal draft" : "Open renewal";
+  }
   const successorLink = successor
     ? successor.status === "draft" && !successor.archivedAt
       ? getLeaseDraftLink(successor.leaseDraftKey)
@@ -330,15 +338,9 @@ export default function LeaseDetailPage() {
                     className={`hidden md:inline-flex ${canEditLease ? "rounded-none border-l-0" : "rounded-r-none"}`}
                     variant="secondary"
                   >
-                    <Link
-                      href={
-                        linkedRenewal.status === "draft"
-                          ? getLeaseDraftLink(linkedRenewal.leaseDraftKey)
-                          : getLeaseLink(linkedRenewal.id)
-                      }
-                    >
+                    <Link href={linkedRenewalHref(linkedRenewal)}>
                       <RefreshCw className="h-4 w-4" />
-                      {linkedRenewal.status === "draft" ? "Resume renewal draft" : "Open renewal"}
+                      {linkedRenewalLabel(linkedRenewal)}
                     </Link>
                   </Button>
                 ) : (
@@ -385,15 +387,9 @@ export default function LeaseDetailPage() {
                 {canRenewLease ? (
                   linkedRenewal ? (
                     <DropdownMenuItem asChild className="md:hidden">
-                      <Link
-                        href={
-                          linkedRenewal.status === "draft"
-                            ? getLeaseDraftLink(linkedRenewal.leaseDraftKey)
-                            : getLeaseLink(linkedRenewal.id)
-                        }
-                      >
+                      <Link href={linkedRenewalHref(linkedRenewal)}>
                         <RefreshCw className="h-4 w-4" />
-                        {linkedRenewal.status === "draft" ? "Resume renewal draft" : "Open renewal"}
+                        {linkedRenewalLabel(linkedRenewal)}
                       </Link>
                     </DropdownMenuItem>
                   ) : (

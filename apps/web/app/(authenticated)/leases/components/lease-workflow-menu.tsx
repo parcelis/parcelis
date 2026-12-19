@@ -122,13 +122,19 @@ export function LeaseWorkflowMenu({
             <DropdownMenuItem asChild>
               <Link
                 href={
-                  linkedRenewal.status === "draft"
-                    ? getLeaseDraftLink(linkedRenewal.leaseDraftKey)
-                    : getLeaseLink(linkedRenewal.id)
+                  linkedRenewal.archivedAt
+                    ? getLeaseLink(linkedRenewal.id)
+                    : linkedRenewal.status === "draft"
+                      ? getLeaseDraftLink(linkedRenewal.leaseDraftKey)
+                      : getLeaseLink(linkedRenewal.id)
                 }
               >
                 <RefreshCw className="h-4 w-4 text-parcelis-green" />
-                {linkedRenewal.status === "draft" ? "Resume renewal draft" : "Open renewal"}
+                {linkedRenewal.archivedAt
+                  ? "Open archived renewal"
+                  : linkedRenewal.status === "draft"
+                    ? "Resume renewal draft"
+                    : "Open renewal"}
               </Link>
             </DropdownMenuItem>
           ) : (

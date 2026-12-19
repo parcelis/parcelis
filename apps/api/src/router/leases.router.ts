@@ -503,7 +503,6 @@ export const leasesRouter = router({
                 : data.renewalDepositTreatment;
             if (
               current.renewedFromId &&
-              data.renewalDepositTreatment === undefined &&
               (data.securityDepositCents !== undefined || data.depositTerms !== undefined)
             ) {
               const sourceDepositCents =

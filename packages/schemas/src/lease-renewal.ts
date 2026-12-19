@@ -104,18 +104,25 @@ export function getRenewalEligibility(
   if (lease.archivedAt) return blocked("archived", "Unarchive this lease before renewing.");
   if (lease.status === "draft") return blocked("draft", "Finalize this lease first.");
   if (lease.renewal) {
-    if (lease.renewal.archivedAt) {
-      return blocked("linked_renewal_archived", "Open the archived renewal and unarchive it.");
-    }
-    return {
-      allowed: true,
-      linkedRenewal: {
-        id: lease.renewal.id,
-        status: lease.renewal.status,
-        leaseDraftKey: lease.renewal.leaseDraftKey,
-        archivedAt: null,
-      },
+    const linkedRenewal = {
+      id: lease.renewal.id,
+      status: lease.renewal.status,
+      leaseDraftKey: lease.renewal.leaseDraftKey,
+      archivedAt: lease.renewal.archivedAt
+        ? typeof lease.renewal.archivedAt === "string"
+          ? lease.renewal.archivedAt
+          : lease.renewal.archivedAt.toISOString()
+        : null,
     };
+    if (lease.renewal.archivedAt) {
+      return {
+        allowed: false,
+        reasonCode: "linked_renewal_archived",
+        reason: "Open the archived renewal and unarchive it.",
+        linkedRenewal,
+      };
+    }
+    return { allowed: true, linkedRenewal };
   }
   if (lease.termType !== "fixed") return blocked("not_fixed", "Use a fixed end date before renewing.");
   if (!lease.endsOn) return blocked("missing_end_date", "Use a fixed end date before renewing.");

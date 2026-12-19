@@ -1383,7 +1383,7 @@ function RenewalDepositSection({
   treatment: LeaseDraft["renewalDepositTreatment"];
 }) {
   if (treatment === null && sourceDepositCents <= 0) return null;
-  const selected = treatment ?? "carry_over";
+  const selected = treatment ?? "new_charge";
   const carriedDepositCents = sourceDepositCents || (securityDepositCents ?? 0);
   return (
     <section className="flex flex-col gap-4 border-t border-parcelis-border pt-6">
@@ -3514,9 +3514,9 @@ function NewLeasePageContent() {
                           <div className="flex flex-col gap-1 text-sm">
                             <h3 className="font-semibold">Deposit treatment</h3>
                             <p>
-                              {draft.renewalDepositTreatment === "carry_over"
+                              {(renewalPreview?.deposit.treatment ?? draft.renewalDepositTreatment) === "carry_over"
                                 ? "Carry over the existing deposit. No new deposit invoice is created."
-                                : draft.renewalDepositTreatment === "new_charge"
+                                : (renewalPreview?.deposit.treatment ?? draft.renewalDepositTreatment) === "new_charge"
                                   ? "Create a new deposit charge. The source lease keeps its existing deposit invoices and balances."
                                   : "No new deposit charge is planned."}
                             </p>
