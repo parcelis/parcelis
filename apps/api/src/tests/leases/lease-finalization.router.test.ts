@@ -51,6 +51,8 @@ function createDatabase(
   timeZone = "UTC",
   invoiceFailureAt?: number,
   simulateConcurrentFinalization = false,
+  sourceLease?: Record<string, unknown>,
+  otherUnitDraft = false,
 ) {
   const lease = { ...draft(start), ...overrides };
   let created = false;
@@ -72,6 +74,7 @@ function createDatabase(
         assert.equal(where.organizationId, 7);
         if (where.unitId) {
           assert.deepEqual(where.id, { not: lease.id });
+          if (where.status === "draft") return otherUnitDraft ? { id: 31 } : null;
           if (where.endsOn) {
             assert.deepEqual(where.endsOn, { lt: lease.startsOn });
             return existingLease?.endsOn &&
@@ -102,8 +105,11 @@ function createDatabase(
           const eligibleStatus = ["active", "notice", "scheduled"].includes(previousStatus ?? "");
           return startsBeforeEnd && endsAfterStart && eligibleStatus ? { id: 30 } : null;
         }
-        return { ...lease, status: currentStatus, revision: created ? 5 : 4 };
+        if (where.id === lease.id) return { ...lease, status: currentStatus, revision: created ? 5 : 4 };
+        if (sourceLease && where.id === sourceLease.id) return sourceLease;
+        return null;
       },
+      findMany: async () => [],
       create: async () => {
         throw new Error("Finalization must not create another lease.");
       },
@@ -195,6 +201,11 @@ function createDatabase(
         invoiceRows.push(data);
         return { id: invoiceWrites, invoiceNumber: invoiceWrites, organizationId: 7, propertyId: 2, items: [] };
       },
+      findFirst: async () => null,
+      findMany: async ({ where }: { where: { leaseId: number; isSecurityDeposit?: boolean } }) => {
+        if (sourceLease && where.leaseId === sourceLease.id && where.isSecurityDeposit) return [{ id: 70 }];
+        return [];
+      },
       aggregate: async ({ where }: { where: Record<string, unknown> }) => {
         assert.deepEqual(where, {
           organizationId: 7,
@@ -227,7 +238,7 @@ function createDatabase(
     activityEvent: {
       findFirst: async ({ where }: { where: { organizationId: number; subjectId: number; action: string } }) => {
         assert.equal(where.organizationId, 7);
-        assert.equal(where.subjectId, 9);
+        assert.ok(where.subjectId === 9 || (sourceLease && where.subjectId === sourceLease.id));
         for (let index = activityRows.length - 1; index >= 0; index -= 1) {
           const row = activityRows[index];
           if (row?.action === where.action) return row;
@@ -556,6 +567,338 @@ test("a failed invoice write leaves the draft unchanged", async () => {
   await assert.rejects(caller.leases.finalizeDraft({ leaseId: 9, expectedRevision: 4 }), /Invoice write failed/);
 
   assert.equal(status(), "draft");
+  assert.deepEqual(counts(), { occupiedIncrements: 0, outboxWrites: 0 });
+});
+
+test("renewal carry-over skips the deposit charge and records the carried deposit", async () => {
+  const start = calendarDay(0);
+  const sourceLease = {
+    id: 20,
+    organizationId: 7,
+    propertyId: 2,
+    unitId: 3,
+    status: "notice",
+    archivedAt: null,
+    termType: "fixed",
+    startsOn: calendarDay(-30),
+    endsOn: calendarDay(-1),
+    continueMonthToMonthAfterEnd: false,
+    securityDepositCents: 25_000,
+  };
+  const { caller, invoiceRows, activityRows } = createDatabase(
+    start,
+    false,
+    {
+      renewedFromId: 20,
+      renewalDepositTreatment: "carry_over",
+      securityDepositCents: 25_000,
+      tenants: [{ tenantId: 11, rentShareCents: null, depositShareCents: 25_000 }],
+    },
+    undefined,
+    1,
+    "UTC",
+    undefined,
+    false,
+    sourceLease,
+  );
+
+  const lease = await caller.leases.finalizeDraft({
+    leaseId: 9,
+    expectedRevision: 4,
+    renewalReason: "Residents staying another term",
+    confirmResidentsStaying: true,
+  });
+
+  assert.equal(lease.status, "active");
+  assert.equal(
+    invoiceRows().some((row) => row.isSecurityDeposit === true),
+    false,
+  );
+  const sourceFinalized = activityRows().find(
+    (row) => row.action === "lease.renewal_finalized" && row.subjectId === 20,
+  );
+  const successorFinalized = activityRows().find((row) => row.action === "lease.finalized" && row.subjectId === 9);
+  for (const event of [sourceFinalized, successorFinalized]) {
+    assert.ok(event);
+    const metadata = event.metadata as Record<string, unknown>;
+    assert.equal(metadata.depositTreatment, "carry_over");
+    assert.equal(metadata.carriedDepositCents, 25_000);
+    assert.deepEqual(metadata.sourceDepositInvoiceIds, [70]);
+  }
+});
+
+test("renewal new deposit charge requires confirmation and creates a deposit invoice", async () => {
+  const start = calendarDay(0);
+  const dueOn = start.toISOString().slice(0, 10);
+  const sourceLease = {
+    id: 20,
+    organizationId: 7,
+    propertyId: 2,
+    unitId: 3,
+    status: "notice",
+    archivedAt: null,
+    termType: "fixed",
+    startsOn: calendarDay(-30),
+    endsOn: calendarDay(-1),
+    continueMonthToMonthAfterEnd: false,
+    securityDepositCents: 25_000,
+  };
+  const { caller, invoiceRows } = createDatabase(
+    start,
+    false,
+    {
+      renewedFromId: 20,
+      renewalDepositTreatment: "new_charge",
+      securityDepositCents: 5_000,
+      depositTerms: [{ tenantId: null, dueOn, payment: null }],
+      tenants: [{ tenantId: 11, rentShareCents: null, depositShareCents: null }],
+    },
+    undefined,
+    1,
+    "UTC",
+    undefined,
+    false,
+    sourceLease,
+  );
+  const input = {
+    leaseId: 9,
+    expectedRevision: 4,
+    renewalReason: "New deposit terms",
+    confirmResidentsStaying: true,
+  };
+
+  await assert.rejects(caller.leases.finalizeDraft(input), {
+    code: "BAD_REQUEST",
+    message: /Confirm the new deposit charge/,
+  });
+  await caller.leases.finalizeDraft({ ...input, confirmRenewalDeposit: true });
+  assert.equal(
+    invoiceRows()
+      .filter((row) => row.isSecurityDeposit === true)
+      .map((row) => row.sourceKey)
+      .join(","),
+    "deposit:joint",
+  );
+});
+
+test("renewal from notice requires the residents-staying confirmation", async () => {
+  const start = calendarDay(0);
+  const sourceLease = {
+    id: 20,
+    organizationId: 7,
+    propertyId: 2,
+    unitId: 3,
+    status: "notice",
+    archivedAt: null,
+    termType: "fixed",
+    startsOn: calendarDay(-30),
+    endsOn: calendarDay(-1),
+    continueMonthToMonthAfterEnd: false,
+    securityDepositCents: 0,
+  };
+  const { caller } = createDatabase(
+    start,
+    false,
+    {
+      renewedFromId: 20,
+      renewalDepositTreatment: null,
+      tenants: [{ tenantId: 11, rentShareCents: null, depositShareCents: null }],
+    },
+    undefined,
+    1,
+    "UTC",
+    undefined,
+    false,
+    sourceLease,
+  );
+  const input = { leaseId: 9, expectedRevision: 4, renewalReason: "Residents staying" };
+
+  await assert.rejects(caller.leases.finalizeDraft(input), {
+    code: "BAD_REQUEST",
+    message: /residents are staying/,
+  });
+  assert.equal((await caller.leases.finalizeDraft({ ...input, confirmResidentsStaying: true })).status, "active");
+});
+
+test("backdated renewal from ended requires the agreed start and backdated confirmations", async () => {
+  const start = calendarDay(-10);
+  const sourceLease = {
+    id: 20,
+    organizationId: 7,
+    propertyId: 2,
+    unitId: 3,
+    status: "ended",
+    archivedAt: null,
+    termType: "fixed",
+    startsOn: calendarDay(-40),
+    endsOn: calendarDay(-20),
+    continueMonthToMonthAfterEnd: false,
+    securityDepositCents: 0,
+  };
+  const { caller } = createDatabase(
+    start,
+    false,
+    {
+      renewedFromId: 20,
+      renewalDepositTreatment: null,
+      tenants: [{ tenantId: 11, rentShareCents: null, depositShareCents: null }],
+    },
+    undefined,
+    1,
+    "UTC",
+    undefined,
+    false,
+    sourceLease,
+  );
+  const input = { leaseId: 9, expectedRevision: 4, renewalReason: "Backdated renewal" };
+
+  await assert.rejects(caller.leases.finalizeDraft(input), {
+    code: "BAD_REQUEST",
+    message: /agreed start date/,
+  });
+  await assert.rejects(caller.leases.finalizeDraft({ ...input, confirmAgreedStartDate: true }), {
+    code: "BAD_REQUEST",
+    message: /backdated charges/,
+  });
+  const lease = await caller.leases.finalizeDraft({
+    ...input,
+    confirmAgreedStartDate: true,
+    confirmBackdatedCharges: true,
+  });
+  assert.equal(lease.status, "active");
+});
+
+test("future renewal from notice records a gap and schedules activation", async () => {
+  const start = calendarDay(10);
+  const sourceLease = {
+    id: 20,
+    organizationId: 7,
+    propertyId: 2,
+    unitId: 3,
+    status: "notice",
+    archivedAt: null,
+    termType: "fixed",
+    startsOn: calendarDay(-30),
+    endsOn: calendarDay(5),
+    continueMonthToMonthAfterEnd: false,
+    securityDepositCents: 0,
+  };
+  const { caller, counts, activityRows, status } = createDatabase(
+    start,
+    false,
+    {
+      renewedFromId: 20,
+      renewalDepositTreatment: null,
+      tenants: [{ tenantId: 11, rentShareCents: null, depositShareCents: null }],
+    },
+    undefined,
+    0,
+    "UTC",
+    undefined,
+    false,
+    sourceLease,
+  );
+  const input = { leaseId: 9, expectedRevision: 4, renewalReason: "Future renewal" };
+
+  await assert.rejects(caller.leases.finalizeDraft(input), {
+    code: "BAD_REQUEST",
+    message: /residents are staying/,
+  });
+  const lease = await caller.leases.finalizeDraft({ ...input, confirmResidentsStaying: true });
+  assert.equal(lease.status, "scheduled");
+  assert.equal(status(), "scheduled");
+  assert.deepEqual(counts(), { occupiedIncrements: 0, outboxWrites: 1 });
+  const sourceFinalized = activityRows().find(
+    (row) => row.action === "lease.renewal_finalized" && row.subjectId === 20,
+  );
+  assert.ok(sourceFinalized);
+  const metadata = sourceFinalized.metadata as Record<string, unknown>;
+  assert.equal(metadata.startsOn, start.toISOString().slice(0, 10));
+  assert.equal(metadata.renewalId, 9);
+});
+
+test("future renewal from ended requires the agreed start date and schedules activation", async () => {
+  const start = calendarDay(10);
+  const sourceLease = {
+    id: 20,
+    organizationId: 7,
+    propertyId: 2,
+    unitId: 3,
+    status: "ended",
+    archivedAt: null,
+    termType: "fixed",
+    startsOn: calendarDay(-40),
+    endsOn: calendarDay(5),
+    continueMonthToMonthAfterEnd: false,
+    securityDepositCents: 0,
+  };
+  const { caller, counts } = createDatabase(
+    start,
+    false,
+    {
+      renewedFromId: 20,
+      renewalDepositTreatment: null,
+      tenants: [{ tenantId: 11, rentShareCents: null, depositShareCents: null }],
+    },
+    undefined,
+    0,
+    "UTC",
+    undefined,
+    false,
+    sourceLease,
+  );
+  const input = { leaseId: 9, expectedRevision: 4, renewalReason: "Renew after ended" };
+
+  await assert.rejects(caller.leases.finalizeDraft(input), {
+    code: "BAD_REQUEST",
+    message: /agreed start date/,
+  });
+  const lease = await caller.leases.finalizeDraft({ ...input, confirmAgreedStartDate: true });
+  assert.equal(lease.status, "scheduled");
+  assert.deepEqual(counts(), { occupiedIncrements: 0, outboxWrites: 1 });
+});
+
+test("renewal finalization rejects another unfinished draft on the unit", async () => {
+  const start = calendarDay(0);
+  const sourceLease = {
+    id: 20,
+    organizationId: 7,
+    propertyId: 2,
+    unitId: 3,
+    status: "notice",
+    archivedAt: null,
+    termType: "fixed",
+    startsOn: calendarDay(-30),
+    endsOn: calendarDay(-1),
+    continueMonthToMonthAfterEnd: false,
+    securityDepositCents: 0,
+  };
+  const { caller, counts } = createDatabase(
+    start,
+    false,
+    {
+      renewedFromId: 20,
+      renewalDepositTreatment: null,
+      tenants: [{ tenantId: 11, rentShareCents: null, depositShareCents: null }],
+    },
+    undefined,
+    1,
+    "UTC",
+    undefined,
+    false,
+    sourceLease,
+    true,
+  );
+
+  await assert.rejects(
+    caller.leases.finalizeDraft({
+      leaseId: 9,
+      expectedRevision: 4,
+      renewalReason: "Renewal with another draft",
+      confirmResidentsStaying: true,
+    }),
+    { code: "CONFLICT", message: /unfinished lease/ },
+  );
   assert.deepEqual(counts(), { occupiedIncrements: 0, outboxWrites: 0 });
 });
 

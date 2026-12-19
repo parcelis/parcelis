@@ -2,6 +2,7 @@ import { isLeaseWriteConflict, requireLeaseLocation, requireLeaseResidents } fro
 import { resolveLeasePartialPayments } from "../leases/partial-payments";
 import {
   createLeaseInputSchema,
+  getRenewalDateGuidance,
   leaseByIdInputSchema,
   leaseAmendmentInputSchema,
   applyLeaseAmendmentInputSchema,
@@ -9,6 +10,7 @@ import {
   leaseDraftFinalizeInputSchema,
   leaseDraftDataSchema,
   leaseDepositTermsSchema,
+  leaseRenewalPreviewInputSchema,
   planLeaseDeposits,
   leaseDraftCreateInputSchema,
   leaseDraftByKeyInputSchema,
@@ -36,9 +38,13 @@ import {
   redactLeaseEventInvoices,
 } from "../leases/lease-activity";
 import {
+  getLeaseRenewalEligibility,
+  getRenewalContext,
+  getRenewalPreview,
   getRenewalReview,
   getRenewalStart,
   hasRenewalOverlap,
+  parseLeaseDraftForFinalization,
   requireRenewableSource,
   requireUnbilledRenewalPeriods,
 } from "../leases/lease-renewals";
@@ -174,14 +180,10 @@ export const leasesRouter = router({
         include: { tenants: true },
       });
       if (!draft) return null;
+      const permissions = await getRolePermissions(ctx.prisma, ctx.user.role);
+      const canViewInvoices = permissions.invoices.view === true;
       const renewalReview = draft.renewedFromId
-        ? await getRenewalReview(
-            ctx.prisma,
-            organizationId,
-            draft.renewedFromId,
-            draft.id,
-            (await getRolePermissions(ctx.prisma, ctx.user.role)).invoices.view === true,
-          )
+        ? await getRenewalReview(ctx.prisma, organizationId, draft.renewedFromId, draft.id, canViewInvoices)
         : null;
       const sourceCurrency =
         draft.renewedFromId && draft.currencyCode === null
@@ -190,6 +192,15 @@ export const leasesRouter = router({
               select: { currencyCode: true },
             })
           : null;
+      const renewalContext = await getRenewalContext(ctx.prisma, organizationId, draft, {
+        today: getCalendarDate(new Date(), ctx.organization.organization.timeZone),
+        organizationCurrencyCode: ctx.organization.organization.currencyCode,
+        permissions: {
+          invoicesView: canViewInvoices,
+          invoicesCreate: permissions.invoices.create === true,
+          invoicesEdit: permissions.invoices.edit === true,
+        },
+      });
       return {
         ...draft,
         currencyCode:
@@ -197,7 +208,20 @@ export const leasesRouter = router({
           sourceCurrency?.currencyCode ??
           (draft.renewedFromId ? ctx.organization.organization.currencyCode : null),
         renewalReview,
+        renewalContext,
       };
+    }),
+  /** Previews the renewal billing plan and conflicts before finalization. */
+  renewalPreview: permissionProcedure("leases", "view")
+    .input(leaseRenewalPreviewInputSchema)
+    .query(async ({ ctx, input }) => {
+      const { organizationId, organization } = ctx.organization;
+      const permissions = await getRolePermissions(ctx.prisma, ctx.user.role);
+      return getRenewalPreview(ctx.prisma, organizationId, input, {
+        today: getCalendarDate(new Date(), organization.timeZone),
+        canViewInvoices: permissions.invoices.view === true,
+        organizationCurrencyCode: organization.currencyCode,
+      });
     }),
   /** Retrieves a lease and its identifying property, unit, and tenant context. */
   byId: permissionProcedure("leases", "view")
@@ -215,6 +239,8 @@ export const leasesRouter = router({
           termType: true,
           continueMonthToMonthAfterEnd: true,
           renewedFromId: true,
+          propertyId: true,
+          unitId: true,
           renewal: { select: { id: true, status: true, archivedAt: true, leaseDraftKey: true } },
           draftStep: true,
           revision: true,
@@ -241,9 +267,18 @@ export const leasesRouter = router({
       });
       if (!lease) return null;
       const roster = lease.tenants;
+      const before = (await loadPendingLeaseTerms(ctx.prisma, organizationId, new Date(billingDate), [lease])).get(
+        lease.id,
+      );
+      const effectiveLease = {
+        ...lease,
+        endsOn: before ? (before.endsOn ? new Date(before.endsOn) : null) : lease.endsOn,
+      };
+      const renewalEligibility = await getLeaseRenewalEligibility(ctx.prisma, organizationId, effectiveLease);
       const current = {
         ...lease,
         currencyCode: lease.currencyCode ?? organization.currencyCode ?? "USD",
+        renewalEligibility,
         tenants: roster.map(({ tenant }) => tenant),
         tenantAllocations: roster.flatMap(({ tenant, rentShareCents, depositShareCents }) =>
           rentShareCents === null
@@ -252,9 +287,6 @@ export const leasesRouter = router({
         ),
         hasPendingAmendment: false,
       };
-      const before = (await loadPendingLeaseTerms(ctx.prisma, organizationId, new Date(billingDate), [lease])).get(
-        lease.id,
-      );
       if (!before) return current;
       return {
         ...current,
@@ -445,6 +477,8 @@ export const leasesRouter = router({
                 rentChargeId: true,
                 securityDepositCents: true,
                 depositTerms: true,
+                renewalDepositTreatment: true,
+                renewedFromId: true,
                 rentDueDay: true,
                 continueMonthToMonthAfterEnd: true,
                 billingResponsibility: true,
@@ -461,6 +495,33 @@ export const leasesRouter = router({
             }
 
             const data = input.data;
+            const securityDepositCents =
+              data.securityDepositCents === undefined ? current.securityDepositCents : data.securityDepositCents;
+            let renewalDepositTreatment =
+              data.renewalDepositTreatment === undefined
+                ? current.renewalDepositTreatment
+                : data.renewalDepositTreatment;
+            if (
+              current.renewedFromId &&
+              (data.securityDepositCents !== undefined || data.depositTerms !== undefined)
+            ) {
+              const sourceDepositCents =
+                (
+                  await tx.lease.findFirst({
+                    where: { id: current.renewedFromId, organizationId },
+                    select: { securityDepositCents: true },
+                  })
+                )?.securityDepositCents ?? 0;
+              const hasNewDepositTerms = Array.isArray(data.depositTerms) && data.depositTerms.length > 0;
+              if (
+                renewalDepositTreatment === "carry_over" &&
+                (hasNewDepositTerms || (securityDepositCents ?? 0) !== sourceDepositCents)
+              ) {
+                renewalDepositTreatment = "new_charge";
+              } else if (renewalDepositTreatment === null && (securityDepositCents ?? 0) > 0) {
+                renewalDepositTreatment = "new_charge";
+              }
+            }
             const propertyChanged = data.propertyId !== undefined && data.propertyId !== current.propertyId;
             const billingResponsibilityChanged =
               data.billingResponsibility !== undefined && data.billingResponsibility !== current.billingResponsibility;
@@ -482,9 +543,9 @@ export const leasesRouter = router({
               endsOn: data.endsOn === undefined ? current.endsOn : data.endsOn,
               monthlyRentCents: data.monthlyRentCents === undefined ? current.monthlyRentCents : data.monthlyRentCents,
               rentChargeId: data.rentChargeId === undefined ? current.rentChargeId : data.rentChargeId,
-              securityDepositCents:
-                data.securityDepositCents === undefined ? current.securityDepositCents : data.securityDepositCents,
+              securityDepositCents,
               depositTerms: data.depositTerms ?? current.depositTerms,
+              renewalDepositTreatment,
               rentDueDay: data.rentDueDay === undefined ? current.rentDueDay : data.rentDueDay,
               continueMonthToMonthAfterEnd:
                 data.continueMonthToMonthAfterEnd === undefined
@@ -569,6 +630,7 @@ export const leasesRouter = router({
               rentChargeId: parsed.data.rentChargeId ?? null,
               securityDepositCents: parsed.data.securityDepositCents ?? 0,
               depositTerms: parsed.data.depositTerms ?? [],
+              renewalDepositTreatment: parsed.data.renewalDepositTreatment ?? null,
               rentDueDay: parsed.data.rentDueDay ?? 1,
               continueMonthToMonthAfterEnd: parsed.data.continueMonthToMonthAfterEnd ?? false,
               billingResponsibility: parsed.data.billingResponsibility ?? null,
@@ -662,30 +724,7 @@ export const leasesRouter = router({
                 throw new TRPCError({ code: "CONFLICT", message: "Lease draft has changed. Reload and try again." });
               }
 
-              const validation = createLeaseInputSchema.safeParse({
-                propertyId: lease.propertyId,
-                unitId: lease.unitId,
-                tenantIds: lease.tenants.map(({ tenantId }) => tenantId),
-                termType: lease.termType,
-                monthlyRentCents: lease.monthlyRentCents,
-                rentChargeId: lease.rentChargeId,
-                securityDepositCents: lease.securityDepositCents,
-                rentDueDay: lease.rentDueDay,
-                continueMonthToMonthAfterEnd: lease.continueMonthToMonthAfterEnd,
-                billingResponsibility: lease.billingResponsibility,
-                allowPartialPayments: lease.allowPartialPayments,
-                startsOn: lease.startsOn,
-                endsOn: lease.endsOn,
-                status: LeaseStatus.active,
-                tenantAllocations:
-                  lease.billingResponsibility === "individual"
-                    ? lease.tenants.map(({ tenantId, rentShareCents, depositShareCents }) => ({
-                        tenantId,
-                        rentShareCents,
-                        depositShareCents,
-                      }))
-                    : [],
-              });
+              const validation = parseLeaseDraftForFinalization(lease);
               if (!validation.success) {
                 const issue = validation.error.issues[0];
                 const field = issue?.path[0];
@@ -723,11 +762,36 @@ export const leasesRouter = router({
               if (lease.renewedFromId) {
                 if (!sourceLease)
                   throw new TRPCError({ code: "CONFLICT", message: "The source lease is unavailable." });
-                const location = requireRenewableSource(sourceLease, completeLease.startsOn);
+                const location = requireRenewableSource(sourceLease, completeLease.startsOn, today);
                 if (location.propertyId !== completeLease.propertyId || location.unitId !== completeLease.unitId) {
                   throw new TRPCError({
                     code: "CONFLICT",
                     message: "A renewal must use the source lease's property and unit.",
+                  });
+                }
+                const sourceGuidance = getRenewalDateGuidance({
+                  status: sourceLease.status,
+                  termType: sourceLease.termType,
+                  endsOn: sourceLease.endsOn,
+                  startsOn: completeLease.startsOn.toISOString().slice(0, 10),
+                  today,
+                });
+                if (sourceLease.status === LeaseStatus.notice && !input.confirmResidentsStaying) {
+                  throw new TRPCError({
+                    code: "BAD_REQUEST",
+                    message: "Confirm the residents are staying under a new lease.",
+                  });
+                }
+                if (sourceLease.status === LeaseStatus.ended && !input.confirmAgreedStartDate) {
+                  throw new TRPCError({
+                    code: "BAD_REQUEST",
+                    message: "Confirm the agreed start date for the renewal.",
+                  });
+                }
+                if (sourceGuidance.backdated && !input.confirmBackdatedCharges) {
+                  throw new TRPCError({
+                    code: "BAD_REQUEST",
+                    message: "Confirm the backdated charges before finalizing the renewal.",
                   });
                 }
                 const started = await getRenewalStart(tx, organizationId, sourceLease.id, lease.id);
@@ -750,23 +814,44 @@ export const leasesRouter = router({
               if (overlap) {
                 throw new TRPCError({ code: "CONFLICT", message: "This unit has a lease with overlapping dates." });
               }
-
-              const depositTerms = leaseDepositTermsSchema.safeParse(lease.depositTerms ?? []);
-              if (!depositTerms.success) {
-                throw new TRPCError({
-                  code: "BAD_REQUEST",
-                  message: "Lease terms: Check the security deposit details.",
+              if (sourceLease) {
+                const otherDraft = await tx.lease.findFirst({
+                  where: {
+                    organizationId,
+                    unitId: completeLease.unitId,
+                    id: { not: lease.id },
+                    status: LeaseStatus.draft,
+                    archivedAt: null,
+                  },
+                  select: { id: true },
                 });
+                if (otherDraft) {
+                  throw new TRPCError({
+                    code: "CONFLICT",
+                    message: "Resume or discard the unit’s unfinished lease first.",
+                  });
+                }
               }
-              let depositCharges;
-              try {
-                depositCharges = planLeaseDeposits({ ...completeLease, depositTerms: depositTerms.data }, today);
-              } catch (error) {
-                throw new TRPCError({
-                  code: "BAD_REQUEST",
-                  message:
-                    error instanceof Error ? `Lease terms: ${error.message}` : "Check the security deposit details.",
-                });
+
+              const isCarryOverDeposit = Boolean(sourceLease && lease.renewalDepositTreatment === "carry_over");
+              let depositCharges: ReturnType<typeof planLeaseDeposits> = [];
+              if (!isCarryOverDeposit) {
+                const depositTerms = leaseDepositTermsSchema.safeParse(lease.depositTerms ?? []);
+                if (!depositTerms.success) {
+                  throw new TRPCError({
+                    code: "BAD_REQUEST",
+                    message: "Lease terms: Check the security deposit details.",
+                  });
+                }
+                try {
+                  depositCharges = planLeaseDeposits({ ...completeLease, depositTerms: depositTerms.data }, today);
+                } catch (error) {
+                  throw new TRPCError({
+                    code: "BAD_REQUEST",
+                    message:
+                      error instanceof Error ? `Lease terms: ${error.message}` : "Check the security deposit details.",
+                  });
+                }
               }
               if (depositCharges.some(({ payment }) => payment)) {
                 await requirePermission(tx, ctx.user.role, "invoices", "edit");
@@ -777,6 +862,32 @@ export const leasesRouter = router({
                   message: "Confirm the new deposit charge before finalizing the renewal.",
                 });
               }
+              const sourceDepositInvoiceIds = sourceLease
+                ? (
+                    await tx.invoice.findMany({
+                      where: {
+                        organizationId,
+                        leaseId: sourceLease.id,
+                        isSecurityDeposit: true,
+                        status: { not: "void" },
+                      },
+                      select: { id: true },
+                      orderBy: { id: "asc" },
+                    })
+                  ).map(({ id }) => id)
+                : [];
+              const effectiveDepositTreatment: "carry_over" | "new_charge" | null = sourceLease
+                ? isCarryOverDeposit
+                  ? "carry_over"
+                  : (lease.renewalDepositTreatment ?? (depositCharges.length > 0 ? "new_charge" : null))
+                : null;
+              const renewalDepositMetadata = sourceLease
+                ? {
+                    depositTreatment: effectiveDepositTreatment,
+                    carriedDepositCents: isCarryOverDeposit ? lease.securityDepositCents : 0,
+                    sourceDepositInvoiceIds,
+                  }
+                : null;
               const currencyCode =
                 lease.currencyCode ?? sourceLease?.currencyCode ?? organization.currencyCode ?? "USD";
               const rentCharges = planCompleteLeaseRentCharges({
@@ -830,6 +941,7 @@ export const leasesRouter = router({
                   currencyCode: sourceLease ? currencyCode : undefined,
                   rentChargeId: rentChargeId ?? undefined,
                   depositTerms: [],
+                  renewalDepositTreatment: sourceLease ? effectiveDepositTreatment : undefined,
                 },
               });
               if (updated.count !== 1) {
@@ -893,6 +1005,7 @@ export const leasesRouter = router({
               if (sourceLease) {
                 await recordLeaseActivity(tx, sourceLease, ctx.user, "lease.renewal_finalized", {
                   ...renewalTerms,
+                  ...(renewalDepositMetadata ?? {}),
                   renewalId: lease.id,
                 });
               }
@@ -907,7 +1020,9 @@ export const leasesRouter = router({
                   ...invoiceSummary,
                   billingRevision: 1,
                   expectedRevision: input.expectedRevision,
-                  ...(sourceLease ? { ...renewalTerms, renewedFromId: sourceLease.id } : {}),
+                  ...(sourceLease
+                    ? { ...renewalTerms, renewedFromId: sourceLease.id, ...(renewalDepositMetadata ?? {}) }
+                    : {}),
                 },
               });
               if (status === LeaseStatus.active) {

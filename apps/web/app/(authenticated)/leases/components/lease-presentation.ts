@@ -44,18 +44,3 @@ export const leaseStatusBadges = {
     dotClassName: "bg-current",
   },
 } satisfies Record<Lease["status"], { label: string; className: string; dotClassName: string }>;
-
-export function isLeaseRenewable(lease: {
-  status: string;
-  archivedAt: Date | string | null;
-  termType: string | null;
-  endsOn: Date | string | null;
-  continueMonthToMonthAfterEnd: boolean;
-  renewal?: { id: number } | null;
-}) {
-  return (
-    !lease.archivedAt &&
-    lease.status !== "draft" &&
-    Boolean(lease.renewal || (lease.termType === "fixed" && lease.endsOn && !lease.continueMonthToMonthAfterEnd))
-  );
-}

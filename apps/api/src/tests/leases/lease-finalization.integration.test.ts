@@ -1982,7 +1982,8 @@ test(
           const loaded = await caller.leases.draftByKey({ leaseDraftKey: draft.leaseDraftKey });
           assert.equal((await db.lease.findUniqueOrThrow({ where: { id: draft.id } })).currencyCode, "CAD");
           assert.equal(loaded?.currencyCode, "CAD");
-          assert.equal(loaded?.securityDepositCents, 0);
+          assert.equal(loaded?.renewalDepositTreatment, "carry_over");
+          assert.equal(loaded?.securityDepositCents, 45_000);
           assert.deepEqual(loaded?.depositTerms, []);
           assert.deepEqual(loaded?.renewalReview?.deposit?.invoices, [
             {
@@ -2024,7 +2025,7 @@ test(
           await caller.leases.archive({ id: source.id });
           await assert.rejects(
             caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: fullRange.revision }),
-            /unarchived fixed lease/,
+            /Unarchive this lease before renewing/,
           );
           await caller.leases.reactivate({ id: source.id });
           const terms = await caller.leases.updateDraft({
@@ -2036,6 +2037,10 @@ test(
               depositTerms: [{ tenantId: null, dueOn: `${futureYear}-07-02`, payment: null }],
             },
           });
+          assert.equal(
+            (await db.lease.findUniqueOrThrow({ where: { id: draft.id } })).renewalDepositTreatment,
+            "new_charge",
+          );
           const finish = { leaseId: draft.id, expectedRevision: terms.revision };
           await assert.rejects(caller.leases.finalizeDraft(finish), /Confirm the new deposit charge/);
           assert.equal(await db.invoice.count({ where: { leaseId: draft.id } }), 0);
@@ -2075,6 +2080,73 @@ test(
           }
         },
       );
+
+      await t.test("renewal carry-over keeps the source deposit and creates no deposit invoice", async () => {
+        const db = prisma!;
+        const source = await createDraft("Carry-over renewal", futureStart, new Date(`${futureYear}-06-30`));
+        await db.lease.update({
+          where: { id: source.id },
+          data: {
+            currencyCode: "CAD",
+            securityDepositCents: 30_000,
+            depositTerms: [{ tenantId: null, dueOn: `${futureYear}-01-01`, payment: null }],
+          },
+        });
+        const finalized = await caller.leases.finalizeDraft({
+          leaseId: source.id,
+          expectedRevision: source.revision,
+        });
+        const originalDeposit = await db.invoice.findFirstOrThrow({
+          where: { leaseId: source.id, isSecurityDeposit: true },
+        });
+        await caller.invoices.recordPayment({
+          id: originalDeposit.id,
+          amountCents: 10_000,
+          paidByTenantId: tenant.id,
+          paidOn: paymentDate,
+          paymentMethod: "check",
+        });
+        const sourceInvoices = await db.invoice.findMany({
+          where: { leaseId: source.id },
+          orderBy: { id: "asc" },
+        });
+        const renewal = await caller.leaseOperations.renew({
+          id: source.id,
+          expectedRevision: finalized.revision,
+          startsOn: `${futureYear}-07-01`,
+          reason: "Residents staying and keeping their deposit",
+        });
+        const loaded = await caller.leases.draftByKey({ leaseDraftKey: renewal.leaseDraftKey });
+        assert.equal(loaded?.renewalDepositTreatment, "carry_over");
+        assert.equal(loaded?.securityDepositCents, 30_000);
+        assert.deepEqual(loaded?.depositTerms, []);
+        const updated = await caller.leases.updateDraft({
+          leaseId: renewal.id,
+          expectedRevision: 0,
+          data: { endsOn: new Date(`${futureYear}-08-31`) },
+        });
+        const carryOver = await caller.leases.finalizeDraft({
+          leaseId: renewal.id,
+          expectedRevision: updated.revision,
+        });
+        assert.equal(carryOver.status, "scheduled");
+        assert.equal(await db.invoice.count({ where: { leaseId: renewal.id, isSecurityDeposit: true } }), 0);
+        assert.deepEqual(
+          await db.invoice.findMany({ where: { leaseId: source.id }, orderBy: { id: "asc" } }),
+          sourceInvoices,
+        );
+        const sourceFinalized = await db.activityEvent.findFirstOrThrow({
+          where: {
+            subjectType: "lease",
+            subjectId: source.id,
+            action: "lease.renewal_finalized",
+          },
+        });
+        const metadata = sourceFinalized.metadata as Record<string, unknown>;
+        assert.equal(metadata.depositTreatment, "carry_over");
+        assert.equal(metadata.carriedDepositCents, 30_000);
+        assert.deepEqual(metadata.sourceDepositInvoiceIds, [originalDeposit.id]);
+      });
 
       await t.test("renewal draft creation checks the whole proposed start day", async () => {
         const db = prisma!;
@@ -2173,7 +2245,11 @@ test(
           data: { endsOn: futureEnd },
         });
         await assert.rejects(
-          caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: saved.revision }),
+          caller.leases.finalizeDraft({
+            leaseId: draft.id,
+            expectedRevision: saved.revision,
+            confirmResidentsStaying: true,
+          }),
           /Existing billing for this unit overlaps/,
         );
         assert.equal(await db.invoice.count({ where: { leaseId: draft.id } }), 0);
@@ -2183,7 +2259,13 @@ test(
           data: { startsOn: new Date(`${futureYear}-07-01`) },
         });
         assert.equal(
-          (await caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: adjusted.revision })).status,
+          (
+            await caller.leases.finalizeDraft({
+              leaseId: draft.id,
+              expectedRevision: adjusted.revision,
+              confirmResidentsStaying: true,
+            })
+          ).status,
           "scheduled",
         );
       });

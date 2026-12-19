@@ -59,6 +59,11 @@ enum LeaseBillingResponsibility {
   individual
 }
 
+enum LeaseRenewalDepositTreatment {
+  carry_over
+  new_charge
+}
+
 enum InvoiceStatus {
   open
   overdue
@@ -698,6 +703,7 @@ model Lease {
   rentChargeId                 Int?
   securityDepositCents         Int                         @default(0)
   depositTerms                 Json                        @default("[]")
+  renewalDepositTreatment      LeaseRenewalDepositTreatment?
   billingResponsibility        LeaseBillingResponsibility?
   allowPartialPayments         Boolean                     @default(true)
   rentDueDay                   Int                         @default(1)

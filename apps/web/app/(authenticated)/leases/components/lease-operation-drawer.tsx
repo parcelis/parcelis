@@ -18,10 +18,16 @@ import {
   Label,
   Textarea,
 } from "@parcelis/ui";
-import { leaseEditInputSchema, leaseRenewInputSchema, leaseTerminateInputSchema } from "@parcelis/schemas";
+import {
+  getRenewalDateGuidance,
+  leaseEditInputSchema,
+  leaseRenewInputSchema,
+  leaseTerminateInputSchema,
+} from "@parcelis/schemas";
 import { apiClient } from "@/components/api-client";
 import { LoadingState } from "@/components/loading-state";
 import { getLeaseDraftLink, getLeaseLink } from "@/lib/entity-links";
+import { formatDate } from "./lease-presentation";
 
 export type LeaseOperation = "edit" | "renew" | "terminate";
 const titles: Record<LeaseOperation, string> = {
@@ -117,6 +123,8 @@ function LeaseOperationForm({
   });
   const [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const [residentsStaying, setResidentsStaying] = useState(false);
+  const [agreedStart, setAgreedStart] = useState(false);
   const previousToday = useRef(lease.today);
   const startsOn = lease.startsOn ? new Date(lease.startsOn).toISOString().slice(0, 10) : null;
   const isCancellation = Boolean(
@@ -133,6 +141,18 @@ function LeaseOperationForm({
       ? getLeaseDraftLink(lease.renewal.leaseDraftKey)
       : getLeaseLink(lease.renewal.id)
     : null;
+  const renewGuidance =
+    operation === "renew" && !lease.renewal
+      ? getRenewalDateGuidance({
+          status: lease.status,
+          termType: lease.termType,
+          endsOn: lease.endsOn,
+          startsOn: date,
+          today: lease.today,
+        })
+      : null;
+  const isNoticeRenewal = operation === "renew" && lease.status === "notice";
+  const isEndedRenewal = operation === "renew" && lease.status === "ended";
   const endBlocked = operation === "terminate" && (Boolean(lease.renewal) || hasPendingAmendment);
   const mutation = useMutation({
     mutationFn: async () => {
@@ -148,6 +168,9 @@ function LeaseOperationForm({
         );
       } else if (operation === "renew") {
         if (lease.renewal) return lease.renewal;
+        if (renewGuidance?.blockedMessage) throw new Error(renewGuidance.blockedMessage);
+        if (isNoticeRenewal && !residentsStaying) throw new Error("Confirm the residents are staying.");
+        if (isEndedRenewal && !agreedStart) throw new Error("Confirm the agreed start date.");
         return apiClient.leaseOperations.renew.mutate(leaseRenewInputSchema.parse({ ...base, startsOn: date, reason }));
       } else {
         if (endBlocked) throw new Error("Resolve the linked renewal or pending amendment before recording the end.");
@@ -241,7 +264,11 @@ function LeaseOperationForm({
             {lease.renewal ? (
               lease.renewal.archivedAt ? (
                 <div className="flex flex-col items-start gap-3">
-                  <p>The linked renewal is archived. Unarchive it from its details before continuing.</p>
+                  <p>
+                    The linked renewal is archived
+                    {lease.renewal.archivedAt ? ` (archived on ${formatDate(lease.renewal.archivedAt)})` : ""}.
+                    Unarchive it from its details before continuing.
+                  </p>
                   <Button asChild className="min-w-40" variant="secondary">
                     <Link href={getLeaseLink(lease.renewal.id)}>Open archived renewal</Link>
                   </Button>
@@ -253,6 +280,23 @@ function LeaseOperationForm({
               )
             ) : (
               <>
+                {!lease.renewalEligibility.allowed && lease.renewalEligibility.reason ? (
+                  <p role="alert" className="text-sm text-red-700">
+                    {lease.renewalEligibility.reason}
+                  </p>
+                ) : null}
+                {isNoticeRenewal ? (
+                  <div className="rounded-md border border-parcelis-border p-4 text-sm">
+                    <p className="font-semibold text-parcelis-charcoal">Lease on notice</p>
+                    <p className="mt-1 text-parcelis-gray">
+                      {lease.termType === "fixed" ? "Fixed term" : "Month-to-month"} · Recorded final day:{" "}
+                      {formatDate(lease.endsOn)}
+                    </p>
+                  </div>
+                ) : null}
+                {isEndedRenewal ? (
+                  <p className="text-sm text-parcelis-gray">Prior lease end date: {formatDate(lease.endsOn)}</p>
+                ) : null}
                 <p className="text-sm text-parcelis-gray">
                   Review the dates, residents, and billing settings in the renewal draft before creating invoices.
                 </p>
@@ -264,9 +308,49 @@ function LeaseOperationForm({
                     required
                     disabled={pending}
                     value={date}
-                    onChange={(event) => setDate(event.target.value)}
+                    onChange={(event) => {
+                      setDate(event.target.value);
+                      setAgreedStart(false);
+                    }}
                   />
                 </div>
+                {isNoticeRenewal ? (
+                  <label className="flex items-start gap-3">
+                    <Checkbox
+                      checked={residentsStaying}
+                      disabled={pending}
+                      onCheckedChange={(value) => setResidentsStaying(value === true)}
+                    />
+                    <span>The residents are staying under a new lease.</span>
+                  </label>
+                ) : null}
+                {isEndedRenewal ? (
+                  <label className="flex items-start gap-3">
+                    <Checkbox
+                      checked={agreedStart}
+                      disabled={pending}
+                      onCheckedChange={(value) => setAgreedStart(value === true)}
+                    />
+                    <span>I confirm the agreed start date is {date ? formatDate(date) : "the selected date"}.</span>
+                  </label>
+                ) : null}
+                {renewGuidance?.blockedMessage ? (
+                  <p role="alert" className="text-sm text-red-700">
+                    {renewGuidance.blockedMessage}
+                  </p>
+                ) : null}
+                {renewGuidance?.gap ? (
+                  <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+                    The unit will be vacant from {formatDate(renewGuidance.gap.from)} through{" "}
+                    {formatDate(renewGuidance.gap.to)}.
+                  </p>
+                ) : null}
+                {renewGuidance?.backdated && renewGuidance.backdatedAllowed ? (
+                  <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+                    This start date is in the past. It creates backdated rent charges and needs billing review at
+                    finalization.
+                  </p>
+                ) : null}
                 <div>
                   <Label htmlFor={`${id}-reason`}>Renewal reason</Label>
                   <Textarea
@@ -374,7 +458,13 @@ function LeaseOperationForm({
           disabled={
             pending ||
             (operation === "terminate" && (!confirmed || endBlocked)) ||
-            (operation === "renew" && Boolean(lease.renewal?.archivedAt))
+            (operation === "renew" &&
+              (Boolean(lease.renewal?.archivedAt) ||
+                (!lease.renewal &&
+                  (!lease.renewalEligibility.allowed ||
+                    Boolean(renewGuidance?.blockedMessage) ||
+                    (isNoticeRenewal && !residentsStaying) ||
+                    (isEndedRenewal && !agreedStart)))))
           }
           type="submit"
           variant="primary"
@@ -382,7 +472,11 @@ function LeaseOperationForm({
           {pending
             ? "Saving…"
             : operation === "renew"
-              ? "Continue to renewal"
+              ? lease.renewal && !lease.renewal.archivedAt
+                ? lease.renewal.status === "draft"
+                  ? "Resume renewal draft"
+                  : "Open renewal"
+                : "Continue to renewal"
               : operation === "terminate"
                 ? "Confirm termination"
                 : "Save changes"}
