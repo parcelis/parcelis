@@ -106,6 +106,7 @@ type LeaseDraft = {
   rentChargeId: number | null;
   securityDepositCents: number | null;
   depositTerms: LeaseDepositTerms[];
+  renewalDepositTreatment: "carry_over" | "new_charge" | null;
   rentDueDay: number;
   billingResponsibility: "joint" | "individual";
   allowPartialPayments: boolean;
@@ -135,6 +136,7 @@ const initialLeaseDraft: LeaseDraft = {
   rentChargeId: null,
   securityDepositCents: null,
   depositTerms: [],
+  renewalDepositTreatment: null,
   rentDueDay: 1,
   billingResponsibility: "joint",
   allowPartialPayments: true,
@@ -198,6 +200,7 @@ function getLeaseDraftSaveData(draft: LeaseDraft, defaultRentChargeId: number | 
     rentChargeId: draft.rentChargeId ?? defaultRentChargeId,
     securityDepositCents: draft.securityDepositCents,
     depositTerms: draft.depositTerms,
+    renewalDepositTreatment: draft.renewalDepositTreatment,
     rentDueDay: draft.rentDueDay,
     billingResponsibility: draft.billingResponsibility,
     allowPartialPayments: !draft.allowPartialPayments || canSetPartialPayments ? draft.allowPartialPayments : undefined,
@@ -1224,6 +1227,127 @@ function ResidentsSelector({
   );
 }
 
+type RenewalDepositReview = {
+  securityDepositCents: number;
+  currencyCode: string | null;
+  organization: { currencyCode: string };
+  invoices: Array<{
+    id: number;
+    invoiceNumber: number;
+    amountCents: number;
+    balanceCents: number;
+    currencyCode: string;
+  }>;
+};
+
+function SourceDepositHistory({ deposit }: { deposit: RenewalDepositReview | null }) {
+  if (!deposit) {
+    return <p className="text-sm text-parcelis-gray">Source deposit details are hidden.</p>;
+  }
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <h3 className="font-semibold">Source lease deposit</h3>
+      {deposit.invoices.length ? (
+        <ul className="flex flex-col gap-2">
+          {deposit.invoices.map((invoice) => (
+            <li key={invoice.id}>
+              Invoice #{invoice.invoiceNumber} ·{" "}
+              {formatMoney(invoice.amountCents - invoice.balanceCents, invoice.currencyCode)} recorded as received ·{" "}
+              {formatMoney(invoice.balanceCents, invoice.currencyCode)} outstanding
+            </li>
+          ))}
+        </ul>
+      ) : deposit.securityDepositCents > 0 ? (
+        <p>
+          {formatMoney(
+            deposit.securityDepositCents,
+            deposit.currencyCode ?? deposit.organization.currencyCode ?? "USD",
+          )}{" "}
+          in the source terms. No open or paid deposit invoices found.
+        </p>
+      ) : (
+        <p>No deposit recorded.</p>
+      )}
+    </div>
+  );
+}
+
+function RenewalDepositSection({
+  currencyCode,
+  deposit,
+  onTreatmentChange,
+  securityDepositCents,
+  sourceDepositCents,
+  treatment,
+}: {
+  currencyCode: string;
+  deposit: RenewalDepositReview | null;
+  onTreatmentChange: (treatment: "carry_over" | "new_charge") => void;
+  securityDepositCents: number | null;
+  sourceDepositCents: number;
+  treatment: LeaseDraft["renewalDepositTreatment"];
+}) {
+  if (treatment === null && sourceDepositCents <= 0) return null;
+  const selected = treatment ?? "carry_over";
+  const carriedDepositCents = sourceDepositCents || (securityDepositCents ?? 0);
+  return (
+    <section className="flex flex-col gap-4 border-t border-parcelis-border pt-6">
+      <div>
+        <h3 className="text-lg font-semibold text-parcelis-charcoal dark:text-white">Renewal security deposit</h3>
+        <p className="mt-1 text-sm text-parcelis-gray">
+          Choose how this renewal handles the existing security deposit.
+        </p>
+      </div>
+      <SourceDepositHistory deposit={deposit} />
+      <RadioGroup
+        className="flex flex-col gap-3 md:flex-row"
+        onValueChange={(value) => onTreatmentChange(value as "carry_over" | "new_charge")}
+        value={selected}
+      >
+        <label
+          className={`flex flex-1 cursor-pointer items-start gap-3 rounded-lg border p-4 ${
+            selected === "carry_over"
+              ? "border-parcelis-green bg-parcelis-green/10"
+              : "border-parcelis-border hover:bg-parcelis-porcelain/60"
+          }`}
+        >
+          <RadioGroupItem className="mt-1" value="carry_over" />
+          <span className="flex flex-1 flex-col gap-1">
+            <span className="font-semibold text-parcelis-charcoal">Carry over the existing deposit</span>
+            <span className="text-sm leading-5 text-parcelis-gray">
+              Keep the existing deposit invoices and balances on the source lease. No new deposit invoice is created.
+            </span>
+          </span>
+        </label>
+        <label
+          className={`flex flex-1 cursor-pointer items-start gap-3 rounded-lg border p-4 ${
+            selected === "new_charge"
+              ? "border-parcelis-green bg-parcelis-green/10"
+              : "border-parcelis-border hover:bg-parcelis-porcelain/60"
+          }`}
+        >
+          <RadioGroupItem className="mt-1" value="new_charge" />
+          <span className="flex flex-1 flex-col gap-1">
+            <span className="font-semibold text-parcelis-charcoal">Create a new deposit charge</span>
+            <span className="text-sm leading-5 text-parcelis-gray">
+              Create a second deposit charge and set new deposit terms.
+            </span>
+          </span>
+        </label>
+      </RadioGroup>
+      {selected === "new_charge" ? (
+        <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+          This creates a second deposit charge. The source lease’s deposit invoices and balances stay unchanged.
+        </p>
+      ) : (
+        <p className="text-sm text-parcelis-gray">
+          {formatMoney(carriedDepositCents, currencyCode)} is carried to this lease for the record.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function SecurityDepositTerms({
   currencyCode,
   draft,
@@ -1261,10 +1385,7 @@ function SecurityDepositTerms({
           if (payment) onChange({ ...terms, payment: { ...payment, ...update } });
         };
         return (
-          <fieldset
-            className="flex flex-col gap-4 rounded-lg border border-parcelis-border p-4"
-            key={depositKey}
-          >
+          <fieldset className="flex flex-col gap-4 rounded-lg border border-parcelis-border p-4" key={depositKey}>
             <legend className="px-1 text-sm font-semibold">
               {tenantId === null ? "Shared deposit" : tenantName(tenantId)} · {formatExactAmount(amountCents)}
             </legend>
@@ -1591,11 +1712,23 @@ function LeaseTermsSelector({
         ) : null}
       </div>
       <div className="flex max-w-sm flex-col gap-2">
-        <label className="text-sm font-semibold text-parcelis-charcoal dark:text-white" htmlFor="rent-invoice-charge">Rent invoice item</label>
-        <Select id="rent-invoice-charge" value={rentChargeId ?? ""} onChange={(event) => onRentChargeChange(Number(event.target.value))}>
-          {charges.map((charge) => <option key={charge.id} value={charge.id}>{charge.name}</option>)}
+        <label className="text-sm font-semibold text-parcelis-charcoal dark:text-white" htmlFor="rent-invoice-charge">
+          Rent invoice item
+        </label>
+        <Select
+          id="rent-invoice-charge"
+          value={rentChargeId ?? ""}
+          onChange={(event) => onRentChargeChange(Number(event.target.value))}
+        >
+          {charges.map((charge) => (
+            <option key={charge.id} value={charge.id}>
+              {charge.name}
+            </option>
+          ))}
         </Select>
-        <p className="text-sm text-parcelis-gray">{charges.find((charge) => charge.id === rentChargeId)?.description || "No default description"}</p>
+        <p className="text-sm text-parcelis-gray">
+          {charges.find((charge) => charge.id === rentChargeId)?.description || "No default description"}
+        </p>
       </div>
       <div className="flex max-w-sm flex-col gap-2">
         <label className="text-sm font-semibold text-parcelis-charcoal dark:text-white" htmlFor="lease-rent-due-day">
@@ -1624,6 +1757,7 @@ function LeaseReviewPropertyAndUnit({
   allowPartialPayments,
   billingResponsibility,
   depositTerms,
+  renewalDepositTreatment,
   endsOn,
   monthlyRentCents,
   onEdit,
@@ -1641,6 +1775,7 @@ function LeaseReviewPropertyAndUnit({
   allowPartialPayments: boolean;
   billingResponsibility: LeaseDraft["billingResponsibility"];
   depositTerms: LeaseDepositTerms[];
+  renewalDepositTreatment?: LeaseDraft["renewalDepositTreatment"];
   endsOn: string;
   monthlyRentCents: number | null;
   onEdit: (stepId: "property" | "residents" | "terms") => void;
@@ -1894,7 +2029,7 @@ function LeaseReviewPropertyAndUnit({
           </div>
         </div>
       </section>
-      {deposits.length > 0 ? (
+      {deposits.length > 0 && renewalDepositTreatment !== "carry_over" ? (
         <section className="rounded-lg border border-parcelis-border dark:bg-parcelis-slate">
           <ReviewSectionHeader onEdit={() => onEdit("terms")} title="Security deposit invoices" />
           <div className="flex flex-col gap-3 p-4">
@@ -1980,7 +2115,10 @@ function NewLeasePageContent() {
         : allowPartialPayments
           ? "Allowed"
           : "Not allowed";
-  const chargesQuery = useQuery({ queryKey: queryKeys.invoices.charges, queryFn: () => apiClient.invoices.charges.query() });
+  const chargesQuery = useQuery({
+    queryKey: queryKeys.invoices.charges,
+    queryFn: () => apiClient.invoices.charges.query(),
+  });
   const defaultRentChargeId = chargesQuery.data?.find((charge) => charge.isDefault)?.id ?? null;
   const [isSelectingUnit, setIsSelectingUnit] = React.useState(false);
   const [existingUnitDraft, setExistingUnitDraft] = React.useState<{
@@ -2000,9 +2138,10 @@ function NewLeasePageContent() {
   const [renewalReason, setRenewalReason] = React.useState("");
   const [confirmedDeposit, setConfirmedDeposit] = React.useState<string | null>(null);
   const renewalDeposit =
-    renewalSourceId && (draft.securityDepositCents ?? 0) > 0
+    renewalSourceId && draft.renewalDepositTreatment !== "carry_over" && (draft.securityDepositCents ?? 0) > 0
       ? JSON.stringify([
           draftIdentity.leaseDraftKey,
+          draft.renewalDepositTreatment,
           draft.securityDepositCents,
           draft.billingResponsibility,
           draft.tenantIds,
@@ -2239,6 +2378,7 @@ function NewLeasePageContent() {
       rentChargeId: lease.rentChargeId,
       securityDepositCents: lease.securityDepositCents,
       depositTerms: depositTerms.success ? depositTerms.data : [],
+      renewalDepositTreatment: lease.renewalDepositTreatment ?? null,
       rentDueDay: lease.rentDueDay,
       billingResponsibility: lease.billingResponsibility ?? "joint",
       allowPartialPayments: lease.allowPartialPayments,
@@ -2359,7 +2499,7 @@ function NewLeasePageContent() {
   }
 
   function validateCurrentStep() {
-    if (currentIndex >= 2) {
+    if (currentIndex >= 2 && !(renewalSourceId && draft.renewalDepositTreatment === "carry_over")) {
       const timeZone = organizationQuery.data?.timeZone;
       if (!timeZone && draft.depositTerms.some(({ payment }) => payment)) {
         setStepError("Unable to verify the payment date. Reload the page and try again.");
@@ -2471,6 +2611,7 @@ function NewLeasePageContent() {
                     monthlyRentCents: draft.monthlyRentCents,
                     securityDepositCents: draft.securityDepositCents,
                     depositTerms: draft.depositTerms,
+                    renewalDepositTreatment: draft.renewalDepositTreatment,
                     ...(draft.billingResponsibility === "individual"
                       ? { tenantAllocations: synchronizeTenantAllocations(draft.tenantIds, draft.tenantAllocations) }
                       : {}),
@@ -2484,6 +2625,7 @@ function NewLeasePageContent() {
                     rentChargeId: draft.rentChargeId ?? defaultRentChargeId,
                     rentDueDay: draft.rentDueDay,
                     depositTerms: draft.depositTerms,
+                    renewalDepositTreatment: draft.renewalDepositTreatment,
                     draftStep: nextStep.id,
                   },
         });
@@ -2880,9 +3022,23 @@ function NewLeasePageContent() {
                       onMonthlyRentCentsChange={(monthlyRentCents) =>
                         setDraft((current) => ({ ...current, monthlyRentCents }))
                       }
-                      onSecurityDepositCentsChange={(securityDepositCents) =>
-                        setDraft((current) => updateDepositBilling(current, { securityDepositCents }))
-                      }
+                      onSecurityDepositCentsChange={(securityDepositCents) => {
+                        setStepError(null);
+                        setDraft((current) => {
+                          const next = updateDepositBilling(current, { securityDepositCents });
+                          if (!renewalSourceId) return next;
+                          const sourceDepositCents =
+                            renewalReview?.deposit?.securityDepositCents ?? current.securityDepositCents ?? 0;
+                          if (
+                            (current.renewalDepositTreatment === "carry_over" &&
+                              (securityDepositCents ?? 0) !== sourceDepositCents) ||
+                            (current.renewalDepositTreatment === null && (securityDepositCents ?? 0) > 0)
+                          ) {
+                            return { ...next, renewalDepositTreatment: "new_charge" };
+                          }
+                          return next;
+                        });
+                      }}
                       onTenantAllocationsChange={(tenantAllocations) =>
                         setDraft((current) => updateDepositBilling(current, { tenantAllocations }))
                       }
@@ -2941,27 +3097,72 @@ function NewLeasePageContent() {
                       termType={draft.termType}
                       unitId={draft.unitId}
                     >
-                      <SecurityDepositTerms
-                        currencyCode={currencyCode}
-                        key={loadedDraftKey}
-                        draft={draft}
-                        canRecordPayment={hasPermission(currentUserQuery.data?.permissions, "invoices", "edit")}
-                        onChange={(terms) => {
-                          setStepError(null);
-                          setDraft((current) => ({
-                            ...current,
-                            depositTerms: [
-                              ...current.depositTerms.filter((row) => row.tenantId !== terms.tenantId),
-                              terms,
-                            ],
-                          }));
-                        }}
-                      />
+                      {renewalSourceId && renewalReview ? (
+                        <RenewalDepositSection
+                          currencyCode={currencyCode}
+                          deposit={renewalReview.deposit}
+                          securityDepositCents={draft.securityDepositCents}
+                          sourceDepositCents={renewalReview.deposit?.securityDepositCents ?? 0}
+                          treatment={draft.renewalDepositTreatment}
+                          onTreatmentChange={(treatment) => {
+                            setStepError(null);
+                            setDraft((current) => {
+                              if (treatment === "carry_over") {
+                                const carriedDepositCents =
+                                  renewalReview.deposit?.securityDepositCents ?? current.securityDepositCents ?? 0;
+                                return {
+                                  ...current,
+                                  renewalDepositTreatment: "carry_over",
+                                  securityDepositCents: carriedDepositCents,
+                                  depositTerms: [],
+                                  tenantAllocations:
+                                    current.billingResponsibility === "individual"
+                                      ? createEqualTenantAllocations(
+                                          current.tenantIds,
+                                          current.monthlyRentCents,
+                                          carriedDepositCents,
+                                        )
+                                      : [],
+                                };
+                              }
+                              return { ...current, renewalDepositTreatment: "new_charge" };
+                            });
+                          }}
+                        />
+                      ) : null}
+                      {renewalSourceId && draft.renewalDepositTreatment === "carry_over" ? (
+                        <section className="flex flex-col gap-2 border-t border-parcelis-border pt-6">
+                          <h3 className="text-lg font-semibold text-parcelis-charcoal dark:text-white">
+                            Security deposits
+                          </h3>
+                          <p className="text-sm text-parcelis-gray">
+                            The existing deposit is carried over. No new deposit invoice is created.
+                          </p>
+                        </section>
+                      ) : (
+                        <SecurityDepositTerms
+                          currencyCode={currencyCode}
+                          key={loadedDraftKey}
+                          draft={draft}
+                          canRecordPayment={hasPermission(currentUserQuery.data?.permissions, "invoices", "edit")}
+                          onChange={(terms) => {
+                            setStepError(null);
+                            setDraft((current) => ({
+                              ...current,
+                              renewalDepositTreatment: current.renewalDepositTreatment ?? "new_charge",
+                              depositTerms: [
+                                ...current.depositTerms.filter((row) => row.tenantId !== terms.tenantId),
+                                terms,
+                              ],
+                            }));
+                          }}
+                        />
+                      )}
                     </LeaseTermsSelector>
                   ) : currentIndex === 3 ? (
                     <>
                       {renewalSourceId && renewalReview ? (
-                        <section className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-4 rounded-lg border border-parcelis-border p-5">
+                        <section className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-4 rounded-lg border border-parcelis-border p-5 text-left">
                           <h2 className="text-lg font-semibold">Renewal review</h2>
                           <Link className="w-fit font-medium underline" href={getLeaseLink(renewalSourceId)}>
                             Source lease #{renewalSourceId}
@@ -2979,35 +3180,17 @@ function NewLeasePageContent() {
                               />
                             </Label>
                           )}
-                          {renewalReview.deposit ? (
-                            <div className="flex flex-col gap-2 text-sm">
-                              <h3 className="font-semibold">Source lease deposit</h3>
-                              {renewalReview.deposit.invoices.length ? (
-                                <ul className="flex flex-col gap-2">
-                                  {renewalReview.deposit.invoices.map((invoice) => (
-                                    <li key={invoice.id}>
-                                      Invoice #{invoice.invoiceNumber} ·{" "}
-                                      {formatMoney(invoice.amountCents - invoice.balanceCents, invoice.currencyCode)}{" "}
-                                      recorded as received · {formatMoney(invoice.balanceCents, invoice.currencyCode)}{" "}
-                                      outstanding
-                                    </li>
-                                  ))}
-                                </ul>
-                              ) : renewalReview.deposit.securityDepositCents > 0 ? (
-                                <p>
-                                  {formatMoney(
-                                    renewalReview.deposit.securityDepositCents,
-                                    renewalReview.deposit.currencyCode ??
-                                      renewalReview.deposit.organization.currencyCode ??
-                                      "USD",
-                                  )}{" "}
-                                  in the source terms. No open or paid deposit invoices found.
-                                </p>
-                              ) : (
-                                <p>No deposit recorded.</p>
-                              )}
-                            </div>
-                          ) : null}
+                          <div className="flex flex-col gap-1 text-sm">
+                            <h3 className="font-semibold">Deposit treatment</h3>
+                            <p>
+                              {draft.renewalDepositTreatment === "carry_over"
+                                ? "Carry over the existing deposit. No new deposit invoice is created."
+                                : draft.renewalDepositTreatment === "new_charge"
+                                  ? "Create a new deposit charge. The source lease keeps its existing deposit invoices and balances."
+                                  : "No new deposit charge is planned."}
+                            </p>
+                          </div>
+                          <SourceDepositHistory deposit={renewalReview.deposit} />
                           {renewalDeposit ? (
                             <label className="flex items-start gap-3 text-sm">
                               <Checkbox
@@ -3026,6 +3209,7 @@ function NewLeasePageContent() {
                         allowPartialPayments={allowPartialPayments}
                         billingResponsibility={draft.billingResponsibility}
                         depositTerms={draft.depositTerms}
+                        renewalDepositTreatment={draft.renewalDepositTreatment}
                         endsOn={draft.endsOn}
                         monthlyRentCents={draft.monthlyRentCents}
                         onEdit={(stepId) => {

@@ -24,7 +24,7 @@ const sourceLease = {
   unitId: 3,
   monthlyRentCents: 150_000,
   rentChargeId: 4,
-  securityDepositCents: 0,
+  securityDepositCents: 25_000,
   depositTerms: [],
   billingResponsibility: "individual",
   allowPartialPayments: true,
@@ -53,10 +53,10 @@ function selected<T extends Record<string, unknown>>(row: T | undefined, select?
 }
 
 test("two concurrent renew calls create one linked draft and preserve source terms", async () => {
-  const leases: Array<Record<string, any>> = [{ ...sourceLease }];
-  const events: Array<Record<string, any>> = [];
+  const leases: Array<Record<string, unknown>> = [{ ...sourceLease }];
+  const events: Array<Record<string, unknown>> = [];
   let createAttempts = 0;
-  let createData: Record<string, any> | null = null;
+  let createData: Record<string, unknown> | null = null;
   let firstFinished = false;
   let resolveFirst!: () => void;
   const firstCommitted = new Promise<void>((resolve) => {
@@ -68,7 +68,7 @@ test("two concurrent renew calls create one linked draft and preserve source ter
     resolveFirst();
   };
 
-  const findLease = async (where: Record<string, any>, select?: Record<string, boolean>) => {
+  const findLease = async (where: Record<string, unknown>, select?: Record<string, boolean>) => {
     if (where.renewedFromId === 10) {
       return selected(
         leases.find((lease) => lease.renewedFromId === 10),
@@ -78,29 +78,33 @@ test("two concurrent renew calls create one linked draft and preserve source ter
     if (where.id === 10) return selected(leases[0], select);
     return null;
   };
-  const findEvent = async (where: Record<string, any>) =>
-    events.find(
-      (event) =>
-        event.organizationId === where.organizationId &&
-        event.subjectType === where.subjectType &&
-        event.subjectId === where.subjectId &&
-        (!where.action || event.action === where.action) &&
-        (!where.metadata || event.metadata?.renewalId === where.metadata.equals),
-    ) ?? null;
+  const findEvent = async (where: Record<string, unknown>) => {
+    const metadataEquals = (where.metadata as { equals?: unknown } | undefined)?.equals;
+    return (
+      events.find(
+        (event) =>
+          event.organizationId === where.organizationId &&
+          event.subjectType === where.subjectType &&
+          event.subjectId === where.subjectId &&
+          (!where.action || event.action === where.action) &&
+          (!where.metadata || (event.metadata as Record<string, unknown> | undefined)?.renewalId === metadataEquals),
+      ) ?? null
+    );
+  };
 
   const baseTx = () => ({
     property: { findFirstOrThrow: async () => ({ id: 2, status: "active", occupiedUnits: 1 }) },
     unit: { findFirstOrThrow: async () => ({ id: 3, archivedAt: null }) },
     tenant: { findMany: async () => [{ id: 5, archivedAt: null }] },
     lease: {
-      findFirst: async ({ where, select }: { where: Record<string, any>; select?: Record<string, boolean> }) =>
+      findFirst: async ({ where, select }: { where: Record<string, unknown>; select?: Record<string, boolean> }) =>
         findLease(where, select),
       findMany: async () => [],
       update: async ({ data }: { data: { revision?: { increment?: number } } }) => {
         leases[0]!.revision = Number(leases[0]!.revision) + (data.revision?.increment ?? 0);
         return leases[0];
       },
-      create: async ({ data, select }: { data: Record<string, any>; select?: Record<string, boolean> }) => {
+      create: async ({ data, select }: { data: Record<string, unknown>; select?: Record<string, boolean> }) => {
         createAttempts += 1;
         if (createAttempts > 1) {
           await firstCommitted;
@@ -125,14 +129,17 @@ test("two concurrent renew calls create one linked draft and preserve source ter
       },
     },
     leaseTenant: {
-      findMany: async () => [{ tenantId: 5, rentShareCents: 150_000 }],
+      findMany: async () => [{ tenantId: 5, rentShareCents: 150_000, depositShareCents: 25_000 }],
+    },
+    invoice: {
+      findMany: async () => [{ id: 70 }],
     },
     activityEvent: {
-      create: async ({ data }: { data: Record<string, any> }) => {
+      create: async ({ data }: { data: Record<string, unknown> }) => {
         events.push(data);
         return { id: events.length };
       },
-      findFirst: async ({ where }: { where: Record<string, any> }) => findEvent(where),
+      findFirst: async ({ where }: { where: Record<string, unknown> }) => findEvent(where),
     },
   });
 
@@ -172,7 +179,9 @@ test("two concurrent renew calls create one linked draft and preserve source ter
     termType: "fixed",
     startsOn: new Date("2099-07-01"),
     draftStep: "terms",
-    tenants: { create: [{ tenantId: 5, rentShareCents: 150_000, depositShareCents: 0 }] },
+    securityDepositCents: 25_000,
+    renewalDepositTreatment: "carry_over",
+    tenants: { create: [{ tenantId: 5, rentShareCents: 150_000, depositShareCents: 25_000 }] },
   });
 });
 
@@ -210,7 +219,7 @@ test("renewal retries re-read the linked draft after repeated transaction confli
       });
     },
     lease: {
-      findFirst: async ({ where, select }: { where: Record<string, any>; select?: Record<string, boolean> }) => {
+      findFirst: async ({ where, select }: { where: Record<string, unknown>; select?: Record<string, boolean> }) => {
         if (where.renewedFromId === 10) return selected({ ...linked }, select);
         if (where.id === 10) return selected({ id: 10, revision: 3 }, select);
         return null;

@@ -602,6 +602,9 @@ export const leaseDraftStepValues = ["property", "residents", "terms", "review"]
 export const leaseDraftStepSchema = z.enum(leaseDraftStepValues);
 export const leaseBillingResponsibilityValues = ["joint", "individual"] as const;
 export const leaseBillingResponsibilitySchema = z.enum(leaseBillingResponsibilityValues);
+export const leaseRenewalDepositTreatmentValues = ["carry_over", "new_charge"] as const;
+export const leaseRenewalDepositTreatmentSchema = z.enum(leaseRenewalDepositTreatmentValues);
+export type LeaseRenewalDepositTreatment = z.infer<typeof leaseRenewalDepositTreatmentSchema>;
 
 export const leaseTenantAllocationSchema = z.object({
   tenantId: idSchema,
@@ -754,6 +757,7 @@ const leaseDraftDataFieldsSchema = z.object({
   rentChargeId: idSchema.nullable().optional(),
   securityDepositCents: z.number().int().nonnegative().max(maxDatabaseInteger).nullable().optional(),
   depositTerms: leaseDepositTermsSchema.optional(),
+  renewalDepositTreatment: leaseRenewalDepositTreatmentSchema.nullable().optional(),
   rentDueDay: z.number().int().min(1).max(31).optional(),
   continueMonthToMonthAfterEnd: z.boolean().optional(),
   billingResponsibility: leaseBillingResponsibilitySchema.nullable().optional(),

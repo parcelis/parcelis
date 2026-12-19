@@ -51,6 +51,7 @@ function createDatabase(
   timeZone = "UTC",
   invoiceFailureAt?: number,
   simulateConcurrentFinalization = false,
+  sourceLease?: Record<string, unknown>,
 ) {
   const lease = { ...draft(start), ...overrides };
   let created = false;
@@ -102,8 +103,11 @@ function createDatabase(
           const eligibleStatus = ["active", "notice", "scheduled"].includes(previousStatus ?? "");
           return startsBeforeEnd && endsAfterStart && eligibleStatus ? { id: 30 } : null;
         }
-        return { ...lease, status: currentStatus, revision: created ? 5 : 4 };
+        if (where.id === lease.id) return { ...lease, status: currentStatus, revision: created ? 5 : 4 };
+        if (sourceLease && where.id === sourceLease.id) return sourceLease;
+        return null;
       },
+      findMany: async () => [],
       create: async () => {
         throw new Error("Finalization must not create another lease.");
       },
@@ -195,6 +199,11 @@ function createDatabase(
         invoiceRows.push(data);
         return { id: invoiceWrites, invoiceNumber: invoiceWrites, organizationId: 7, propertyId: 2, items: [] };
       },
+      findFirst: async () => null,
+      findMany: async ({ where }: { where: { leaseId: number; isSecurityDeposit?: boolean } }) => {
+        if (sourceLease && where.leaseId === sourceLease.id && where.isSecurityDeposit) return [{ id: 70 }];
+        return [];
+      },
       aggregate: async ({ where }: { where: Record<string, unknown> }) => {
         assert.deepEqual(where, {
           organizationId: 7,
@@ -227,7 +236,7 @@ function createDatabase(
     activityEvent: {
       findFirst: async ({ where }: { where: { organizationId: number; subjectId: number; action: string } }) => {
         assert.equal(where.organizationId, 7);
-        assert.equal(where.subjectId, 9);
+        assert.ok(where.subjectId === 9 || (sourceLease && where.subjectId === sourceLease.id));
         for (let index = activityRows.length - 1; index >= 0; index -= 1) {
           const row = activityRows[index];
           if (row?.action === where.action) return row;
@@ -557,6 +566,111 @@ test("a failed invoice write leaves the draft unchanged", async () => {
 
   assert.equal(status(), "draft");
   assert.deepEqual(counts(), { occupiedIncrements: 0, outboxWrites: 0 });
+});
+
+test("renewal carry-over skips the deposit charge and records the carried deposit", async () => {
+  const start = calendarDay(0);
+  const sourceLease = {
+    id: 20,
+    organizationId: 7,
+    propertyId: 2,
+    unitId: 3,
+    status: "notice",
+    archivedAt: null,
+    termType: "fixed",
+    startsOn: calendarDay(-30),
+    endsOn: calendarDay(-1),
+    continueMonthToMonthAfterEnd: false,
+    securityDepositCents: 25_000,
+  };
+  const { caller, invoiceRows, activityRows } = createDatabase(
+    start,
+    false,
+    {
+      renewedFromId: 20,
+      renewalDepositTreatment: "carry_over",
+      securityDepositCents: 25_000,
+      tenants: [{ tenantId: 11, rentShareCents: null, depositShareCents: 25_000 }],
+    },
+    undefined,
+    1,
+    "UTC",
+    undefined,
+    false,
+    sourceLease,
+  );
+
+  const lease = await caller.leases.finalizeDraft({
+    leaseId: 9,
+    expectedRevision: 4,
+    renewalReason: "Residents staying another term",
+  });
+
+  assert.equal(lease.status, "active");
+  assert.equal(
+    invoiceRows().some((row) => row.isSecurityDeposit === true),
+    false,
+  );
+  const sourceFinalized = activityRows().find(
+    (row) => row.action === "lease.renewal_finalized" && row.subjectId === 20,
+  );
+  const successorFinalized = activityRows().find((row) => row.action === "lease.finalized" && row.subjectId === 9);
+  for (const event of [sourceFinalized, successorFinalized]) {
+    assert.ok(event);
+    const metadata = event.metadata as Record<string, unknown>;
+    assert.equal(metadata.depositTreatment, "carry_over");
+    assert.equal(metadata.carriedDepositCents, 25_000);
+    assert.deepEqual(metadata.sourceDepositInvoiceIds, [70]);
+  }
+});
+
+test("renewal new deposit charge requires confirmation and creates a deposit invoice", async () => {
+  const start = calendarDay(0);
+  const dueOn = start.toISOString().slice(0, 10);
+  const sourceLease = {
+    id: 20,
+    organizationId: 7,
+    propertyId: 2,
+    unitId: 3,
+    status: "notice",
+    archivedAt: null,
+    termType: "fixed",
+    startsOn: calendarDay(-30),
+    endsOn: calendarDay(-1),
+    continueMonthToMonthAfterEnd: false,
+    securityDepositCents: 25_000,
+  };
+  const { caller, invoiceRows } = createDatabase(
+    start,
+    false,
+    {
+      renewedFromId: 20,
+      renewalDepositTreatment: "new_charge",
+      securityDepositCents: 5_000,
+      depositTerms: [{ tenantId: null, dueOn, payment: null }],
+      tenants: [{ tenantId: 11, rentShareCents: null, depositShareCents: null }],
+    },
+    undefined,
+    1,
+    "UTC",
+    undefined,
+    false,
+    sourceLease,
+  );
+  const input = { leaseId: 9, expectedRevision: 4, renewalReason: "New deposit terms" };
+
+  await assert.rejects(caller.leases.finalizeDraft(input), {
+    code: "BAD_REQUEST",
+    message: /Confirm the new deposit charge/,
+  });
+  await caller.leases.finalizeDraft({ ...input, confirmRenewalDeposit: true });
+  assert.equal(
+    invoiceRows()
+      .filter((row) => row.isSecurityDeposit === true)
+      .map((row) => row.sourceKey)
+      .join(","),
+    "deposit:joint",
+  );
 });
 
 test("a concurrent invoice identity conflict rereads the finalized lease", async () => {

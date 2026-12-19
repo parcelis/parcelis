@@ -272,9 +272,16 @@ export async function createRenewalDraft(
             });
           }
 
+          const sourceDepositInvoices = await tx.invoice.findMany({
+            where: { organizationId, leaseId: source.id, isSecurityDeposit: true, status: { not: "void" } },
+            select: { id: true },
+            orderBy: { id: "asc" },
+          });
+          const renewalDepositTreatment =
+            source.securityDepositCents > 0 || sourceDepositInvoices.length > 0 ? "carry_over" : null;
           const residents = await tx.leaseTenant.findMany({
             where: { organizationId, leaseId: source.id, tenant: { archivedAt: null }, ...leaseRosterWhere(startsOn) },
-            select: { tenantId: true, rentShareCents: true },
+            select: { tenantId: true, rentShareCents: true, depositShareCents: true },
           });
           await requireLeaseResidents(
             tx,
@@ -295,7 +302,15 @@ export async function createRenewalDraft(
               termType: source.termType,
               startsOn: input.startsOn,
               draftStep: "terms",
-              tenants: { create: residents.map((resident) => ({ ...resident, depositShareCents: 0 })) },
+              securityDepositCents: renewalDepositTreatment === "carry_over" ? source.securityDepositCents : 0,
+              renewalDepositTreatment,
+              tenants: {
+                create: residents.map((resident) => ({
+                  tenantId: resident.tenantId,
+                  rentShareCents: resident.rentShareCents,
+                  depositShareCents: resident.depositShareCents ?? 0,
+                })),
+              },
             },
             select: { id: true, leaseDraftKey: true, status: true, archivedAt: true },
           });
