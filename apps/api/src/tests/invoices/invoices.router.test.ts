@@ -3,7 +3,8 @@ import test from "node:test";
 import { TRPCError } from "@trpc/server";
 import { Prisma } from "@parcelis/db";
 import { leaseRosterWhere } from "../../leases/lease-amendments";
-import { appRouter, getMonthlyDueDate } from "../../router/app.router";
+import { appRouter } from "../../router/app.router";
+import { getMonthlyDueDate } from "../../leases/lease-schedules";
 import type { Context } from "../../router/context";
 
 function createCaller(prisma: unknown) {
