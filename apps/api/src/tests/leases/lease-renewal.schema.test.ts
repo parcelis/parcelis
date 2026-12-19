@@ -151,6 +151,23 @@ test("backdated renewal guidance uses the organization calendar date at timezone
   assert.equal(tokyo.blockedMessage, null);
 });
 
+test("server renewal source validation rejects invalid source dates", () => {
+  const reversed = {
+    ...baseLease,
+    startsOn: new Date("2026-07-01"),
+    endsOn: new Date("2026-06-30"),
+  } as unknown as Lease;
+  assert.throws(
+    () => requireRenewableSource(reversed, new Date("2026-07-01"), "2026-06-01"),
+    /source lease dates are invalid/,
+  );
+  const missingStart = { ...baseLease, startsOn: null } as unknown as Lease;
+  assert.throws(
+    () => requireRenewableSource(missingStart, new Date("2026-07-01"), "2026-06-01"),
+    /source lease dates are invalid/,
+  );
+});
+
 test("server renewal source validation rejects a start before the source end date", () => {
   const source = {
     ...baseLease,

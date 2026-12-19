@@ -50,6 +50,9 @@ export function requireRenewableSource(source: Lease, startsOn: Date, today: str
       message: eligibility.reason ?? "This lease cannot be renewed.",
     });
   }
+  if (!source.startsOn || dateOnly(source.startsOn) > dateOnly(source.endsOn!)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "The source lease dates are invalid." });
+  }
   const guidance = getRenewalDateGuidance({
     status: source.status,
     termType: source.termType,
@@ -110,6 +113,50 @@ export async function getRenewalStart(
   });
   const metadata = event?.metadata;
   return metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata : null;
+}
+
+type LinkedRenewal = {
+  id: number;
+  leaseDraftKey: string;
+  status: LeaseStatus;
+  archivedAt: Date | null;
+  startsOn: Date | null;
+};
+
+async function resolveLinkedRenewal(
+  db: Prisma.TransactionClient,
+  organizationId: number,
+  source: { id: number; revision: number },
+  linked: LinkedRenewal,
+  input: LeaseRenewInput,
+) {
+  if (linked.archivedAt) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Unarchive the linked renewal from its lease details before continuing.",
+    });
+  }
+  const started = await getRenewalStart(db, organizationId, source.id, linked.id);
+  const { startsOn: linkedStartsOn, ...renewal } = linked;
+  const exactRetry =
+    started?.startsOn === dateOnly(input.startsOn) &&
+    started.reason === input.reason &&
+    started.expectedRevision === input.expectedRevision;
+  // Legacy drafts collect their missing reason at finalization.
+  const legacyDraftResume =
+    started?.renewalId === linked.id &&
+    started.startsOn === undefined &&
+    started.reason === undefined &&
+    started.expectedRevision === undefined &&
+    linked.status === LeaseStatus.draft &&
+    input.expectedRevision === source.revision &&
+    linkedStartsOn !== null &&
+    dateOnly(linkedStartsOn) === dateOnly(input.startsOn);
+  if (exactRetry || legacyDraftResume) return renewal;
+  throw new TRPCError({
+    code: "CONFLICT",
+    message: "A linked renewal already exists. Reload the lease and open it to continue.",
+  });
 }
 
 export async function getRenewalReview(
@@ -190,35 +237,7 @@ export async function createRenewalDraft(
             where: { organizationId, renewedFromId: source.id },
             select: { id: true, leaseDraftKey: true, status: true, archivedAt: true, startsOn: true },
           });
-          if (linked) {
-            if (linked.archivedAt) {
-              throw new TRPCError({
-                code: "BAD_REQUEST",
-                message: "Unarchive the linked renewal from its lease details before continuing.",
-              });
-            }
-            const started = await getRenewalStart(tx, organizationId, source.id, linked.id);
-            const { startsOn: linkedStartsOn, ...renewal } = linked;
-            const exactRetry =
-              started?.startsOn === startsOn &&
-              started.reason === input.reason &&
-              started.expectedRevision === input.expectedRevision;
-            // Legacy drafts collect their missing reason at finalization.
-            const legacyDraftResume =
-              started?.renewalId === linked.id &&
-              started.startsOn === undefined &&
-              started.reason === undefined &&
-              started.expectedRevision === undefined &&
-              linked.status === LeaseStatus.draft &&
-              input.expectedRevision === source.revision &&
-              linkedStartsOn !== null &&
-              dateOnly(linkedStartsOn) === startsOn;
-            if (exactRetry || legacyDraftResume) return renewal;
-            throw new TRPCError({
-              code: "CONFLICT",
-              message: "A linked renewal already exists. Reload the lease and open it to continue.",
-            });
-          }
+          if (linked) return resolveLinkedRenewal(tx, organizationId, source, linked, input);
           if (source.revision !== input.expectedRevision) {
             throw new TRPCError({
               code: "CONFLICT",
@@ -302,6 +321,18 @@ export async function createRenewalDraft(
       )
         throw error;
     }
+  }
+  const linked = await prisma.lease.findFirst({
+    where: { organizationId, renewedFromId: input.id },
+    select: { id: true, leaseDraftKey: true, status: true, archivedAt: true, startsOn: true },
+  });
+  if (linked) {
+    const source = await prisma.lease.findFirst({
+      where: { id: input.id, organizationId },
+      select: { id: true, revision: true },
+    });
+    if (!source) throw new TRPCError({ code: "NOT_FOUND", message: "Lease not found." });
+    return resolveLinkedRenewal(prisma, organizationId, source, linked, input);
   }
   throw new TRPCError({ code: "CONFLICT", message: "The lease or its reservations changed. Reload and try again." });
 }
