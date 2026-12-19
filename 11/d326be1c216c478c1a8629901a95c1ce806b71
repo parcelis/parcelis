@@ -1,0 +1,18 @@
+apps/api/src/router/app.router.ts
+  h_a5ff85794783c2 1-23,26-27,34-38,44-56,58-59
+apps/api/src/router/leases.router.ts
+  h_a5ff85794783c2 30-44,165-167,169,175-201,217-218,286,653,655,719-722,724-727,730,733-751,774-781,794-796,830,886-898,905-911
+apps/api/src/router/tenants.router.ts
+  h_a5ff85794783c2 527
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11d326be1c216c478c1a8629901a95c1ce806b71",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
