@@ -1,0 +1,26 @@
+apps/web/app/(authenticated)/leases/[id]/page.tsx
+  h_a5ff85794783c2 255-262,341,343,390,392
+apps/api/src/tests/leases/lease-renewal.schema.test.ts
+  h_a5ff85794783c2 80,84,90-95
+apps/api/src/tests/leases/lease-draft.router.test.ts
+  h_a5ff85794783c2 679-715
+packages/schemas/src/lease-renewal.ts
+  h_a5ff85794783c2 107-116,118-123,125
+apps/web/app/(authenticated)/leases/components/lease-workflow-menu.tsx
+  h_a5ff85794783c2 125-129,133-137
+apps/web/app/(authenticated)/leases/new/page.tsx
+  h_a5ff85794783c2 1386,3517,3519
+apps/api/src/leases/lease-renewals.ts
+  h_a5ff85794783c2 394,396,408-414
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9edaf46148ee2342f406c35d7f19333e3555430",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
