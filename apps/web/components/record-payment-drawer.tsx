@@ -68,7 +68,7 @@ export function RecordPaymentDrawer({
   const dirty = snapshot !== "" && snapshot !== JSON.stringify(entries);
   const paymentTotalCents = entries.reduce((total, entry) => total + toCents(entry.amount), 0);
   const paymentTotalExceedsBalance = paymentTotalCents > invoice.balanceCents;
-  const hasMissingPayer = entries.some((entry) => !entry.tenantId);
+  const hasMissingPayer = payerTenants.length === 0 || entries.some((entry) => !entry.tenantId);
   const payment = useMutation({
     mutationFn: () =>
       apiClient.invoices.recordPayments.mutate({
