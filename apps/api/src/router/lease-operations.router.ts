@@ -11,7 +11,7 @@ import { TRPCError } from "@trpc/server";
 import { hasRecordedLeaseEnd, recordLeaseActivity } from "../leases/lease-activity";
 import { recordLeaseEndDate } from "../leases/lease-end-date";
 import { leaseOverlapWhere } from "../leases/lease-amendments";
-import { createRenewalDraft } from "../leases/lease-renewals";
+import { createRenewalDraft, getLeaseRenewalEligibility } from "../leases/lease-renewals";
 import { resolveLeasePartialPayments } from "../leases/partial-payments";
 import { getRolePermissions, requirePermission } from "../modules/permissions";
 import { organizationProcedure, router } from "./trpc";
@@ -54,6 +54,7 @@ export const leaseOperationsRouter = router({
       ]);
       return {
         ...lease,
+        renewalEligibility: await getLeaseRenewalEligibility(ctx.prisma, ctx.organization.organizationId, lease),
         today: getCalendarDate(new Date(), ctx.organization.organization.timeZone),
         hasRecordedEnd: await hasRecordedLeaseEnd(ctx.prisma, lease),
         organizationAllowsPartialPayments: ctx.organization.organization.allowPartialPayments,

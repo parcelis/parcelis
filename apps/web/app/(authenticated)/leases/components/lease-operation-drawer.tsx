@@ -253,6 +253,11 @@ function LeaseOperationForm({
               )
             ) : (
               <>
+                {!lease.renewalEligibility.allowed && lease.renewalEligibility.reason ? (
+                  <p role="alert" className="text-sm text-red-700">
+                    {lease.renewalEligibility.reason}
+                  </p>
+                ) : null}
                 <p className="text-sm text-parcelis-gray">
                   Review the dates, residents, and billing settings in the renewal draft before creating invoices.
                 </p>
@@ -374,7 +379,8 @@ function LeaseOperationForm({
           disabled={
             pending ||
             (operation === "terminate" && (!confirmed || endBlocked)) ||
-            (operation === "renew" && Boolean(lease.renewal?.archivedAt))
+            (operation === "renew" && Boolean(lease.renewal?.archivedAt)) ||
+            (operation === "renew" && !lease.renewal && !lease.renewalEligibility.allowed)
           }
           type="submit"
           variant="primary"

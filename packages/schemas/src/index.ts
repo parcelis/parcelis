@@ -11,6 +11,7 @@ export function isApplicationResource(resource: string) {
 }
 
 export * from "./lease-rent-schedule.ts";
+export * from "./lease-renewal.ts";
 export * from "./invoice-charge-description.ts";
 export * from "./invoice-payment-history.ts";
 

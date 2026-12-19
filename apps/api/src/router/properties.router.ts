@@ -1,5 +1,6 @@
 import {
   getReceivableStatus,
+  getRenewalEligibility,
   summarizeInvoiceBalances,
   createPropertyInputSchema,
   propertyByIdInputSchema,
@@ -40,6 +41,16 @@ import { apiPermissionProcedure } from "./procedures";
 
 const unitStatuses: Array<"vacant" | LeaseStatus> = ["vacant", ...Object.values(LeaseStatus)];
 
+function getUnitsWithDrafts(
+  leases: ReadonlyArray<{ unitId: number | null; status: LeaseStatus; archivedAt: Date | null }>,
+) {
+  return new Set(
+    leases
+      .filter((lease) => lease.status === LeaseStatus.draft && lease.archivedAt === null && lease.unitId !== null)
+      .map((lease) => lease.unitId as number),
+  );
+}
+
 export const propertiesRouter = router({
   /** Lists properties with units, lease metrics, and maintenance metrics. */
   list: apiPermissionProcedure("properties", "view").query(async ({ ctx }) => {
@@ -63,7 +74,7 @@ export const propertiesRouter = router({
             endsOn: true,
             termType: true,
             continueMonthToMonthAfterEnd: true,
-            renewal: { select: { id: true } },
+            renewal: { select: { id: true, status: true, leaseDraftKey: true, archivedAt: true } },
             status: true,
             unitId: true,
             unit: { select: { name: true } },
@@ -136,6 +147,7 @@ export const propertiesRouter = router({
     );
     return Promise.all(
       properties.map(async (property) => {
+        const unitsWithDrafts = getUnitsWithDrafts(property.leases);
         const leaseProjections = property.leases.map((lease) => {
           const {
             tenants: _tenants,
@@ -145,6 +157,14 @@ export const propertiesRouter = router({
             ...leaseData
           } = lease;
           const before = pendingTerms.get(lease.id);
+          const effectiveLease = {
+            ...lease,
+            propertyId: property.id,
+            endsOn: before ? (before.endsOn ? new Date(before.endsOn) : null) : lease.endsOn,
+          };
+          const renewalEligibility = getRenewalEligibility(effectiveLease, {
+            hasUnitDraft: lease.unitId != null && unitsWithDrafts.has(lease.unitId),
+          });
           const invoices = savedInvoices.map((invoice) => ({
             ...invoice,
             status: getReceivableStatus(invoice, billingDate),
@@ -156,6 +176,7 @@ export const propertiesRouter = router({
             .map(({ tenant }) => tenant);
           const common = {
             ...leaseData,
+            renewalEligibility,
             ...(before && {
               monthlyRentCents: before.monthlyRentCents,
               endsOn: before.endsOn ? new Date(before.endsOn) : null,
@@ -247,6 +268,7 @@ export const propertiesRouter = router({
                 },
               },
               unit: true,
+              renewal: { select: { id: true, status: true, leaseDraftKey: true, archivedAt: true } },
               invoices: {
                 select: {
                   id: true,
@@ -289,6 +311,7 @@ export const propertiesRouter = router({
 
       const { units: rawUnits, leases: rawLeases, ...propertyData } = property;
       const { actualUnitCount, occupiedUnitIds } = getPropertyUnitMetrics(rawUnits, rawLeases);
+      const unitsWithDrafts = getUnitsWithDrafts(rawLeases);
       const canViewOccupancy = permissions.units.view && permissions.leases.view;
       const pendingTerms = await loadPendingLeaseTerms(
         ctx.prisma,
@@ -299,6 +322,13 @@ export const propertiesRouter = router({
       const leaseProjections = rawLeases.map((lease) => {
         const { tenants: _tenants, unit: _unit, invoices: savedInvoices, ...leaseData } = lease;
         const before = pendingTerms.get(lease.id);
+        const effectiveLease = {
+          ...lease,
+          endsOn: before ? (before.endsOn ? new Date(before.endsOn) : null) : lease.endsOn,
+        };
+        const renewalEligibility = getRenewalEligibility(effectiveLease, {
+          hasUnitDraft: lease.unitId != null && unitsWithDrafts.has(lease.unitId),
+        });
         const invoices = savedInvoices.map((invoice) => ({
           ...invoice,
           status: getReceivableStatus(invoice, billingDate),
@@ -312,6 +342,7 @@ export const propertiesRouter = router({
           .map(({ tenant }) => tenant);
         const common = {
           ...leaseData,
+          renewalEligibility,
           ...(before && {
             monthlyRentCents: before.monthlyRentCents,
             endsOn: before.endsOn ? new Date(before.endsOn) : null,

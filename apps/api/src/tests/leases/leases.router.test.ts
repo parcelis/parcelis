@@ -550,6 +550,93 @@ for (const code of ["P2034", "P2025"] as const) {
   });
 }
 
+test("property rows return shared renewal eligibility for notice and ended leases", async () => {
+  const makeLease = (id: number, status: "notice" | "ended") => ({
+    id,
+    propertyId: 1,
+    unitId: id,
+    archivedAt: null,
+    status,
+    termType: "fixed",
+    startsOn: new Date("2025-01-01"),
+    endsOn: new Date("2025-12-31"),
+    continueMonthToMonthAfterEnd: false,
+    renewal: null,
+    monthlyRentCents: 100_000,
+    amendmentEffectiveOn: null,
+    unit: { name: String(id) },
+    tenants: [],
+    invoices: [],
+  });
+  const leases = [makeLease(1, "notice"), makeLease(2, "ended")];
+  const property = {
+    id: 1,
+    legacyNotes: null,
+    imageObjectKey: null,
+    units: leases.map(({ unitId, unit }) => ({
+      id: unitId,
+      name: unit.name,
+      archivedAt: null,
+      bathrooms: null,
+      amenities: [],
+      utilities: [],
+    })),
+    maintenanceTickets: [],
+    leases,
+  };
+  const caller = createCaller({
+    property: {
+      findMany: async () => [property],
+      findFirst: async () => property,
+    },
+    invoice: { updateMany: async () => ({ count: 0 }) },
+  });
+  for (const result of [(await caller.properties.list())[0]!, (await caller.properties.byId({ id: 1 }))!]) {
+    assert.deepEqual(
+      result.leases.map((lease) => lease.renewalEligibility),
+      [{ allowed: true }, { allowed: true }],
+    );
+  }
+});
+
+test("lease details return shared renewal eligibility for notice and ended leases", async () => {
+  for (const status of ["notice", "ended"] as const) {
+    const id = status === "notice" ? 9 : 10;
+    const lease = {
+      id,
+      status,
+      archivedAt: null,
+      termType: "fixed",
+      startsOn: new Date("2025-01-01"),
+      endsOn: new Date("2025-12-31"),
+      continueMonthToMonthAfterEnd: false,
+      propertyId: 2,
+      unitId: 3,
+      currencyCode: null,
+      amendmentEffectiveOn: null,
+      renewedFromId: null,
+      renewal: null,
+      draftStep: null,
+      revision: 1,
+      monthlyRentCents: 100_000,
+      rentChargeId: null,
+      rentDueDay: 1,
+      billingResponsibility: null,
+      securityDepositCents: 0,
+      property: { id: 2, name: "Example" },
+      unit: { id: 3, name: "1A" },
+      tenants: [],
+    };
+    const caller = createCaller({
+      lease: {
+        findFirst: async ({ where }: { where: { id?: number; organizationId?: number; status?: string } }) =>
+          where.id === id && where.status === undefined ? lease : null,
+      },
+    });
+    assert.deepEqual((await caller.leases.byId({ id }))?.renewalEligibility, { allowed: true });
+  }
+});
+
 test("archiving hides leases from property collections while preserving history and metrics", async () => {
   const leases = ["active", "notice", "ended"].map((status, index) => ({
     id: index + 1,

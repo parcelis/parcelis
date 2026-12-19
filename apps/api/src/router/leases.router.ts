@@ -36,6 +36,7 @@ import {
   redactLeaseEventInvoices,
 } from "../leases/lease-activity";
 import {
+  getLeaseRenewalEligibility,
   getRenewalReview,
   getRenewalStart,
   hasRenewalOverlap,
@@ -215,6 +216,8 @@ export const leasesRouter = router({
           termType: true,
           continueMonthToMonthAfterEnd: true,
           renewedFromId: true,
+          propertyId: true,
+          unitId: true,
           renewal: { select: { id: true, status: true, archivedAt: true, leaseDraftKey: true } },
           draftStep: true,
           revision: true,
@@ -241,9 +244,18 @@ export const leasesRouter = router({
       });
       if (!lease) return null;
       const roster = lease.tenants;
+      const before = (await loadPendingLeaseTerms(ctx.prisma, organizationId, new Date(billingDate), [lease])).get(
+        lease.id,
+      );
+      const effectiveLease = {
+        ...lease,
+        endsOn: before ? (before.endsOn ? new Date(before.endsOn) : null) : lease.endsOn,
+      };
+      const renewalEligibility = await getLeaseRenewalEligibility(ctx.prisma, organizationId, effectiveLease);
       const current = {
         ...lease,
         currencyCode: lease.currencyCode ?? organization.currencyCode ?? "USD",
+        renewalEligibility,
         tenants: roster.map(({ tenant }) => tenant),
         tenantAllocations: roster.flatMap(({ tenant, rentShareCents, depositShareCents }) =>
           rentShareCents === null
@@ -252,9 +264,6 @@ export const leasesRouter = router({
         ),
         hasPendingAmendment: false,
       };
-      const before = (await loadPendingLeaseTerms(ctx.prisma, organizationId, new Date(billingDate), [lease])).get(
-        lease.id,
-      );
       if (!before) return current;
       return {
         ...current,

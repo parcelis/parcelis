@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { EllipsisVertical, Eye, Pencil, RefreshCw, StickyNote, UserRoundCog, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button, DropdownMenuItem, DropdownMenuSeparator } from "@parcelis/ui";
+import type { RenewalEligibility } from "@parcelis/schemas";
 import { apiClient, queryKeys } from "@/components/api-client";
 import { EntityLifecycleControls } from "@/components/entity-lifecycle-controls";
 import { LeaseTenantAmendmentDrawer } from "@/components/lease-amendment-drawer";
@@ -13,7 +14,6 @@ import { NotesDrawer } from "@/components/notes-drawer";
 import { hasPermission } from "@/components/property-access";
 import { getLeaseDraftLink, getLeaseLink } from "@/lib/entity-links";
 import { LeaseOperationDrawer, type LeaseOperation } from "./lease-operation-drawer";
-import { isLeaseRenewable } from "./lease-presentation";
 
 export function LeaseWorkflowMenu({
   lease,
@@ -21,7 +21,13 @@ export function LeaseWorkflowMenu({
   showView = true,
   children,
 }: {
-  lease: Parameters<typeof isLeaseRenewable>[0] & { id: number; hasInvoices?: boolean };
+  lease: {
+    id: number;
+    archivedAt: Date | string | null;
+    status: string;
+    renewalEligibility: RenewalEligibility;
+    hasInvoices?: boolean;
+  };
   draftKey?: string;
   showView?: boolean;
   children?: ReactNode;
@@ -39,6 +45,8 @@ export function LeaseWorkflowMenu({
   const canAmendTenants =
     canEdit && hasPermission(permissions, "invoices", "view") && hasPermission(permissions, "invoices", "edit");
   const mutable = !lease.archivedAt && lease.status !== "draft" && lease.status !== "ended";
+  const { renewalEligibility } = lease;
+  const linkedRenewal = renewalEligibility.linkedRenewal;
   async function refresh() {
     await Promise.all(
       ["leases", "properties", "tenants", "invoices"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
@@ -110,10 +118,34 @@ export function LeaseWorkflowMenu({
           </DropdownMenuItem>
         ) : null}
         {canRenew && lease.status !== "draft" ? (
-          <DropdownMenuItem disabled={!isLeaseRenewable(lease)} onSelect={() => setOperation("renew")}>
-            <RefreshCw className="h-4 w-4 text-parcelis-green" />
-            Renew Lease
-          </DropdownMenuItem>
+          linkedRenewal ? (
+            <DropdownMenuItem asChild>
+              <Link
+                href={
+                  linkedRenewal.status === "draft"
+                    ? getLeaseDraftLink(linkedRenewal.leaseDraftKey)
+                    : getLeaseLink(linkedRenewal.id)
+                }
+              >
+                <RefreshCw className="h-4 w-4 text-parcelis-green" />
+                {linkedRenewal.status === "draft" ? "Resume renewal draft" : "Open renewal"}
+              </Link>
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem
+              disabled={!renewalEligibility.allowed}
+              onSelect={() => setOperation("renew")}
+              title={renewalEligibility.reason}
+            >
+              <RefreshCw className="h-4 w-4 text-parcelis-green" />
+              <span className="flex flex-col">
+                <span>Renew Lease</span>
+                {!renewalEligibility.allowed && renewalEligibility.reason ? (
+                  <span className="text-xs font-normal text-parcelis-gray">{renewalEligibility.reason}</span>
+                ) : null}
+              </span>
+            </DropdownMenuItem>
+          )
         ) : null}
         {canEdit && lease.status !== "draft" && hasPermission(permissions, "tenants", "view") ? (
           <DropdownMenuItem disabled={!mutable || !canAmendTenants} onSelect={() => setTenantsOpen(true)}>

@@ -1,5 +1,10 @@
 import { ActivitySubjectType, LeaseStatus, Prisma, type Lease, type PrismaClient } from "@parcelis/db";
-import type { LeaseRenewInput, MonthlyRentChargePlan } from "@parcelis/schemas";
+import {
+  getRenewalEligibility,
+  type LeaseRenewalEligibilityInput,
+  type LeaseRenewInput,
+  type MonthlyRentChargePlan,
+} from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { recordLeaseActivity } from "./lease-activity";
 import {
@@ -14,27 +19,40 @@ export const renewalStartedAction = "lease.renewal_started";
 
 const dateOnly = (date: Date) => date.toISOString().slice(0, 10);
 
+export async function getLeaseRenewalEligibility(
+  prisma: Pick<PrismaClient, "lease">,
+  organizationId: number,
+  lease: LeaseRenewalEligibilityInput,
+  options: { hasOverlap?: boolean } = {},
+) {
+  const unitDraft =
+    lease.id != null && lease.unitId != null
+      ? await prisma.lease.findFirst({
+          where: {
+            organizationId,
+            unitId: lease.unitId,
+            id: { not: lease.id },
+            status: LeaseStatus.draft,
+            archivedAt: null,
+          },
+          select: { id: true },
+        })
+      : null;
+  return getRenewalEligibility(lease, { hasUnitDraft: Boolean(unitDraft), hasOverlap: options.hasOverlap });
+}
+
 export function requireRenewableSource(source: Lease, startsOn: Date) {
-  if (
-    source.archivedAt ||
-    source.status === LeaseStatus.draft ||
-    source.termType !== "fixed" ||
-    !source.endsOn ||
-    source.continueMonthToMonthAfterEnd ||
-    (source.startsOn && dateOnly(source.endsOn) < dateOnly(source.startsOn))
-  ) {
+  const eligibility = getRenewalEligibility(source);
+  if (!eligibility.allowed) {
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: "Choose a finalized, unarchived fixed lease with a hard end date.",
+      message: eligibility.reason ?? "This lease cannot be renewed.",
     });
   }
-  if (dateOnly(startsOn) <= dateOnly(source.endsOn)) {
+  if (dateOnly(startsOn) <= dateOnly(source.endsOn!)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "The renewal must start after the existing lease ends." });
   }
-  if (source.propertyId === null || source.unitId === null) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "A renewal requires a property and unit." });
-  }
-  return { propertyId: source.propertyId, unitId: source.unitId };
+  return { propertyId: source.propertyId!, unitId: source.unitId! };
 }
 
 export async function hasRenewalOverlap(
@@ -208,20 +226,23 @@ export async function createRenewalDraft(
             input.startsOn,
             source.id,
           );
-          if (reserved)
-            throw new TRPCError({
-              code: "CONFLICT",
-              message: "This unit already has a lease on the proposed start date.",
-            });
           const otherDraft = await tx.lease.findFirst({
             where: { organizationId, unitId: location.unitId, status: LeaseStatus.draft, archivedAt: null },
             select: { id: true },
           });
-          if (otherDraft)
+          const eligibility = getRenewalEligibility(source, {
+            hasUnitDraft: Boolean(otherDraft),
+            hasOverlap: reserved,
+          });
+          if (!eligibility.allowed) {
             throw new TRPCError({
-              code: "CONFLICT",
-              message: "This unit already has an unfinished lease. Resolve it before starting a renewal.",
+              code:
+                eligibility.reasonCode === "unit_draft" || eligibility.reasonCode === "overlapping_lease"
+                  ? "CONFLICT"
+                  : "BAD_REQUEST",
+              message: eligibility.reason ?? "This lease cannot be renewed.",
             });
+          }
 
           const residents = await tx.leaseTenant.findMany({
             where: { organizationId, leaseId: source.id, tenant: { archivedAt: null }, ...leaseRosterWhere(startsOn) },

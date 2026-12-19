@@ -2024,7 +2024,7 @@ test(
           await caller.leases.archive({ id: source.id });
           await assert.rejects(
             caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: fullRange.revision }),
-            /unarchived fixed lease/,
+            /Unarchive this lease before renewing/,
           );
           await caller.leases.reactivate({ id: source.id });
           const terms = await caller.leases.updateDraft({
