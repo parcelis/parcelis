@@ -1,0 +1,14 @@
+apps/api/src/tests/leases/lease-finalization.router.test.ts
+  h_a5ff85794783c2 231-235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "354c1a6b3ba990e69b923a03eec6a8a888064c85",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
