@@ -1,0 +1,38 @@
+apps/api/src/leases/lease-renewals.ts
+  h_a5ff85794783c2 2-7,22-43,45-46,49,52,55,233-237,239-243,245
+apps/api/src/router/lease-operations.router.ts
+  h_a5ff85794783c2 14,57
+apps/api/src/router/leases.router.ts
+  h_a5ff85794783c2 39,219-220,247-254,258
+apps/api/src/router/properties.router.ts
+  h_a5ff85794783c2 3,44-53,77,150,160-167,179,271,314,325-331,345
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  h_a5ff85794783c2 2027
+apps/api/src/tests/leases/lease-renewal.schema.test.ts
+  h_a5ff85794783c2 1-88
+apps/api/src/tests/leases/leases.router.test.ts
+  h_a5ff85794783c2 553-639
+apps/api/src/tests/permissions/permissions.router.test.ts
+  h_a5ff85794783c2 390-394
+apps/web/app/(authenticated)/leases/[id]/page.tsx
+  h_a5ff85794783c2 34-40,253-254,327-355,386-413,519-521,585-588,676
+apps/web/app/(authenticated)/leases/components/lease-operation-drawer.tsx
+  h_a5ff85794783c2 256-260,382-383
+apps/web/app/(authenticated)/leases/components/lease-workflow-menu.tsx
+  h_a5ff85794783c2 9,24-30,48-49,121-148
+packages/schemas/src/index.ts
+  h_a5ff85794783c2 14
+packages/schemas/src/lease-renewal.ts
+  h_a5ff85794783c2 1-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7818caa8fa813ca2540a2e8c247749193177d341",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
