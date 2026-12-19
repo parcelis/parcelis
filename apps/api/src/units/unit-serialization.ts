@@ -35,9 +35,9 @@ export function getUnitUpdateData(unitDetails: UnitDetailsInput) {
     name: unitDetails.name,
     marketRateCents: unitDetails.marketRateCents,
     unitType: formatUnitType(unitDetails.unitType),
-    bedrooms: unitDetails.bedrooms ?? null,
-    bathrooms: unitDetails.bathrooms ?? null,
-    squareFeet: unitDetails.squareFeet ?? null,
+    bedrooms: unitDetails.bedrooms,
+    bathrooms: unitDetails.bathrooms,
+    squareFeet: unitDetails.squareFeet,
     utilities: {
       create: unitDetails.utilityTypeIds.map((optionId) => ({
         option: { connect: { id: optionId } },

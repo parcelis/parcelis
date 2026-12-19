@@ -153,6 +153,7 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
   const openingOverlayFromMenuRef = React.useRef(false);
   const hasPayments = (invoice.payments ?? []).some((payment) => payment.reversedAt === null);
   const hasPaymentHistory = hasInvoicePaymentHistory(invoice, invoice.payments.length);
+  const hasPayerOptions = invoice.recipients.length > 0 || invoice.tenant !== null;
   const deleteInvoice = useMutation({
     mutationFn: () => apiClient.invoices.delete.mutate({ id: invoice.id }),
     onSuccess: () => router.push("/income"),
@@ -305,7 +306,8 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
               Waive late fee
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={invoice.balanceCents === 0}
+              disabled={invoice.balanceCents === 0 || !hasPayerOptions}
+              title={hasPayerOptions ? undefined : "Tenant access is required to record a payment."}
               onSelect={() => {
                 openingOverlayFromMenuRef.current = true;
                 setPaymentOpen(true);

@@ -25,7 +25,7 @@ export const amenitiesRouter = router({
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "An amenity already uses this label." });
+        throw new TRPCError({ code: "CONFLICT", message: "An amenity already uses this label." });
       }
       throw error;
     }

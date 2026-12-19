@@ -29,6 +29,8 @@ for (const [file, expected] of [
   ["apps/api/src/leases/lease-amendments.ts", ["api-tokens", "lease-billing", "tenant-deletion"]],
   ["apps/api/src/router/leases.router.ts", ["api-tokens", "lease-billing", "tenant-deletion"]],
   ["apps/api/src/router/tenants.router.ts", ["api-tokens", "lease-billing", "tenant-deletion"]],
+  ["apps/api/src/router/invoices.router.ts", ["api-tokens", "lease-billing", "tenant-deletion"]],
+  ["apps/api/src/router/procedures.ts", ["api-tokens", "installation", "lease-billing", "tenant-deletion"]],
   ["apps/api/src/router/users.router.ts", ["api-tokens", "installation"]],
   ["apps/api/src/properties/property-helpers.ts", ["lease-billing"]],
   ["apps/api/src/units/unit-serialization.ts", ["lease-billing"]],

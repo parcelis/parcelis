@@ -68,6 +68,7 @@ export function RecordPaymentDrawer({
   const dirty = snapshot !== "" && snapshot !== JSON.stringify(entries);
   const paymentTotalCents = entries.reduce((total, entry) => total + toCents(entry.amount), 0);
   const paymentTotalExceedsBalance = paymentTotalCents > invoice.balanceCents;
+  const hasMissingPayer = entries.some((entry) => !entry.tenantId);
   const payment = useMutation({
     mutationFn: () =>
       apiClient.invoices.recordPayments.mutate({
@@ -127,6 +128,7 @@ export function RecordPaymentDrawer({
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
+            if (hasMissingPayer) return;
             payment.mutate();
           }}
         >
@@ -248,7 +250,11 @@ export function RecordPaymentDrawer({
             <Button type="button" variant="secondary" onClick={requestClose}>
               Cancel
             </Button>
-            <Button className="min-w-40" disabled={payment.isPending || paymentTotalExceedsBalance} type="submit">
+            <Button
+              className="min-w-40"
+              disabled={payment.isPending || paymentTotalExceedsBalance || hasMissingPayer}
+              type="submit"
+            >
               Record payment{entries.length > 1 ? "s" : ""}
             </Button>
           </DrawerFooter>

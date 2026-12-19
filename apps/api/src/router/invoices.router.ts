@@ -122,33 +122,51 @@ export const invoicesRouter = router({
       ctx.organization.organizationId,
       getCalendarDate(new Date(), ctx.organization.organization.timeZone),
     );
-    const invoice = await ctx.prisma.invoice.findFirst({
+    const query = {
       where: { id: input.id, organizationId: ctx.organization.organizationId },
       include: {
         property: { select: { id: true, name: true } },
-        tenant: { select: { id: true, firstName: true, lastName: true } },
-        recipients: { include: { tenant: { select: { id: true, firstName: true, lastName: true } } } },
         lease: { select: { startsOn: true, endsOn: true, unit: { select: { name: true } } } },
         items: { orderBy: { id: "asc" } },
-        payments: {
-          orderBy: { paidOn: "desc" },
-          include: { tenant: { select: { id: true, firstName: true, lastName: true } } },
+      },
+    } satisfies Prisma.InvoiceFindFirstArgs;
+    if (permissions.tenants.view) {
+      const invoice = await ctx.prisma.invoice.findFirst({
+        ...query,
+        include: {
+          ...query.include,
+          tenant: { select: { id: true, firstName: true, lastName: true } },
+          recipients: { include: { tenant: { select: { id: true, firstName: true, lastName: true } } } },
+          payments: {
+            orderBy: { paidOn: "desc" },
+            include: { tenant: { select: { id: true, firstName: true, lastName: true } } },
+          },
         },
+      });
+      if (!invoice) return null;
+      return {
+        ...invoice,
+        lease: {
+          startsOn: invoice.lease.startsOn,
+          endsOn: invoice.lease.endsOn,
+          unitLabel: invoice.lease.unit?.name ?? "Not set",
+        },
+      };
+    }
+
+    const invoice = await ctx.prisma.invoice.findFirst({
+      ...query,
+      include: {
+        ...query.include,
+        payments: { orderBy: { paidOn: "desc" } },
       },
     });
-
     if (!invoice) return null;
-    const visibleInvoice = permissions.tenants.view
-      ? invoice
-      : {
-          ...invoice,
-          tenant: null,
-          recipients: [],
-          payments: invoice.payments.map(({ tenant: _tenant, ...payment }) => ({ ...payment, tenant: null })),
-        };
-
     return {
-      ...visibleInvoice,
+      ...invoice,
+      tenant: null,
+      recipients: [],
+      payments: invoice.payments.map((payment) => ({ ...payment, tenant: null })),
       lease: {
         startsOn: invoice.lease.startsOn,
         endsOn: invoice.lease.endsOn,

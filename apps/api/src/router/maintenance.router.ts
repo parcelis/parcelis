@@ -14,7 +14,7 @@ import {
   createMaintenanceImageUploadUrl,
   deleteMaintenanceImageObject,
 } from "../modules/object-storage.config";
-import { getRolePermissions, requireNotePermission } from "../modules/permissions";
+import { requireNotePermission } from "../modules/permissions";
 import { router } from "./trpc";
 import { recordMaintenanceStatusEvent } from "../modules/activity-events";
 import { verifyImageUpload } from "../modules/image-upload";
@@ -49,7 +49,6 @@ export const maintenanceRouter = router({
   byId: permissionProcedure("maintenance", "view")
     .input(maintenanceTicketByIdInputSchema)
     .query(async ({ ctx, input }) => {
-      const permissions = await getRolePermissions(ctx.prisma, ctx.user.role);
       const ticket = await ctx.prisma.maintenanceTicket.findFirst({
         where: { id: input.id, organizationId: ctx.organization.organizationId },
         include: {
@@ -65,7 +64,6 @@ export const maintenanceRouter = router({
 
       return {
         ...ticket,
-        requestedByTenant: permissions.tenants.view ? ticket.requestedByTenant : null,
         attachments: await Promise.all(
           ticket.attachments.map(async (attachment) => ({
             ...attachment,
