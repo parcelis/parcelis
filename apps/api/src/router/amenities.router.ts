@@ -1,4 +1,6 @@
 import { updateAmenityInputSchema } from "@parcelis/schemas";
+import { Prisma } from "@parcelis/db";
+import { TRPCError } from "@trpc/server";
 import { organizationApiProcedure, router } from "./trpc";
 
 export const amenitiesRouter = router({
@@ -15,10 +17,17 @@ export const amenitiesRouter = router({
     await ctx.prisma.amenityType.findFirstOrThrow({
       where: { id: input.id, organizationId: ctx.organizationScope.organizationId },
     });
-    return ctx.prisma.amenityType.update({
-      where: { id: input.id },
-      data: { label: input.label, sortOrder: input.sortOrder },
-      select: { id: true, label: true, sortOrder: true },
-    });
+    try {
+      return await ctx.prisma.amenityType.update({
+        where: { id: input.id },
+        data: { label: input.label, sortOrder: input.sortOrder },
+        select: { id: true, label: true, sortOrder: true },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "An amenity already uses this label." });
+      }
+      throw error;
+    }
   }),
 });

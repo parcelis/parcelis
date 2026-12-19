@@ -13,11 +13,14 @@ export const activityEventsRouter = router({
     const permissions = await getRolePermissions(ctx.prisma, ctx.user.role);
     const canViewProperties = permissions.properties.view;
     const canViewInvoices = permissions.invoices.view;
+    const canViewMaintenance = permissions.maintenance.view;
     if (input.subjectType === ActivitySubjectType.property && !canViewProperties) return [];
     if (input.subjectType === ActivitySubjectType.invoice && !canViewInvoices) return [];
+    if (input.subjectType === ActivitySubjectType.maintenance_ticket && !canViewMaintenance) return [];
     const excludedSubjectTypes: ActivitySubjectType[] = [ActivitySubjectType.lease];
     if (!canViewProperties) excludedSubjectTypes.push(ActivitySubjectType.property);
     if (!canViewInvoices) excludedSubjectTypes.push(ActivitySubjectType.invoice);
+    if (!canViewMaintenance) excludedSubjectTypes.push(ActivitySubjectType.maintenance_ticket);
     const events = await ctx.prisma.activityEvent.findMany({
       where: {
         organizationId: ctx.organization.organizationId,

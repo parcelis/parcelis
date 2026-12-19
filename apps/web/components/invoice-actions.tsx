@@ -46,7 +46,7 @@ export type InvoiceActionInvoice = {
   dueOn: Date | string;
   items: Array<{ id: number; item: string; description: string | null; quantity: number; rateCents: number }>;
   property: { name: string };
-  tenant: { id: number; firstName: string; lastName: string };
+  tenant: { id: number; firstName: string; lastName: string } | null;
   recipients: Array<{ tenant: { id: number; firstName: string; lastName: string } }>;
   lease: { unitLabel: string; startsOn: Date | string | null; endsOn: Date | string | null };
   payments: Array<{
@@ -55,7 +55,7 @@ export type InvoiceActionInvoice = {
     paidOn: Date | string;
     paymentMethod: string;
     reversedAt: Date | string | null;
-    tenant: { id: number; firstName: string; lastName: string };
+    tenant: { id: number; firstName: string; lastName: string } | null;
   }>;
 };
 

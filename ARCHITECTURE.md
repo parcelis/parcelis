@@ -59,10 +59,10 @@ The web, API, and worker application processes continue to run on their own host
 
 ### Applications
 
-| Package            | Location      | Responsibility                                               | Default port |
-| ------------------ | ------------- | ------------------------------------------------------------ | ------------ |
-| `@parcelis/web`    | `apps/web`    | Next.js App Router operational UI                            | 30000        |
-| `@parcelis/api`    | `apps/api`    | Next.js API, tRPC, REST handlers, object-storage integration | 40010        |
+| Package            | Location      | Responsibility                                                    | Default port |
+| ------------------ | ------------- | ----------------------------------------------------------------- | ------------ |
+| `@parcelis/web`    | `apps/web`    | Next.js App Router operational UI                                 | 30000        |
+| `@parcelis/api`    | `apps/api`    | Next.js API, tRPC, REST handlers, object-storage integration      | 40010        |
 | `@parcelis/worker` | `apps/worker` | PostgreSQL outbox dispatch, BullMQ enqueueing, and job processing | —            |
 
 ### Shared packages
@@ -99,7 +99,7 @@ appRouter procedure
              PostgreSQL
 ```
 
-The web app creates a typed tRPC proxy client in `apps/web/components/api-client.ts`. API procedures are defined in domain router files under `apps/api/src/router/*.router.ts` and mounted in `apps/api/src/router/app.router.ts`; shared router helpers live in feature modules under `apps/api/src`. Their inputs use schemas from `@parcelis/schemas`. The API context supplies a shared `PrismaClient`, authenticated user and session, and the active organization to every procedure.
+The web app creates a typed tRPC proxy client in `apps/web/components/api-client.ts`. API procedures are defined in domain router files under `apps/api/src/router/*.router.ts` and mounted in `apps/api/src/router/app.router.ts`; the root `health` query is the one inline infrastructure exception. Shared permission procedure builders live in `apps/api/src/router/procedures.ts`; other shared router helpers live in feature modules under `apps/api/src`. Their inputs use schemas from `@parcelis/schemas`. The API context supplies a shared `PrismaClient`, authenticated user and session, and the active organization to every procedure.
 
 Email/password sign-in uses NextAuth v4 at `/api/auth/*`, hosted by `apps/api` and forwarded on the web origin. Its Credentials provider validates input, verifies Argon2 hashes, and enforces rate limits and account-status checks. NextAuth creates and encrypts the HTTP-only standard JWT cookie (`next-auth.session-token` for HTTP or `__Secure-next-auth.session-token` for HTTPS) with seven-day `session.maxAge` and `jwt.maxAge` settings. The web app uses NextAuth's `SessionProvider` for session refresh and cross-tab sign-out. The web proxy validates JWTs through NextAuth's `getToken()`. API requests use the same API and load the current user to reject deleted, pending, or disabled accounts and use current permissions. There is no database session table, activity tracking, idle timeout, fixed absolute lifetime, or per-session revocation. Signing out clears the browser cookie; a copied JWT remains usable until expiration unless the user's password changes or resets. Password changes update `passwordChangedAt`; NextAuth and API session checks reject JWTs issued before that timestamp, including the token in the browser that changed the password, which must sign in again. Existing opaque-token cookies require signing in again. Registration, verification, password recovery, and organization authorization remain API responsibilities. Configure `NEXTAUTH_URL` with the public web origin and keep `NEXTAUTH_SECRET` stable across web and API instances; rotating it invalidates all JWTs. Redis remains dedicated to background jobs.
 

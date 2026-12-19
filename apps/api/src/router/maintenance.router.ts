@@ -14,7 +14,7 @@ import {
   createMaintenanceImageUploadUrl,
   deleteMaintenanceImageObject,
 } from "../modules/object-storage.config";
-import { requireNotePermission } from "../modules/permissions";
+import { getRolePermissions, requireNotePermission } from "../modules/permissions";
 import { router } from "./trpc";
 import { recordMaintenanceStatusEvent } from "../modules/activity-events";
 import { verifyImageUpload } from "../modules/image-upload";
@@ -49,6 +49,7 @@ export const maintenanceRouter = router({
   byId: permissionProcedure("maintenance", "view")
     .input(maintenanceTicketByIdInputSchema)
     .query(async ({ ctx, input }) => {
+      const permissions = await getRolePermissions(ctx.prisma, ctx.user.role);
       const ticket = await ctx.prisma.maintenanceTicket.findFirst({
         where: { id: input.id, organizationId: ctx.organization.organizationId },
         include: {
@@ -64,6 +65,7 @@ export const maintenanceRouter = router({
 
       return {
         ...ticket,
+        requestedByTenant: permissions.tenants.view ? ticket.requestedByTenant : null,
         attachments: await Promise.all(
           ticket.attachments.map(async (attachment) => ({
             ...attachment,
@@ -314,7 +316,7 @@ export const maintenanceRouter = router({
         select: { id: true, name: true },
       });
       if (units.length !== input.unitIds.length) {
-        throw new Error("Selected units must belong to the chosen property.");
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Selected units must belong to the chosen property." });
       }
 
       if (input.requestedByType === "tenant") {
@@ -329,7 +331,10 @@ export const maintenanceRouter = router({
           select: { id: true },
         });
         if (!tenantLease) {
-          throw new Error("The selected tenant is not assigned to the selected unit.");
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "The selected tenant is not assigned to the selected unit.",
+          });
         }
       } else {
         await ctx.prisma.landlord.findFirstOrThrow({

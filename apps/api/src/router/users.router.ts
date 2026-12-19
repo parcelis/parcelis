@@ -65,34 +65,29 @@ async function transferSoleOrganizationOwnership(
   prisma: PrismaClient | Prisma.TransactionClient,
   userId: number,
   recoveryOwnerId: number,
+  organizationId: number,
 ) {
-  const soleOwnerMemberships = await prisma.organizationMembership.findMany({
-    where: {
-      userId,
-      role: "owner",
-      organization: {
-        memberships: {
-          none: { userId: { not: userId }, role: "owner" },
-        },
-      },
-    },
-    select: { organizationId: true },
+  const membership = await prisma.organizationMembership.findUnique({
+    where: { userId_organizationId: { userId, organizationId } },
+    select: { role: true },
   });
-  if (soleOwnerMemberships.length > 0 && userId === recoveryOwnerId) {
+  if (membership?.role !== "owner") return;
+  const otherOwner = await prisma.organizationMembership.findFirst({
+    where: { organizationId, role: "owner", userId: { not: userId } },
+    select: { userId: true },
+  });
+  if (otherOwner) return;
+  if (userId === recoveryOwnerId) {
     throw new TRPCError({
       code: "BAD_REQUEST",
       message: "A sole organization owner cannot delete their own account.",
     });
   }
-  await Promise.all(
-    soleOwnerMemberships.map(({ organizationId }) =>
-      prisma.organizationMembership.upsert({
-        where: { userId_organizationId: { userId: recoveryOwnerId, organizationId } },
-        create: { userId: recoveryOwnerId, organizationId, role: "owner" },
-        update: { role: "owner" },
-      }),
-    ),
-  );
+  await prisma.organizationMembership.upsert({
+    where: { userId_organizationId: { userId: recoveryOwnerId, organizationId } },
+    create: { userId: recoveryOwnerId, organizationId, role: "owner" },
+    update: { role: "owner" },
+  });
 }
 
 async function assertNonAdministratorUser(prisma: PrismaClient | Prisma.TransactionClient, userId: number) {
@@ -374,7 +369,7 @@ export const usersRouter = router({
       return ctx.prisma.$transaction(
         async (tx) => {
           await assertActiveAdministratorCanBeRemoved(tx, input.id);
-          await transferSoleOrganizationOwnership(tx, input.id, ctx.user.id);
+          await transferSoleOrganizationOwnership(tx, input.id, ctx.user.id, ctx.organization.organizationId);
           return tx.user.delete({ where: { id: input.id }, select: { id: true } });
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

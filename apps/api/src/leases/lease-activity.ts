@@ -40,13 +40,14 @@ export async function loadPendingLeaseTerms(
 export function redactLeaseEventInvoices<T extends { action: string; metadata: Prisma.JsonValue }>(event: T): T {
   const metadata = event.metadata;
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return event;
-  if (event.action === "lease.termination_recorded") {
-    const { voidedInvoiceIds: _voidedInvoiceIds, ...visibleMetadata } = metadata;
-    return { ...event, metadata: visibleMetadata };
-  }
-  if (event.action !== "lease.amended") return event;
-  const { invoices: _invoices, ...visibleMetadata } = metadata;
-  return { ...event, metadata: visibleMetadata };
+  const {
+    invoices: _invoices,
+    voidedInvoiceIds: _voidedInvoiceIds,
+    invoiceCount: _invoiceCount,
+    rentTotalCents: _rentTotalCents,
+    ...visibleMetadata
+  } = metadata as Record<string, unknown>;
+  return { ...event, metadata: visibleMetadata as Prisma.JsonValue };
 }
 
 const leaseAmendmentTermsSchema = leaseAmendmentInputSchema.pick({

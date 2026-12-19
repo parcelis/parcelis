@@ -113,7 +113,10 @@ export const invoicesRouter = router({
     }));
   }),
   byId: publicProcedure.input(invoiceByIdInputSchema).query(async ({ ctx, input }) => {
-    await requirePermission(ctx.prisma, ctx.user.role, "invoices", "view");
+    const permissions = await getRolePermissions(ctx.prisma, ctx.user.role);
+    if (!permissions.invoices.view) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Permission denied: you cannot view invoices." });
+    }
     await synchronizeOverdueInvoices(
       ctx.prisma,
       ctx.organization.organizationId,
@@ -135,9 +138,17 @@ export const invoicesRouter = router({
     });
 
     if (!invoice) return null;
+    const visibleInvoice = permissions.tenants.view
+      ? invoice
+      : {
+          ...invoice,
+          tenant: null,
+          recipients: [],
+          payments: invoice.payments.map(({ tenant: _tenant, ...payment }) => ({ ...payment, tenant: null })),
+        };
 
     return {
-      ...invoice,
+      ...visibleInvoice,
       lease: {
         startsOn: invoice.lease.startsOn,
         endsOn: invoice.lease.endsOn,
@@ -146,7 +157,10 @@ export const invoicesRouter = router({
     };
   }),
   pdf: publicProcedure.input(invoiceByIdInputSchema).query(async ({ ctx, input }) => {
-    await requirePermission(ctx.prisma, ctx.user.role, "invoices", "view");
+    const permissions = await getRolePermissions(ctx.prisma, ctx.user.role);
+    if (!permissions.invoices.view) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Permission denied: you cannot view invoices." });
+    }
     await synchronizeOverdueInvoices(
       ctx.prisma,
       ctx.organization.organizationId,
@@ -183,8 +197,13 @@ export const invoicesRouter = router({
       phone: ctx.organization.organization.phone,
     };
     const fileName = `invoice-${String(invoice.invoiceNumber).padStart(7, "0")}.pdf`;
+    const redactedTenant = { firstName: "Restricted", lastName: "" };
     const pdfInvoice = {
       ...invoice,
+      tenant: permissions.tenants.view ? invoice.tenant : redactedTenant,
+      payments: permissions.tenants.view
+        ? invoice.payments
+        : invoice.payments.map((payment) => ({ ...payment, tenant: redactedTenant })),
       lease: { unitLabel: invoice.lease.unit?.name ?? "Not set" },
     };
     const { renderInvoicePdf } = await import("../modules/invoice-pdf");

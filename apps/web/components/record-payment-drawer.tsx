@@ -55,9 +55,9 @@ export function RecordPaymentDrawer({
       amount: "",
       method: "",
       paidOn: getLocalDateInput(),
-      tenantId: String(payerTenants[0]?.id ?? invoice.tenant.id),
+      tenantId: String(payerTenants[0]?.id ?? invoice.tenant?.id ?? ""),
     }),
-    [invoice.tenant.id, payerTenants],
+    [invoice.tenant?.id, payerTenants],
   );
   React.useEffect(() => {
     if (!open) return;

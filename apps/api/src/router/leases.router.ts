@@ -241,8 +241,9 @@ export const leasesRouter = router({
         select: { id: true, action: true, metadata: true, createdAt: true, actorLabel: true },
       });
       const events =
-        storedEvents.some(({ action }) => action === "lease.amended" || action === "lease.termination_recorded") &&
-        !(await getRolePermissions(ctx.prisma, ctx.user.role)).invoices.view
+        storedEvents.some(({ action }) =>
+          ["lease.created", "lease.finalized", "lease.amended", "lease.termination_recorded"].includes(action),
+        ) && !(await getRolePermissions(ctx.prisma, ctx.user.role)).invoices.view
           ? storedEvents.map(redactLeaseEventInvoices)
           : storedEvents;
       if (

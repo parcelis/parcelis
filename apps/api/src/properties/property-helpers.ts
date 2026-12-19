@@ -116,7 +116,7 @@ export function withOperatingMetrics<
     isActiveMaintenanceTicketStatus(ticket.status),
   ).length;
   const urgentMaintenanceTickets = property.maintenanceTickets.filter(
-    (ticket) => ticket.priority === "urgent" && ticket.status !== "resolved",
+    (ticket) => ticket.priority === "urgent" && isActiveMaintenanceTicketStatus(ticket.status),
   ).length;
 
   return {

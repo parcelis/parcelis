@@ -79,7 +79,7 @@
 ## API and Data
 
 - Each tRPC domain has its own router file in `apps/api/src/router/<kebab-key>.router.ts` (for example `leases.router.ts`) exporting `<key>Router`. Add procedures for an existing domain in its domain router file.
-- Keep `apps/api/src/router/app.router.ts` as a mounting-only root router that mounts each domain router under its original key; do not add procedures there or change existing keys.
+- Keep `apps/api/src/router/app.router.ts` as a mounting-only root router that mounts each domain router under its original key. The root `health` query is the one documented inline exception. Do not add other procedures there or change existing keys.
 - Add a new file for a new domain and mount it in `app.router.ts`. If a domain router grows too hard to navigate, split it into an `<name>-router/` folder with one file per procedure and a `router.ts` that wires them together.
 - Move helpers used by more than one router into the matching feature module (`apps/api/src/leases/`, `apps/api/src/properties/`, `apps/api/src/units/`, `apps/api/src/modules/`). Keep single-domain helpers private to their router file. Put shared permission procedure builders in `apps/api/src/router/procedures.ts`.
 - Keep API unit and router tests in feature folders under `apps/api/src/tests`, such as

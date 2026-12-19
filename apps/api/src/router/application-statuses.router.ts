@@ -63,7 +63,7 @@ export const applicationStatusesRouter = router({
       ) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "Provide each active organization status exactly once.",
+          message: "Provide each organization status exactly once.",
         });
       }
       return ctx.prisma.$transaction(
