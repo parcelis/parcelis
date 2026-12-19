@@ -1,0 +1,52 @@
+AGENTS.md
+  h_a5ff85794783c2 82
+ARCHITECTURE.md
+  h_a5ff85794783c2 62-65,102
+apps/api/src/leases/lease-activity.ts
+  h_a5ff85794783c2 43-50
+apps/api/src/properties/property-helpers.ts
+  h_a5ff85794783c2 119
+apps/api/src/router/activity-events.router.ts
+  h_a5ff85794783c2 16,19,23
+apps/api/src/router/amenities.router.ts
+  h_a5ff85794783c2 2-3,20-31
+apps/api/src/router/application-statuses.router.ts
+  h_a5ff85794783c2 66
+apps/api/src/router/invoices.router.ts
+  h_a5ff85794783c2 116-119,141-148,151,160-163,200,203-206
+apps/api/src/router/leases.router.ts
+  h_a5ff85794783c2 244-246
+apps/api/src/router/maintenance.router.ts
+  h_a5ff85794783c2 17,52,68,319,334-337
+apps/api/src/router/tags.router.ts
+  h_a5ff85794783c2 2-3,14-26
+apps/api/src/router/users.router.ts
+  h_a5ff85794783c2 68,70-77,79-80,86-90,372
+apps/api/src/tests/properties/property-activity-permissions.router.test.ts
+  h_a5ff85794783c2 28-29
+apps/api/src/units/unit-serialization.ts
+  h_a5ff85794783c2 38-40
+apps/web/components/edit-invoice-drawer.tsx
+  h_a5ff85794783c2 152-155
+apps/web/components/invoice-actions.tsx
+  h_a5ff85794783c2 49,58
+apps/web/components/invoice-detail-view.tsx
+  h_a5ff85794783c2 368-377,462-464
+apps/web/components/record-payment-drawer.tsx
+  h_a5ff85794783c2 58,60
+scripts/postgres-integration-changes.mjs
+  h_a5ff85794783c2 46-64,69-75,80-81,98
+scripts/postgres-integration-changes.test.mjs
+  h_a5ff85794783c2 29-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7aeef95e7c5de0e69bbe1af99071950902b9b156",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
