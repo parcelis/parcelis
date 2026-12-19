@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getRenewalEligibility } from "@parcelis/schemas";
+import type { Lease } from "@parcelis/db";
+import { getCalendarDate } from "@parcelis/jobs";
+import { getRenewalDateGuidance, getRenewalEligibility } from "@parcelis/schemas";
+import { requireRenewableSource } from "../../leases/lease-renewals";
 
 const baseLease = {
   id: 1,
@@ -84,5 +87,86 @@ test("renewal eligibility returns the active linked renewal and blocks an archiv
       reasonCode: "linked_renewal_archived",
       reason: "Open the archived renewal and unarchive it.",
     },
+  );
+});
+
+const dateBase = { status: "active", termType: "fixed", endsOn: new Date("2026-06-30") };
+
+test("renewal date guidance defaults to the day after the end date and reports gaps", () => {
+  const handoff = getRenewalDateGuidance({ ...dateBase, startsOn: "2026-07-01", today: "2026-06-01" });
+  assert.equal(handoff.nextDay, "2026-07-01");
+  assert.equal(handoff.gap, null);
+  assert.equal(handoff.blockedMessage, null);
+  assert.equal(handoff.backdated, false);
+
+  const gap = getRenewalDateGuidance({ ...dateBase, startsOn: "2026-07-10", today: "2026-06-01" });
+  assert.deepEqual(gap.gap, { from: "2026-07-01", to: "2026-07-09" });
+
+  const overlap = getRenewalDateGuidance({ ...dateBase, startsOn: "2026-06-30", today: "2026-06-01" });
+  assert.equal(overlap.blockedMessage, "The renewal must start after the existing lease ends.");
+});
+
+test("backdated renewals require an ended source lease in the organization calendar", () => {
+  const active = getRenewalDateGuidance({
+    ...dateBase,
+    endsOn: new Date("2026-06-10"),
+    startsOn: "2026-06-25",
+    today: "2026-06-30",
+  });
+  assert.equal(active.backdated, true);
+  assert.equal(active.backdatedAllowed, true);
+  assert.equal(active.blockedMessage, null);
+
+  const beforeEnd = getRenewalDateGuidance({
+    ...dateBase,
+    endsOn: null,
+    startsOn: "2026-06-25",
+    today: "2026-06-30",
+  });
+  assert.equal(beforeEnd.backdated, true);
+  assert.equal(beforeEnd.backdatedAllowed, false);
+  assert.equal(beforeEnd.blockedMessage, "The renewal cannot start in the past before the lease ends.");
+
+  const ended = getRenewalDateGuidance({
+    ...dateBase,
+    status: "ended",
+    endsOn: new Date("2026-06-10"),
+    startsOn: "2026-06-25",
+    today: "2026-06-30",
+  });
+  assert.equal(ended.backdatedAllowed, true);
+  assert.equal(ended.blockedMessage, null);
+});
+
+test("backdated renewal guidance uses the organization calendar date at timezone boundaries", () => {
+  const instant = new Date("2026-07-01T02:00:00.000Z");
+  const source = { ...dateBase, status: "notice", endsOn: new Date("2026-06-25"), startsOn: "2026-06-30" };
+  const chicago = getRenewalDateGuidance({ ...source, today: getCalendarDate(instant, "America/Chicago") });
+  assert.equal(chicago.backdated, false);
+  assert.equal(chicago.blockedMessage, null);
+
+  const tokyo = getRenewalDateGuidance({ ...source, today: getCalendarDate(instant, "Asia/Tokyo") });
+  assert.equal(tokyo.backdated, true);
+  assert.equal(tokyo.backdatedAllowed, true);
+  assert.equal(tokyo.blockedMessage, null);
+});
+
+test("server renewal source validation rejects a start before the source end date", () => {
+  const source = {
+    ...baseLease,
+    endsOn: new Date("2026-06-30"),
+  } as unknown as Lease;
+  assert.throws(
+    () => requireRenewableSource(source, new Date("2026-06-30"), "2026-06-01"),
+    /must start after the existing lease ends/,
+  );
+  assert.deepEqual(requireRenewableSource(source, new Date("2026-07-01"), "2026-06-01"), { propertyId: 2, unitId: 3 });
+  assert.deepEqual(
+    requireRenewableSource(
+      { ...source, status: "ended", endsOn: new Date("2026-06-10") },
+      new Date("2026-06-25"),
+      "2026-06-30",
+    ),
+    { propertyId: 2, unitId: 3 },
   );
 });

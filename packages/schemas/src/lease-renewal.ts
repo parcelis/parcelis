@@ -46,6 +46,57 @@ const blocked = (reasonCode: RenewalEligibilityReasonCode, reason: string): Rene
   reason,
 });
 
+const calendarDate = (value: Date | string) =>
+  typeof value === "string" ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+
+export function addCalendarDays(date: string, days: number) {
+  const value = new Date(`${date}T00:00:00.000Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+export function leaseSourceHasEnded(
+  source: { status: string; termType: string | null; endsOn: Date | string | null },
+  today: string,
+) {
+  if (source.status === "ended") return true;
+  return source.termType === "fixed" && source.endsOn !== null && calendarDate(source.endsOn) < today;
+}
+
+export type RenewalDateGuidance = {
+  nextDay: string | null;
+  blockedMessage: string | null;
+  gap: { from: string; to: string } | null;
+  backdated: boolean;
+  backdatedAllowed: boolean;
+};
+
+export function getRenewalDateGuidance(input: {
+  status: string;
+  termType: string | null;
+  endsOn: Date | string | null;
+  startsOn: string | null;
+  today: string;
+}): RenewalDateGuidance {
+  const endsOn = input.endsOn ? calendarDate(input.endsOn) : null;
+  const nextDay = endsOn ? addCalendarDays(endsOn, 1) : null;
+  const startsOn = input.startsOn || null;
+  const hasEnded = leaseSourceHasEnded(input, input.today);
+  let blockedMessage: string | null = null;
+  if (startsOn && endsOn && startsOn <= endsOn) {
+    blockedMessage = "The renewal must start after the existing lease ends.";
+  } else if (startsOn && startsOn < input.today && !hasEnded) {
+    blockedMessage = "The renewal cannot start in the past before the lease ends.";
+  }
+  return {
+    nextDay,
+    blockedMessage,
+    gap: startsOn && nextDay && startsOn > nextDay ? { from: nextDay, to: addCalendarDays(startsOn, -1) } : null,
+    backdated: Boolean(startsOn && startsOn < input.today),
+    backdatedAllowed: hasEnded,
+  };
+}
+
 export function getRenewalEligibility(
   lease: LeaseRenewalEligibilityInput,
   options: { hasUnitDraft?: boolean; hasOverlap?: boolean } = {},

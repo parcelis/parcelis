@@ -732,7 +732,7 @@ export const leasesRouter = router({
               if (lease.renewedFromId) {
                 if (!sourceLease)
                   throw new TRPCError({ code: "CONFLICT", message: "The source lease is unavailable." });
-                const location = requireRenewableSource(sourceLease, completeLease.startsOn);
+                const location = requireRenewableSource(sourceLease, completeLease.startsOn, today);
                 if (location.propertyId !== completeLease.propertyId || location.unitId !== completeLease.unitId) {
                   throw new TRPCError({
                     code: "CONFLICT",

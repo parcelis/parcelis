@@ -154,6 +154,7 @@ export const leaseOperationsRouter = router({
         ctx.organization.organizationId,
         ctx.user,
         ctx.organization.organization.allowPartialPayments,
+        getCalendarDate(new Date(), ctx.organization.organization.timeZone),
         input,
       );
     }),

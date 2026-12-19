@@ -1,5 +1,6 @@
 import { ActivitySubjectType, LeaseStatus, Prisma, type Lease, type PrismaClient } from "@parcelis/db";
 import {
+  getRenewalDateGuidance,
   getRenewalEligibility,
   type LeaseRenewalEligibilityInput,
   type LeaseRenewInput,
@@ -41,7 +42,7 @@ export async function getLeaseRenewalEligibility(
   return getRenewalEligibility(lease, { hasUnitDraft: Boolean(unitDraft), hasOverlap: options.hasOverlap });
 }
 
-export function requireRenewableSource(source: Lease, startsOn: Date) {
+export function requireRenewableSource(source: Lease, startsOn: Date, today: string) {
   const eligibility = getRenewalEligibility(source);
   if (!eligibility.allowed) {
     throw new TRPCError({
@@ -49,8 +50,15 @@ export function requireRenewableSource(source: Lease, startsOn: Date) {
       message: eligibility.reason ?? "This lease cannot be renewed.",
     });
   }
-  if (dateOnly(startsOn) <= dateOnly(source.endsOn!)) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "The renewal must start after the existing lease ends." });
+  const guidance = getRenewalDateGuidance({
+    status: source.status,
+    termType: source.termType,
+    endsOn: source.endsOn,
+    startsOn: dateOnly(startsOn),
+    today,
+  });
+  if (guidance.blockedMessage) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: guidance.blockedMessage });
   }
   return { propertyId: source.propertyId!, unitId: source.unitId! };
 }
@@ -168,6 +176,7 @@ export async function createRenewalDraft(
   organizationId: number,
   actor: { id: string | number; name: string },
   organizationAllowsPartialPayments: boolean,
+  today: string,
   input: LeaseRenewInput,
 ) {
   const startsOn = dateOnly(input.startsOn);
@@ -216,7 +225,7 @@ export async function createRenewalDraft(
               message: "This lease changed. Reload it before starting a renewal.",
             });
           }
-          const location = requireRenewableSource(source, input.startsOn);
+          const location = requireRenewableSource(source, input.startsOn, today);
           await requireLeaseLocation(tx, organizationId, location);
           const reserved = await hasRenewalOverlap(
             tx,
