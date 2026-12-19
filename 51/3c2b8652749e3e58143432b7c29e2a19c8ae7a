@@ -1,0 +1,40 @@
+apps/web/app/(authenticated)/leases/[id]/page.tsx
+  s_87831ca5dad60e::t_a44a003835478f 248
+apps/api/src/leases/lease-activity.ts
+  s_87831ca5dad60e::t_a44a003835478f 29
+apps/api/src/router/app.router.ts
+  s_87831ca5dad60e::t_6278eb278a73c4 4886-4893
+  s_87831ca5dad60e::t_efcc9afe3c48f8 2902
+  s_87831ca5dad60e::t_7dc4b776048727 4879-4885,5535
+  s_87831ca5dad60e::t_0981af00140f78 5485-5486
+apps/web/app/(authenticated)/leases/new/page.tsx
+  s_87831ca5dad60e::t_f7d667fc396e75 144,147,219,222,639,661,683-684,747,756,935,946,999,1014,1069,1102,1116,1121,1228,1233,1238,1269,1623,1640,1657-1658,1809,1819,1833,1835,1862,1882,1915,1997,2848,2945,3025
+apps/worker/src/lease-activation.ts
+  s_87831ca5dad60e::t_a44a003835478f 111,220
+apps/api/src/router/lease-operations.router.ts
+  s_87831ca5dad60e::t_a44a003835478f 58
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_87831ca5dad60e::t_9731b1704c5181 1280-1319,1422,1794,1870-1871,1888-1895,1938-1939
+apps/api/src/leases/lease-renewals.ts
+  s_87831ca5dad60e::t_a44a003835478f 219
+apps/web/app/(authenticated)/leases/components/lease-operation-drawer.tsx
+  s_87831ca5dad60e::t_a44a003835478f 225
+apps/worker/src/tests/lease-lifecycle.integration.ts
+  s_87831ca5dad60e::t_9731b1704c5181 68,96-97,144-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "513c2b8652749e3e58143432b7c29e2a19c8ae7a",
+  "prompts": {},
+  "sessions": {
+    "s_87831ca5dad60e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28bcc-549c-7293-b167-58d36c5d0069",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
