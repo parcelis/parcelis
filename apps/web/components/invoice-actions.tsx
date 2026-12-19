@@ -46,7 +46,7 @@ export type InvoiceActionInvoice = {
   dueOn: Date | string;
   items: Array<{ id: number; item: string; description: string | null; quantity: number; rateCents: number }>;
   property: { name: string };
-  tenant: { id: number; firstName: string; lastName: string };
+  tenant: { id: number; firstName: string; lastName: string } | null;
   recipients: Array<{ tenant: { id: number; firstName: string; lastName: string } }>;
   lease: { unitLabel: string; startsOn: Date | string | null; endsOn: Date | string | null };
   payments: Array<{
@@ -55,7 +55,7 @@ export type InvoiceActionInvoice = {
     paidOn: Date | string;
     paymentMethod: string;
     reversedAt: Date | string | null;
-    tenant: { id: number; firstName: string; lastName: string };
+    tenant: { id: number; firstName: string; lastName: string } | null;
   }>;
 };
 
@@ -153,6 +153,7 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
   const openingOverlayFromMenuRef = React.useRef(false);
   const hasPayments = (invoice.payments ?? []).some((payment) => payment.reversedAt === null);
   const hasPaymentHistory = hasInvoicePaymentHistory(invoice, invoice.payments.length);
+  const hasPayerOptions = invoice.recipients.length > 0 || invoice.tenant !== null;
   const deleteInvoice = useMutation({
     mutationFn: () => apiClient.invoices.delete.mutate({ id: invoice.id }),
     onSuccess: () => router.push("/income"),
@@ -305,7 +306,8 @@ export function InvoiceActions({ invoice }: { invoice: InvoiceActionInvoice }) {
               Waive late fee
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={invoice.balanceCents === 0}
+              disabled={invoice.balanceCents === 0 || !hasPayerOptions}
+              title={hasPayerOptions ? undefined : "Tenant access is required to record a payment."}
               onSelect={() => {
                 openingOverlayFromMenuRef.current = true;
                 setPaymentOpen(true);
