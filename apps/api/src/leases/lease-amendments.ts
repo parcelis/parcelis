@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { LeaseStatus, type Prisma } from "@parcelis/db";
+import { LeaseStatus, type Lease, type Prisma } from "@parcelis/db";
 import {
   formatInvoiceChargeDescription,
   leaseTenantBillingStepSchema,
@@ -17,6 +17,13 @@ import { findManuallyEditedInvoice, isProtectedRentInvoice } from "./rent-invoic
 
 const amendableLeaseStatuses: LeaseStatus[] = [LeaseStatus.active, LeaseStatus.notice, LeaseStatus.scheduled];
 
+export function leaseOverlapBounds(startsOn: Date, endsOn: Date | null, continues: boolean) {
+  const firstDay = calendarDate(dateOnly(startsOn));
+  const afterLastDay = endsOn && !continues ? calendarDate(dateOnly(endsOn)) : null;
+  if (afterLastDay) afterLastDay.setUTCDate(afterLastDay.getUTCDate() + 1);
+  return { firstDay, afterLastDay };
+}
+
 export function leaseOverlapWhere(
   organizationId: number,
   unitId: number,
@@ -25,13 +32,14 @@ export function leaseOverlapWhere(
   exceptId?: number,
   continueMonthToMonthAfterEnd = false,
 ): Prisma.LeaseWhereInput {
+  const { firstDay, afterLastDay } = leaseOverlapBounds(startsOn, endsOn, continueMonthToMonthAfterEnd);
   return {
     organizationId,
     unitId,
     ...(exceptId ? { id: { not: exceptId } } : {}),
     status: { in: amendableLeaseStatuses },
-    ...(endsOn && !continueMonthToMonthAfterEnd ? { startsOn: { lte: endsOn } } : {}),
-    OR: [{ endsOn: null }, { continueMonthToMonthAfterEnd: true }, { endsOn: { gte: startsOn } }],
+    ...(afterLastDay ? { startsOn: { lt: afterLastDay } } : {}),
+    OR: [{ endsOn: null }, { continueMonthToMonthAfterEnd: true }, { endsOn: { gte: firstDay } }],
   };
 }
 
@@ -41,6 +49,14 @@ function dateOnly(date: Date) {
 
 function calendarDate(date: string) {
   return new Date(`${date}T00:00:00.000Z`);
+}
+
+export function isLeaseCanceledBeforeStart({
+  status,
+  startsOn,
+  endsOn,
+}: Pick<Lease, "status" | "startsOn" | "endsOn">) {
+  return status === LeaseStatus.ended && startsOn !== null && endsOn !== null && dateOnly(endsOn) < dateOnly(startsOn);
 }
 
 export function leaseRosterWhere(date: string): Prisma.LeaseTenantWhereInput {
@@ -189,9 +205,13 @@ export async function planLeaseAmendment(
     if (recordedEnd) badRequest("Use the lease end action to change a recorded end date.");
     const successor = await tx.lease.findFirst({
       where: { organizationId, renewedFromId: lease.id, status: { not: LeaseStatus.draft } },
-      select: { startsOn: true },
+      select: { status: true, startsOn: true, endsOn: true },
     });
-    if (successor && (!input.endsOn || !successor.startsOn || input.endsOn >= dateOnly(successor.startsOn))) {
+    if (
+      successor &&
+      !isLeaseCanceledBeforeStart(successor) &&
+      (!input.endsOn || !successor.startsOn || input.endsOn >= dateOnly(successor.startsOn))
+    ) {
       badRequest("The lease must end before its finalized renewal starts.");
     }
   }

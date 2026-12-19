@@ -144,7 +144,7 @@ import {
 import {
   getRenewalReview,
   getRenewalStart,
-  renewalOverlapWhere,
+  hasRenewalOverlap,
   requireRenewableSource,
   requireUnbilledRenewalPeriods,
 } from "../leases/lease-renewals";
@@ -5448,11 +5448,10 @@ export const appRouter = router({
                   lease.id,
                   completeLease.continueMonthToMonthAfterEnd,
                 ] as const;
-                const overlappingLease = await tx.lease.findFirst({
-                  where: sourceLease ? renewalOverlapWhere(tx, ...range) : leaseOverlapWhere(...range),
-                  select: { id: true },
-                });
-                if (overlappingLease) {
+                const overlap = sourceLease
+                  ? await hasRenewalOverlap(tx, ...range)
+                  : await tx.lease.findFirst({ where: leaseOverlapWhere(...range), select: { id: true } });
+                if (overlap) {
                   throw new TRPCError({ code: "CONFLICT", message: "This unit has a lease with overlapping dates." });
                 }
 

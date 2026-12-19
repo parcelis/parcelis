@@ -2,7 +2,12 @@ import { ActivitySubjectType, LeaseStatus, Prisma, type Lease, type PrismaClient
 import type { LeaseRenewInput, MonthlyRentChargePlan } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { recordLeaseActivity } from "./lease-activity";
-import { leaseOverlapWhere, leaseRosterWhere } from "./lease-amendments";
+import {
+  isLeaseCanceledBeforeStart,
+  leaseOverlapBounds,
+  leaseOverlapWhere,
+  leaseRosterWhere,
+} from "./lease-amendments";
 import { isLeaseWriteConflict, requireLeaseLocation, requireLeaseResidents } from "./lease-eligibility";
 
 export const renewalStartedAction = "lease.renewal_started";
@@ -16,7 +21,7 @@ export function requireRenewableSource(source: Lease, startsOn: Date) {
     source.termType !== "fixed" ||
     !source.endsOn ||
     source.continueMonthToMonthAfterEnd ||
-    (source.startsOn && source.endsOn < source.startsOn)
+    (source.startsOn && dateOnly(source.endsOn) < dateOnly(source.startsOn))
   ) {
     throw new TRPCError({
       code: "BAD_REQUEST",
@@ -32,7 +37,7 @@ export function requireRenewableSource(source: Lease, startsOn: Date) {
   return { propertyId: source.propertyId, unitId: source.unitId };
 }
 
-export function renewalOverlapWhere(
+export async function hasRenewalOverlap(
   tx: Prisma.TransactionClient,
   organizationId: number,
   unitId: number,
@@ -40,21 +45,25 @@ export function renewalOverlapWhere(
   endsOn: Date | null,
   exceptId: number,
   continues = false,
-): Prisma.LeaseWhereInput {
-  return {
-    OR: [
-      leaseOverlapWhere(organizationId, unitId, startsOn, endsOn, exceptId, continues),
-      {
-        organizationId,
-        unitId,
-        id: { not: exceptId },
-        status: LeaseStatus.ended,
-        startsOn: endsOn && !continues ? { lte: endsOn } : { not: null },
-        endsOn: { gte: startsOn },
-        AND: { endsOn: { gte: tx.lease.fields.startsOn } },
-      },
-    ],
-  };
+): Promise<boolean> {
+  const { firstDay, afterLastDay } = leaseOverlapBounds(startsOn, endsOn, continues);
+  const candidates = await tx.lease.findMany({
+    where: {
+      OR: [
+        leaseOverlapWhere(organizationId, unitId, startsOn, endsOn, exceptId, continues),
+        {
+          organizationId,
+          unitId,
+          id: { not: exceptId },
+          status: LeaseStatus.ended,
+          startsOn: afterLastDay ? { lt: afterLastDay } : { not: null },
+          endsOn: { gte: firstDay },
+        },
+      ],
+    },
+    select: { status: true, startsOn: true, endsOn: true },
+  });
+  return candidates.some((lease) => !isLeaseCanceledBeforeStart(lease));
 }
 
 export async function getRenewalStart(
@@ -152,7 +161,7 @@ export async function createRenewalDraft(
           if (!source) throw new TRPCError({ code: "NOT_FOUND", message: "Lease not found." });
           const linked = await tx.lease.findFirst({
             where: { organizationId, renewedFromId: source.id },
-            select: { id: true, leaseDraftKey: true, status: true, archivedAt: true },
+            select: { id: true, leaseDraftKey: true, status: true, archivedAt: true, startsOn: true },
           });
           if (linked) {
             if (linked.archivedAt) {
@@ -162,13 +171,22 @@ export async function createRenewalDraft(
               });
             }
             const started = await getRenewalStart(tx, organizationId, source.id, linked.id);
-            if (
+            const { startsOn: linkedStartsOn, ...renewal } = linked;
+            const exactRetry =
               started?.startsOn === startsOn &&
               started.reason === input.reason &&
-              started.expectedRevision === input.expectedRevision
-            ) {
-              return linked;
-            }
+              started.expectedRevision === input.expectedRevision;
+            // Legacy drafts collect their missing reason at finalization.
+            const legacyDraftResume =
+              started?.renewalId === linked.id &&
+              started.startsOn === undefined &&
+              started.reason === undefined &&
+              started.expectedRevision === undefined &&
+              linked.status === LeaseStatus.draft &&
+              input.expectedRevision === source.revision &&
+              linkedStartsOn !== null &&
+              dateOnly(linkedStartsOn) === startsOn;
+            if (exactRetry || legacyDraftResume) return renewal;
             throw new TRPCError({
               code: "CONFLICT",
               message: "A linked renewal already exists. Reload the lease and open it to continue.",
@@ -182,10 +200,14 @@ export async function createRenewalDraft(
           }
           const location = requireRenewableSource(source, input.startsOn);
           await requireLeaseLocation(tx, organizationId, location);
-          const reserved = await tx.lease.findFirst({
-            where: renewalOverlapWhere(tx, organizationId, location.unitId, input.startsOn, input.startsOn, source.id),
-            select: { id: true },
-          });
+          const reserved = await hasRenewalOverlap(
+            tx,
+            organizationId,
+            location.unitId,
+            input.startsOn,
+            input.startsOn,
+            source.id,
+          );
           if (reserved)
             throw new TRPCError({
               code: "CONFLICT",
