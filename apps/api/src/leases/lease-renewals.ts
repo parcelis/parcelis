@@ -1,0 +1,277 @@
+import { ActivitySubjectType, LeaseStatus, Prisma, type Lease, type PrismaClient } from "@parcelis/db";
+import type { LeaseRenewInput, MonthlyRentChargePlan } from "@parcelis/schemas";
+import { TRPCError } from "@trpc/server";
+import { recordLeaseActivity } from "./lease-activity";
+import {
+  isLeaseCanceledBeforeStart,
+  leaseOverlapBounds,
+  leaseOverlapWhere,
+  leaseRosterWhere,
+} from "./lease-amendments";
+import { isLeaseWriteConflict, requireLeaseLocation, requireLeaseResidents } from "./lease-eligibility";
+
+export const renewalStartedAction = "lease.renewal_started";
+
+const dateOnly = (date: Date) => date.toISOString().slice(0, 10);
+
+export function requireRenewableSource(source: Lease, startsOn: Date) {
+  if (
+    source.archivedAt ||
+    source.status === LeaseStatus.draft ||
+    source.termType !== "fixed" ||
+    !source.endsOn ||
+    source.continueMonthToMonthAfterEnd ||
+    (source.startsOn && dateOnly(source.endsOn) < dateOnly(source.startsOn))
+  ) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Choose a finalized, unarchived fixed lease with a hard end date.",
+    });
+  }
+  if (dateOnly(startsOn) <= dateOnly(source.endsOn)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "The renewal must start after the existing lease ends." });
+  }
+  if (source.propertyId === null || source.unitId === null) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "A renewal requires a property and unit." });
+  }
+  return { propertyId: source.propertyId, unitId: source.unitId };
+}
+
+export async function hasRenewalOverlap(
+  tx: Prisma.TransactionClient,
+  organizationId: number,
+  unitId: number,
+  startsOn: Date,
+  endsOn: Date | null,
+  exceptId: number,
+  continues = false,
+): Promise<boolean> {
+  const { firstDay, afterLastDay } = leaseOverlapBounds(startsOn, endsOn, continues);
+  const candidates = await tx.lease.findMany({
+    where: {
+      OR: [
+        leaseOverlapWhere(organizationId, unitId, startsOn, endsOn, exceptId, continues),
+        {
+          organizationId,
+          unitId,
+          id: { not: exceptId },
+          status: LeaseStatus.ended,
+          startsOn: afterLastDay ? { lt: afterLastDay } : { not: null },
+          endsOn: { gte: firstDay },
+        },
+      ],
+    },
+    select: { status: true, startsOn: true, endsOn: true },
+  });
+  return candidates.some((lease) => !isLeaseCanceledBeforeStart(lease));
+}
+
+export async function getRenewalStart(
+  tx: Prisma.TransactionClient,
+  organizationId: number,
+  sourceId: number,
+  renewalId: number,
+) {
+  const event = await tx.activityEvent.findFirst({
+    where: {
+      organizationId,
+      subjectType: ActivitySubjectType.lease,
+      subjectId: sourceId,
+      action: renewalStartedAction,
+      metadata: { path: ["renewalId"], equals: renewalId },
+    },
+    select: { metadata: true },
+  });
+  const metadata = event?.metadata;
+  return metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata : null;
+}
+
+export async function getRenewalReview(
+  prisma: PrismaClient,
+  organizationId: number,
+  sourceId: number,
+  renewalId: number,
+  canViewInvoices: boolean,
+) {
+  const [started, deposit] = await Promise.all([
+    getRenewalStart(prisma, organizationId, sourceId, renewalId),
+    canViewInvoices
+      ? prisma.lease.findFirst({
+          where: { organizationId, id: sourceId },
+          select: {
+            securityDepositCents: true,
+            currencyCode: true,
+            organization: { select: { currencyCode: true } },
+            invoices: {
+              where: { organizationId, isSecurityDeposit: true, status: { not: "void" } },
+              select: { id: true, invoiceNumber: true, amountCents: true, balanceCents: true, currencyCode: true },
+              orderBy: { id: "asc" },
+            },
+          },
+        })
+      : null,
+  ]);
+  return { reason: typeof started?.reason === "string" ? started.reason : null, deposit };
+}
+
+export async function requireUnbilledRenewalPeriods(
+  tx: Prisma.TransactionClient,
+  organizationId: number,
+  unitId: number,
+  leaseId: number,
+  charges: MonthlyRentChargePlan[],
+) {
+  const first = charges[0];
+  const last = charges.at(-1);
+  if (!first || !last) return;
+  const conflictingInvoice = await tx.invoice.findFirst({
+    where: {
+      organizationId,
+      leaseId: { not: leaseId },
+      lease: { unitId },
+      isSecurityDeposit: false,
+      status: { not: "void" },
+      amountCents: { gt: 0 },
+      periodStartsOn: { lte: new Date(last.periodEndsOn) },
+      periodEndsOn: { gte: new Date(first.periodStartsOn) },
+    },
+    select: { id: true },
+  });
+  if (conflictingInvoice) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Existing billing for this unit overlaps the renewal. Review the billing periods before finalizing.",
+    });
+  }
+}
+
+export async function createRenewalDraft(
+  prisma: PrismaClient,
+  organizationId: number,
+  actor: { id: string | number; name: string },
+  organizationAllowsPartialPayments: boolean,
+  input: LeaseRenewInput,
+) {
+  const startsOn = dateOnly(input.startsOn);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await prisma.$transaction(
+        async (tx) => {
+          const source = await tx.lease.findFirst({ where: { id: input.id, organizationId } });
+          if (!source) throw new TRPCError({ code: "NOT_FOUND", message: "Lease not found." });
+          const linked = await tx.lease.findFirst({
+            where: { organizationId, renewedFromId: source.id },
+            select: { id: true, leaseDraftKey: true, status: true, archivedAt: true, startsOn: true },
+          });
+          if (linked) {
+            if (linked.archivedAt) {
+              throw new TRPCError({
+                code: "BAD_REQUEST",
+                message: "Unarchive the linked renewal from its lease details before continuing.",
+              });
+            }
+            const started = await getRenewalStart(tx, organizationId, source.id, linked.id);
+            const { startsOn: linkedStartsOn, ...renewal } = linked;
+            const exactRetry =
+              started?.startsOn === startsOn &&
+              started.reason === input.reason &&
+              started.expectedRevision === input.expectedRevision;
+            // Legacy drafts collect their missing reason at finalization.
+            const legacyDraftResume =
+              started?.renewalId === linked.id &&
+              started.startsOn === undefined &&
+              started.reason === undefined &&
+              started.expectedRevision === undefined &&
+              linked.status === LeaseStatus.draft &&
+              input.expectedRevision === source.revision &&
+              linkedStartsOn !== null &&
+              dateOnly(linkedStartsOn) === startsOn;
+            if (exactRetry || legacyDraftResume) return renewal;
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "A linked renewal already exists. Reload the lease and open it to continue.",
+            });
+          }
+          if (source.revision !== input.expectedRevision) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "This lease changed. Reload it before starting a renewal.",
+            });
+          }
+          const location = requireRenewableSource(source, input.startsOn);
+          await requireLeaseLocation(tx, organizationId, location);
+          const reserved = await hasRenewalOverlap(
+            tx,
+            organizationId,
+            location.unitId,
+            input.startsOn,
+            input.startsOn,
+            source.id,
+          );
+          if (reserved)
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "This unit already has a lease on the proposed start date.",
+            });
+          const otherDraft = await tx.lease.findFirst({
+            where: { organizationId, unitId: location.unitId, status: LeaseStatus.draft, archivedAt: null },
+            select: { id: true },
+          });
+          if (otherDraft)
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "This unit already has an unfinished lease. Resolve it before starting a renewal.",
+            });
+
+          const residents = await tx.leaseTenant.findMany({
+            where: { organizationId, leaseId: source.id, tenant: { archivedAt: null }, ...leaseRosterWhere(startsOn) },
+            select: { tenantId: true, rentShareCents: true },
+          });
+          await requireLeaseResidents(
+            tx,
+            organizationId,
+            residents.map(({ tenantId }) => tenantId),
+          );
+          const renewal = await tx.lease.create({
+            data: {
+              organizationId,
+              renewedFromId: source.id,
+              ...location,
+              monthlyRentCents: source.monthlyRentCents,
+              currencyCode: source.currencyCode,
+              rentChargeId: source.rentChargeId,
+              billingResponsibility: source.billingResponsibility,
+              allowPartialPayments: organizationAllowsPartialPayments && source.allowPartialPayments,
+              rentDueDay: source.rentDueDay,
+              termType: source.termType,
+              startsOn: input.startsOn,
+              draftStep: "terms",
+              tenants: { create: residents.map((resident) => ({ ...resident, depositShareCents: 0 })) },
+            },
+            select: { id: true, leaseDraftKey: true, status: true, archivedAt: true },
+          });
+          await tx.lease.update({ where: { id: source.id, organizationId }, data: { revision: { increment: 1 } } });
+          const terms = { startsOn, reason: input.reason };
+          await recordLeaseActivity(tx, source, actor, renewalStartedAction, {
+            ...terms,
+            renewalId: renewal.id,
+            expectedRevision: input.expectedRevision,
+          });
+          await recordLeaseActivity(tx, { ...source, id: renewal.id }, actor, "lease.created", {
+            ...terms,
+            renewedFromId: source.id,
+          });
+          return renewal;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if (
+        !isLeaseWriteConflict(error) &&
+        !(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+      )
+        throw error;
+    }
+  }
+  throw new TRPCError({ code: "CONFLICT", message: "The lease or its reservations changed. Reload and try again." });
+}

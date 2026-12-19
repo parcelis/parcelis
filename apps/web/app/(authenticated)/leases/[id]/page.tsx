@@ -31,7 +31,7 @@ import { LeaseAmendmentDrawer } from "../../../../components/lease-amendment-dra
 import { LeaseTenantList } from "../../../../components/lease-tenant-list";
 import { NotesDrawer } from "../../../../components/notes-drawer";
 import { LeaseOperationDrawer, type LeaseOperation } from "../components/lease-operation-drawer";
-import { getPropertyLink, getTenantLink, getUnitLink } from "../../../../lib/entity-links";
+import { getLeaseDraftLink, getLeaseLink, getPropertyLink, getTenantLink, getUnitLink } from "../../../../lib/entity-links";
 import { isLeaseRenewable } from "../components/lease-presentation";
 import { formatDate as formatCalendarDate } from "../../../../lib/date";
 import { formatCurrency, formatLeaseEndDate } from "../../../../lib/format";
@@ -68,12 +68,21 @@ function dueDay(day: number | undefined) {
   return `${day}${suffix} of each month`;
 }
 
-function lifecycleLabel(action: string) {
+function lifecycleLabel({ action, metadata }: LeaseLifecycleEvent) {
+  const linkedSource = metadata && typeof metadata === "object" && "renewedFromId" in metadata;
   if (action === "lease.amended") return "Lease amended";
-  if (action === "lease.created") return "Lease created";
-  if (action === "lease.finalized") return "Lease finalized";
+  if (action === "lease.renewal_started") return "Renewal draft created";
+  if (action === "lease.renewal_finalized") return "Renewal finalized";
+  if (action === "lease.created") return linkedSource ? "Renewal draft created" : "Lease created";
+  if (action === "lease.finalized") return linkedSource ? "Renewal finalized" : "Lease finalized";
   if (action === "lease.activated") return "Lease started";
   if (action === "lease.expired") return "Lease ended";
+  if (action === "lease.termination_recorded") {
+    const outcome = metadata && typeof metadata === "object" && "outcome" in metadata ? metadata.outcome : null;
+    if (outcome === "notice") return "Notice recorded";
+    if (outcome === "cancellation") return "Lease canceled before move-in";
+    return "Termination recorded";
+  }
   if (action === "lease.activation_failed") return "Activation needs attention";
   if (action === "lease.expiration_failed") return "Expiration needs attention";
   return "Lease activity";
@@ -125,6 +134,22 @@ function lifecycleMessage(
           messages.push("Residents changed");
         }
       }
+    }
+    if (event.action === "lease.termination_recorded") {
+      if ("endsOn" in metadata && typeof metadata.endsOn === "string") {
+        const label = "outcome" in metadata && metadata.outcome === "cancellation" ? "Recorded end date" : "Last day";
+        messages.push(`${label}: ${metadata.endsOn.slice(0, 10)}`);
+      }
+      if (event.actorLabel) messages.push(event.actorLabel);
+      if ("reason" in metadata && typeof metadata.reason === "string") messages.push(metadata.reason);
+    }
+    if ("renewalId" in metadata || "renewedFromId" in metadata) {
+      if ("startsOn" in metadata && typeof metadata.startsOn === "string") {
+        messages.push(`Start date: ${metadata.startsOn}`);
+      }
+      if ("endsOn" in metadata && typeof metadata.endsOn === "string") messages.push(`Last day: ${metadata.endsOn}`);
+      if (event.actorLabel) messages.push(event.actorLabel);
+      if ("reason" in metadata && typeof metadata.reason === "string") messages.push(metadata.reason);
     }
     if ("message" in metadata && typeof metadata.message === "string") messages.push(metadata.message);
   }
@@ -219,6 +244,12 @@ export default function LeaseDetailPage() {
     );
   const canViewTenants = hasPermission(currentUserQuery.data?.permissions, "tenants", "view");
   const lifecycleEvents: LeaseLifecycleEvent[] = lifecycleQuery.data ?? [];
+  const successor = leaseRecord?.renewal;
+  const successorLink = successor
+    ? successor.status === "draft" && !successor.archivedAt
+      ? getLeaseDraftLink(successor.leaseDraftKey)
+      : getLeaseLink(successor.id)
+    : null;
   const isMutable = Boolean(
     leaseRecord && !leaseRecord.archivedAt && leaseRecord.status !== "draft" && leaseRecord.status !== "ended",
   );
@@ -564,6 +595,20 @@ export default function LeaseDetailPage() {
                 </CardHeader>
                 {isActivityOpen ? (
                   <CardContent className="border-t border-parcelis-border" id="lease-activity">
+                    {leaseRecord.renewedFromId || (successor && successorLink) ? (
+                      <div className="flex flex-wrap gap-x-4 gap-y-2 pb-3 text-sm">
+                        {leaseRecord.renewedFromId ? (
+                          <Link className="font-medium underline" href={getLeaseLink(leaseRecord.renewedFromId)}>
+                            Previous lease #{leaseRecord.renewedFromId}
+                          </Link>
+                        ) : null}
+                        {successor && successorLink ? (
+                          <Link className="font-medium underline" href={successorLink}>
+                            {successor.status === "draft" ? "Renewal draft" : "Renewal lease"} #{successor.id}
+                          </Link>
+                        ) : null}
+                      </div>
+                    ) : null}
                     {lifecycleQuery.isLoading ? (
                       <LoadingState label="Loading lease activity…" />
                     ) : lifecycleQuery.error ? (
@@ -576,7 +621,7 @@ export default function LeaseDetailPage() {
                             <li className="py-3" key={event.id}>
                               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                                 <span className="font-semibold text-parcelis-charcoal">
-                                  {lifecycleLabel(event.action)}
+                                  {lifecycleLabel(event)}
                                 </span>
                                 {event.createdAt ? (
                                   <time

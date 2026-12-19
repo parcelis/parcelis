@@ -60,6 +60,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Textarea,
   ToggleGroup,
   ToggleGroupItem,
 } from "@parcelis/ui";
@@ -78,6 +79,7 @@ import {
 } from "@parcelis/schemas";
 import { apiClient, queryKeys } from "../../../../components/api-client";
 import { LeaseCreationStepper, leaseCreationSteps } from "../../../../components/lease-creation-stepper";
+import { formatCurrency as formatMoney } from "../../../../lib/format";
 import { hasPermission } from "../../../../components/property-access";
 import { LoadingState } from "../../../../components/loading-state";
 import {
@@ -139,10 +141,10 @@ const initialLeaseDraft: LeaseDraft = {
   tenantAllocations: [],
 };
 
-function formatCurrency(cents: number) {
+function formatCurrency(cents: number, currency = "USD") {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
-    currency: "USD",
+    currency,
     maximumFractionDigits: 0,
   }).format(cents / 100);
 }
@@ -214,10 +216,10 @@ function getLeaseDraftSaveFingerprint(
   return JSON.stringify(getLeaseDraftSaveData(draft, defaultRentChargeId, canSetPartialPayments));
 }
 
-function formatCurrencyExact(cents: number) {
+function formatCurrencyExact(cents: number, currency: string) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
-    currency: "USD",
+    currency,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(cents / 100);
@@ -634,6 +636,7 @@ function PropertySelector({
 }
 
 function ResidentsSelector({
+  currencyCode,
   allowPartialPayments,
   billingResponsibility,
   canSetPartialPayments,
@@ -655,6 +658,7 @@ function ResidentsSelector({
   tenantAllocations,
   value,
 }: {
+  currencyCode: string;
   allowPartialPayments: boolean;
   billingResponsibility: LeaseDraft["billingResponsibility"];
   canSetPartialPayments: boolean;
@@ -676,6 +680,8 @@ function ResidentsSelector({
   tenantAllocations: LeaseDraft["tenantAllocations"];
   value: number[];
 }) {
+  const formatAmount = (cents: number) => formatCurrency(cents, currencyCode);
+  const formatExactAmount = (cents: number) => formatCurrencyExact(cents, currencyCode);
   const [search, setSearch] = React.useState("");
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
@@ -738,7 +744,7 @@ function ResidentsSelector({
       : []),
     ...(billingResponsibility === "individual" && monthlyRentCents !== null && allocatedRentCents !== monthlyRentCents
       ? [
-          `Rent allocations total ${formatCurrencyExact(allocatedRentCents)}; ${formatCurrencyExact(
+          `Rent allocations total ${formatExactAmount(allocatedRentCents)}; ${formatExactAmount(
             monthlyRentCents,
           )} is required.`,
         ]
@@ -747,7 +753,7 @@ function ResidentsSelector({
     securityDepositCents !== null &&
     allocatedDepositCents !== securityDepositCents
       ? [
-          `Deposit allocations total ${formatCurrencyExact(allocatedDepositCents)}; ${formatCurrencyExact(
+          `Deposit allocations total ${formatExactAmount(allocatedDepositCents)}; ${formatExactAmount(
             securityDepositCents,
           )} is required.`,
         ]
@@ -926,7 +932,7 @@ function ResidentsSelector({
           <div className="min-w-0 flex-1">
             <div className="flex flex-col gap-4 sm:flex-row">
               <label className="flex flex-1 flex-col gap-2 text-sm font-semibold text-parcelis-charcoal">
-                Monthly rent
+                Monthly rent ({currencyCode})
                 <Input
                   inputMode="decimal"
                   onBlur={() => onMonthlyRentCentsChange(parseCurrencyInput(monthlyRentInput))}
@@ -937,7 +943,7 @@ function ResidentsSelector({
                 />
               </label>
               <label className="flex flex-1 flex-col gap-2 text-sm font-semibold text-parcelis-charcoal">
-                Security deposit
+                Security deposit ({currencyCode})
                 <Input
                   inputMode="decimal"
                   onBlur={() => onSecurityDepositCentsChange(parseCurrencyInput(securityDepositInput))}
@@ -990,7 +996,7 @@ function ResidentsSelector({
                               value={rentAllocationMode}
                             >
                               <ToggleGroupItem value="percentage">%</ToggleGroupItem>
-                              <ToggleGroupItem value="amount">$</ToggleGroupItem>
+                              <ToggleGroupItem value="amount">{currencyCode}</ToggleGroupItem>
                             </ToggleGroup>
                           </span>
                         </TableHead>
@@ -1005,7 +1011,7 @@ function ResidentsSelector({
                               value={depositAllocationMode}
                             >
                               <ToggleGroupItem value="percentage">%</ToggleGroupItem>
-                              <ToggleGroupItem value="amount">$</ToggleGroupItem>
+                              <ToggleGroupItem value="amount">{currencyCode}</ToggleGroupItem>
                             </ToggleGroup>
                           </span>
                         </TableHead>
@@ -1060,7 +1066,7 @@ function ResidentsSelector({
                                 <span className="block py-2 font-semibold text-parcelis-charcoal">
                                   {rentAllocationMode === "percentage"
                                     ? `${formatPercentage(allocation.rentShareCents, monthlyRentCents)}%`
-                                    : formatCurrency(allocation.rentShareCents)}
+                                    : formatAmount(allocation.rentShareCents)}
                                 </span>
                               )}
                             </TableCell>
@@ -1093,7 +1099,7 @@ function ResidentsSelector({
                                 <span className="block py-2 font-semibold text-parcelis-charcoal">
                                   {depositAllocationMode === "percentage"
                                     ? `${formatPercentage(allocation.depositShareCents, securityDepositCents)}%`
-                                    : formatCurrency(allocation.depositShareCents)}
+                                    : formatAmount(allocation.depositShareCents)}
                                 </span>
                               )}
                             </TableCell>
@@ -1107,12 +1113,12 @@ function ResidentsSelector({
                         <TableCell className="px-4 py-3 font-semibold text-parcelis-charcoal dark:text-white">
                           {rentAllocationMode === "percentage"
                             ? `${formatPercentage(allocatedRentCents, monthlyRentCents)}%`
-                            : formatCurrency(allocatedRentCents)}
+                            : formatAmount(allocatedRentCents)}
                         </TableCell>
                         <TableCell className="px-4 py-3 font-semibold text-parcelis-charcoal dark:text-white">
                           {depositAllocationMode === "percentage"
                             ? `${formatPercentage(allocatedDepositCents, securityDepositCents)}%`
-                            : formatCurrency(allocatedDepositCents)}
+                            : formatAmount(allocatedDepositCents)}
                         </TableCell>
                       </TableRow>
                     </TableBody>
@@ -1219,14 +1225,17 @@ function ResidentsSelector({
 }
 
 function SecurityDepositTerms({
+  currencyCode,
   draft,
   onChange,
   canRecordPayment,
 }: {
+  currencyCode: string;
   draft: LeaseDraft;
   onChange: (terms: LeaseDepositTerms) => void;
   canRecordPayment: boolean;
 }) {
+  const formatExactAmount = (cents: number) => formatCurrencyExact(cents, currencyCode);
   const deposits = getLeaseDepositObligations(draft);
   const [collectedAmounts, setCollectedAmounts] = React.useState<Record<string, string | undefined>>({});
   const tenantsQuery = useQuery({ queryKey: queryKeys.tenants.list, queryFn: () => apiClient.tenants.list.query() });
@@ -1257,7 +1266,7 @@ function SecurityDepositTerms({
             key={depositKey}
           >
             <legend className="px-1 text-sm font-semibold">
-              {tenantId === null ? "Shared deposit" : tenantName(tenantId)} · {formatCurrencyExact(amountCents)}
+              {tenantId === null ? "Shared deposit" : tenantName(tenantId)} · {formatExactAmount(amountCents)}
             </legend>
             <div className="flex flex-wrap items-end gap-4">
               <label className="flex flex-col gap-2 text-sm font-medium">
@@ -1611,6 +1620,7 @@ function LeaseTermsSelector({
 }
 
 function LeaseReviewPropertyAndUnit({
+  currencyCode,
   allowPartialPayments,
   billingResponsibility,
   depositTerms,
@@ -1627,6 +1637,7 @@ function LeaseReviewPropertyAndUnit({
   termType,
   unitId,
 }: {
+  currencyCode: string;
   allowPartialPayments: boolean;
   billingResponsibility: LeaseDraft["billingResponsibility"];
   depositTerms: LeaseDepositTerms[];
@@ -1643,6 +1654,8 @@ function LeaseReviewPropertyAndUnit({
   termType: LeaseDraft["termType"];
   unitId: number | null;
 }) {
+  const formatAmount = (cents: number) => formatCurrency(cents, currencyCode);
+  const formatExactAmount = (cents: number) => formatCurrencyExact(cents, currencyCode);
   const propertiesQuery = useQuery({
     queryKey: queryKeys.properties.list,
     queryFn: () => apiClient.properties.list.query(),
@@ -1793,7 +1806,7 @@ function LeaseReviewPropertyAndUnit({
           />
           <ReviewDetail
             label="Monthly rent"
-            value={monthlyRentCents === null ? "Not set" : `${formatCurrency(monthlyRentCents)}/month`}
+            value={monthlyRentCents === null ? "Not set" : `${formatAmount(monthlyRentCents)}/month`}
           />
           <ReviewDetail label="Rent due" value={`${formatDayOfMonth(rentDueDay)} of each month`} />
         </div>
@@ -1803,7 +1816,7 @@ function LeaseReviewPropertyAndUnit({
         <div className="flex flex-col gap-4 p-4 md:flex-row">
           <ReviewDetail
             label="Security deposit"
-            value={securityDepositCents === null ? "Not set" : formatCurrency(securityDepositCents)}
+            value={securityDepositCents === null ? "Not set" : formatAmount(securityDepositCents)}
           />
           <div className="flex flex-1 flex-col gap-2">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-parcelis-gray dark:text-white/65">
@@ -1817,9 +1830,9 @@ function LeaseReviewPropertyAndUnit({
                       {resident.firstName} {resident.lastName}
                     </span>
                     <div className="flex flex-col items-end gap-1 text-sm font-semibold text-parcelis-charcoal dark:text-white">
-                      <span>Rent: {formatCurrency(allocationsByTenantId.get(resident.id)?.rentShareCents ?? 0)}</span>
+                      <span>Rent: {formatAmount(allocationsByTenantId.get(resident.id)?.rentShareCents ?? 0)}</span>
                       <span>
-                        Deposit: {formatCurrency(allocationsByTenantId.get(resident.id)?.depositShareCents ?? 0)}
+                        Deposit: {formatAmount(allocationsByTenantId.get(resident.id)?.depositShareCents ?? 0)}
                       </span>
                     </div>
                   </div>
@@ -1846,7 +1859,7 @@ function LeaseReviewPropertyAndUnit({
             ) : (
               <>
                 <p className="mt-1 font-semibold text-parcelis-charcoal dark:text-white">
-                  {rentPreview.invoiceCount} invoices planned · {formatCurrencyExact(rentPreview.rentTotalCents)} total
+                  {rentPreview.invoiceCount} invoices planned · {formatExactAmount(rentPreview.rentTotalCents)} total
                 </p>
                 <p className="text-sm text-parcelis-gray dark:text-white/65">
                   {rentPreview.periodCount} billing months
@@ -1866,7 +1879,7 @@ function LeaseReviewPropertyAndUnit({
                             {formatDateLabel(parseDateInput(charge.dueOn)!)}
                           </TableCell>
                           <TableCell className="px-3 py-2 text-right font-medium text-parcelis-charcoal dark:text-white">
-                            {formatCurrencyExact(charge.amountCents)}
+                            {formatExactAmount(charge.amountCents)}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -1899,7 +1912,7 @@ function LeaseReviewPropertyAndUnit({
                   </p>
                   <p>{terms?.dueOn ? `Due ${formatDateLabel(parseDateInput(terms.dueOn)!)}` : "Due date required"}</p>
                   <p>
-                    {formatCurrencyExact(amountCents)} · {formatCurrencyExact(collectedCents)} collected
+                    {formatExactAmount(amountCents)} · {formatExactAmount(collectedCents)} collected
                   </p>
                 </div>
               );
@@ -1981,6 +1994,24 @@ function NewLeasePageContent() {
     queryFn: () => apiClient.leases.draftByKey.query({ leaseDraftKey: draftIdentity.leaseDraftKey }),
     enabled: Boolean(draftKeyFromUrl && draftIdentity.leaseDraftKey === draftKeyFromUrl),
   });
+  const currencyCode = leaseDraftQuery.data?.currencyCode ?? "USD";
+  const renewalSourceId = leaseDraftQuery.data?.renewedFromId;
+  const renewalReview = leaseDraftQuery.data?.renewalReview;
+  const [renewalReason, setRenewalReason] = React.useState("");
+  const [confirmedDeposit, setConfirmedDeposit] = React.useState<string | null>(null);
+  const renewalDeposit =
+    renewalSourceId && (draft.securityDepositCents ?? 0) > 0
+      ? JSON.stringify([
+          draftIdentity.leaseDraftKey,
+          draft.securityDepositCents,
+          draft.billingResponsibility,
+          draft.tenantIds,
+          draft.tenantAllocations,
+          draft.depositTerms,
+        ])
+      : null;
+  const needsRenewalReason = Boolean(renewalSourceId && renewalReview?.reason === null);
+  const needsDepositConfirmation = renewalDeposit !== null && confirmedDeposit !== renewalDeposit;
   const [isPropertyDrawerOpen, setIsPropertyDrawerOpen] = React.useState(false);
   const [propertyForm, setPropertyForm] = React.useState<PropertyFormState>(initialPropertyFormState);
   const [propertyImageFile, setPropertyImageFile] = React.useState<File | null>(null);
@@ -2087,7 +2118,8 @@ function NewLeasePageContent() {
     },
   });
   const finalizeLeaseDraft = useMutation({
-    mutationFn: (input: { leaseId: number; expectedRevision: number }) => apiClient.leases.finalizeDraft.mutate(input),
+    mutationFn: (input: Parameters<typeof apiClient.leases.finalizeDraft.mutate>[0]) =>
+      apiClient.leases.finalizeDraft.mutate(input),
   });
   const mutateDraftAsync = updateLeaseDraft.mutateAsync;
   const updateDraftAsync = React.useCallback(
@@ -2173,6 +2205,8 @@ function NewLeasePageContent() {
   const currentStepError = hasDraftConflict ? null : stepError;
 
   React.useEffect(() => {
+    setRenewalReason("");
+    setConfirmedDeposit(null);
     setDraftIdentity((current) => {
       if (draftKeyFromUrl && current.leaseDraftKey === draftKeyFromUrl) return current;
       return { leaseDraftKey: draftKeyFromUrl || crypto.randomUUID(), leaseId: null, revision: 0 };
@@ -2502,6 +2536,14 @@ function NewLeasePageContent() {
       return;
     }
     if (finalizeLeaseDraft.isPending) return;
+    if (needsRenewalReason && !renewalReason.trim()) {
+      setStepError("Enter a reason for the renewal.");
+      return;
+    }
+    if (needsDepositConfirmation) {
+      setStepError("Confirm the new deposit charge before finalizing the renewal.");
+      return;
+    }
     if (!validateCurrentStep()) return;
     if (!draftIdentity.leaseId) {
       setStepError("The lease draft is not ready. Reload it and try again.");
@@ -2516,6 +2558,8 @@ function NewLeasePageContent() {
       const lease = await finalizeLeaseDraft.mutateAsync({
         leaseId: draftIdentity.leaseId,
         expectedRevision: draftRevisionRef.current,
+        ...(needsRenewalReason ? { renewalReason: renewalReason.trim() } : {}),
+        ...(renewalDeposit ? { confirmRenewalDeposit: true } : {}),
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["leases"] }),
@@ -2801,6 +2845,7 @@ function NewLeasePageContent() {
                     </fieldset>
                   ) : currentIndex === 1 ? (
                     <ResidentsSelector
+                      currencyCode={currencyCode}
                       allowPartialPayments={allowPartialPayments}
                       billingResponsibility={draft.billingResponsibility}
                       canSetPartialPayments={canSetPartialPayments}
@@ -2897,6 +2942,7 @@ function NewLeasePageContent() {
                       unitId={draft.unitId}
                     >
                       <SecurityDepositTerms
+                        currencyCode={currencyCode}
                         key={loadedDraftKey}
                         draft={draft}
                         canRecordPayment={hasPermission(currentUserQuery.data?.permissions, "invoices", "edit")}
@@ -2914,7 +2960,69 @@ function NewLeasePageContent() {
                     </LeaseTermsSelector>
                   ) : currentIndex === 3 ? (
                     <>
+                      {renewalSourceId && renewalReview ? (
+                        <section className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-4 rounded-lg border border-parcelis-border p-5">
+                          <h2 className="text-lg font-semibold">Renewal review</h2>
+                          <Link className="w-fit font-medium underline" href={getLeaseLink(renewalSourceId)}>
+                            Source lease #{renewalSourceId}
+                          </Link>
+                          {renewalReview.reason ? (
+                            <p className="text-sm">{renewalReview.reason}</p>
+                          ) : (
+                            <Label className="flex flex-col items-start gap-2">
+                              Renewal reason
+                              <Textarea
+                                required
+                                maxLength={2000}
+                                value={renewalReason}
+                                onChange={(event) => setRenewalReason(event.target.value)}
+                              />
+                            </Label>
+                          )}
+                          {renewalReview.deposit ? (
+                            <div className="flex flex-col gap-2 text-sm">
+                              <h3 className="font-semibold">Source lease deposit</h3>
+                              {renewalReview.deposit.invoices.length ? (
+                                <ul className="flex flex-col gap-2">
+                                  {renewalReview.deposit.invoices.map((invoice) => (
+                                    <li key={invoice.id}>
+                                      Invoice #{invoice.invoiceNumber} ·{" "}
+                                      {formatMoney(invoice.amountCents - invoice.balanceCents, invoice.currencyCode)}{" "}
+                                      recorded as received · {formatMoney(invoice.balanceCents, invoice.currencyCode)}{" "}
+                                      outstanding
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : renewalReview.deposit.securityDepositCents > 0 ? (
+                                <p>
+                                  {formatMoney(
+                                    renewalReview.deposit.securityDepositCents,
+                                    renewalReview.deposit.currencyCode ??
+                                      renewalReview.deposit.organization.currencyCode ??
+                                      "USD",
+                                  )}{" "}
+                                  in the source terms. No open or paid deposit invoices found.
+                                </p>
+                              ) : (
+                                <p>No deposit recorded.</p>
+                              )}
+                            </div>
+                          ) : null}
+                          {renewalDeposit ? (
+                            <label className="flex items-start gap-3 text-sm">
+                              <Checkbox
+                                checked={!needsDepositConfirmation}
+                                onCheckedChange={(checked) =>
+                                  setConfirmedDeposit(checked === true ? renewalDeposit : null)
+                                }
+                              />
+                              <span>I confirm the new security deposit charge for this renewal.</span>
+                            </label>
+                          ) : null}
+                        </section>
+                      ) : null}
                       <LeaseReviewPropertyAndUnit
+                        currencyCode={currencyCode}
                         allowPartialPayments={allowPartialPayments}
                         billingResponsibility={draft.billingResponsibility}
                         depositTerms={draft.depositTerms}
@@ -2974,6 +3082,7 @@ function NewLeasePageContent() {
                         createLeaseDraft.isPending ||
                         isSelectingUnit ||
                         Boolean(existingUnitDraft) ||
+                        (isLastStep && (needsDepositConfirmation || (needsRenewalReason && !renewalReason.trim()))) ||
                         (currentIndex === 0 && draft.unitId === null)
                       }
                       type="submit"

@@ -81,23 +81,24 @@ function createDatabase(
               : null;
           }
           assert.deepEqual(where.status, { in: ["active", "notice", "scheduled"] });
-          assert.deepEqual(
-            where.startsOn,
-            lease.endsOn && !lease.continueMonthToMonthAfterEnd ? { lte: lease.endsOn } : undefined,
-          );
+          const firstDay = new Date(lease.startsOn.toISOString().slice(0, 10));
+          const afterLastDay =
+            lease.endsOn && !lease.continueMonthToMonthAfterEnd
+              ? new Date(
+                  Date.UTC(lease.endsOn.getUTCFullYear(), lease.endsOn.getUTCMonth(), lease.endsOn.getUTCDate() + 1),
+                )
+              : null;
+          assert.deepEqual(where.startsOn, afterLastDay ? { lt: afterLastDay } : undefined);
           assert.deepEqual(where.OR, [
             { endsOn: null },
             { continueMonthToMonthAfterEnd: true },
-            { endsOn: { gte: lease.startsOn } },
+            { endsOn: { gte: firstDay } },
           ]);
           if (overlap) return { id: 30 };
           if (!existingLease) return null;
-          const startsBeforeEnd =
-            lease.continueMonthToMonthAfterEnd || !lease.endsOn || existingLease.startsOn <= lease.endsOn;
+          const startsBeforeEnd = !afterLastDay || existingLease.startsOn < afterLastDay;
           const endsAfterStart =
-            existingLease.continueMonthToMonthAfterEnd ||
-            !existingLease.endsOn ||
-            existingLease.endsOn >= lease.startsOn;
+            existingLease.continueMonthToMonthAfterEnd || !existingLease.endsOn || existingLease.endsOn >= firstDay;
           const eligibleStatus = ["active", "notice", "scheduled"].includes(previousStatus ?? "");
           return startsBeforeEnd && endsAfterStart && eligibleStatus ? { id: 30 } : null;
         }
@@ -224,6 +225,15 @@ function createDatabase(
       },
     },
     activityEvent: {
+      findFirst: async ({ where }: { where: { organizationId: number; subjectId: number; action: string } }) => {
+        assert.equal(where.organizationId, 7);
+        assert.equal(where.subjectId, 9);
+        for (let index = activityRows.length - 1; index >= 0; index -= 1) {
+          const row = activityRows[index];
+          if (row?.action === where.action) return row;
+        }
+        return null;
+      },
       create: async ({ data }: { data: Record<string, unknown> }) => {
         activityRows.push(data);
         return { id: activityRows.length };
@@ -514,7 +524,7 @@ test("finalization creates the complete rent schedule once", async () => {
     activityRows()
       .filter(({ action }) => action === "lease.finalized")
       .map(({ metadata }) => metadata),
-    [{ invoiceCount: 12, rentTotalCents, billingRevision: 1 }],
+    [{ invoiceCount: 12, rentTotalCents, billingRevision: 1, expectedRevision: input.expectedRevision }],
   );
   assert.equal(invoiceRows()[0]?.sourceKey, `rent:${start.toISOString().slice(0, 7)}:joint`);
   assert.equal(invoiceRows()[0]?.billingRevision, 1);

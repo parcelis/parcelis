@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -76,6 +76,9 @@ export function LeaseOperationDrawer({
             operation={operation}
             onClose={onClose}
             onPendingChange={setPending}
+            onRefreshDetails={() => leaseQuery.refetch()}
+            refreshing={leaseQuery.isFetching}
+            refreshError={leaseQuery.error?.message}
           />
         ) : null}
       </DrawerContent>
@@ -88,11 +91,17 @@ function LeaseOperationForm({
   operation,
   onClose,
   onPendingChange,
+  onRefreshDetails,
+  refreshing,
+  refreshError,
 }: {
   lease: Lease;
   operation: LeaseOperation;
   onClose: () => void;
   onPendingChange: (pending: boolean) => void;
+  onRefreshDetails: () => Promise<unknown>;
+  refreshing: boolean;
+  refreshError?: string;
 }) {
   const id = useId();
   const queryClient = useQueryClient();
@@ -108,6 +117,23 @@ function LeaseOperationForm({
   });
   const [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const previousToday = useRef(lease.today);
+  const startsOn = lease.startsOn ? new Date(lease.startsOn).toISOString().slice(0, 10) : null;
+  const isCancellation = Boolean(
+    lease.status === "scheduled" && startsOn && lease.today < startsOn && date && date < startsOn,
+  );
+  const isLaterEnd = Boolean(
+    lease.endsOn && !lease.continueMonthToMonthAfterEnd && date > new Date(lease.endsOn).toISOString().slice(0, 10),
+  );
+  const hasPendingAmendment = Boolean(
+    lease.amendmentEffectiveOn && new Date(lease.amendmentEffectiveOn).toISOString().slice(0, 10) > lease.today,
+  );
+  const renewalLink = lease.renewal
+    ? lease.renewal.status === "draft" && !lease.renewal.archivedAt
+      ? getLeaseDraftLink(lease.renewal.leaseDraftKey)
+      : getLeaseLink(lease.renewal.id)
+    : null;
+  const endBlocked = operation === "terminate" && (Boolean(lease.renewal) || hasPendingAmendment);
   const mutation = useMutation({
     mutationFn: async () => {
       const base = { id: lease.id, expectedRevision: lease.revision };
@@ -121,10 +147,10 @@ function LeaseOperationForm({
           }),
         );
       } else if (operation === "renew") {
-        return apiClient.leaseOperations.renew.mutate(
-          leaseRenewInputSchema.parse({ ...base, startsOn: `${date}T00:00:00.000Z` }),
-        );
+        if (lease.renewal) return lease.renewal;
+        return apiClient.leaseOperations.renew.mutate(leaseRenewInputSchema.parse({ ...base, startsOn: date, reason }));
       } else {
+        if (endBlocked) throw new Error("Resolve the linked renewal or pending amendment before recording the end.");
         if (!confirmed) throw new Error("Confirm the final-period policy before terminating.");
         await apiClient.leaseOperations.terminate.mutate(
           leaseTerminateInputSchema.parse({
@@ -138,7 +164,8 @@ function LeaseOperationForm({
       return null;
     },
     onSuccess: async (renewal) => {
-      toast.success(operation === "renew" ? "Renewal draft ready for review." : "Lease updated.");
+      if (operation !== "renew") toast.success("Lease updated.");
+      else if (!lease.renewal) toast.success("Renewal draft ready for review.");
       onClose();
       if (renewal)
         router.push(renewal.status === "draft" ? getLeaseDraftLink(renewal.leaseDraftKey) : getLeaseLink(renewal.id));
@@ -154,7 +181,17 @@ function LeaseOperationForm({
     onPendingChange(pending);
     return () => onPendingChange(false);
   }, [onPendingChange, pending]);
+  useEffect(() => {
+    if (operation !== "terminate") return;
+    if (previousToday.current === lease.today) return;
+    previousToday.current = lease.today;
+    setConfirmed(false);
+  }, [lease.today, operation]);
   const error = mutation.error?.message;
+  const canRefreshDetails =
+    Boolean(refreshError) ||
+    (operation === "terminate" &&
+      (endBlocked || Boolean(error && /billing review|protected billing history/i.test(error))));
   return (
     <form
       className="flex min-h-0 flex-1 flex-col"
@@ -168,7 +205,8 @@ function LeaseOperationForm({
           <>
             <p className="text-sm text-parcelis-gray">
               Update payment and continuation settings. Contract dates, rent, deposits, and individual billing
-              allocations are preserved; use a renewal to agree new terms or Terminate to record an earlier end.
+              allocations are preserved. Use Renew Lease to agree new terms or Terminate Lease to record or correct an
+              end.
             </p>
             <label className="flex items-center gap-3">
               <Checkbox
@@ -186,7 +224,7 @@ function LeaseOperationForm({
                   : "Enable partial payments in Settings → Leasing → General before turning them on for this lease."}
               </p>
             )}
-            {lease.termType === "fixed" && lease.status !== "notice" ? (
+            {lease.termType === "fixed" && !lease.hasRecordedEnd && !lease.renewal ? (
               <label className="flex items-center gap-3">
                 <Checkbox
                   checked={continueMonthToMonth}
@@ -200,11 +238,6 @@ function LeaseOperationForm({
         ) : null}
         {operation === "renew" ? (
           <>
-            <p className="text-sm text-parcelis-gray">
-              Create a linked draft with the same property, unit, residents, and billing settings. Review the new end
-              date, rent, deposit, and allocations in the lease wizard before creating invoices. The current lease
-              remains unchanged.
-            </p>
             {lease.renewal ? (
               lease.renewal.archivedAt ? (
                 <div className="flex flex-col items-start gap-3">
@@ -218,26 +251,56 @@ function LeaseOperationForm({
                   A renewal already exists. Continue to its {lease.renewal.status === "draft" ? "draft" : "details"}.
                 </p>
               )
-            ) : null}
-            <div>
-              <Label htmlFor={`${id}-date`}>Renewal start date</Label>
-              <Input
-                id={`${id}-date`}
-                type="date"
-                required
-                disabled={pending}
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-              />
-            </div>
+            ) : (
+              <>
+                <p className="text-sm text-parcelis-gray">
+                  Review the dates, residents, and billing settings in the renewal draft before creating invoices.
+                </p>
+                <div>
+                  <Label htmlFor={`${id}-date`}>Renewal start date</Label>
+                  <Input
+                    id={`${id}-date`}
+                    type="date"
+                    required
+                    disabled={pending}
+                    value={date}
+                    onChange={(event) => setDate(event.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor={`${id}-reason`}>Renewal reason</Label>
+                  <Textarea
+                    id={`${id}-reason`}
+                    required
+                    maxLength={2000}
+                    disabled={pending}
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                  />
+                </div>
+              </>
+            )}
           </>
         ) : null}
         {operation === "terminate" ? (
           <>
             <p className="text-sm text-parcelis-gray">
-              Record an end date and reason. Future notice ends the lease after its final day through the existing
-              lifecycle worker. A scheduled lease can be canceled before move-in.
+              Record the final day and reason. A lease on notice occupies the unit through its final day. To cancel
+              before move-in, select a date before the scheduled start.
             </p>
+            {renewalLink ? (
+              <p role="alert" className="text-sm text-red-700">
+                Resolve the{" "}
+                <Link className="underline" href={renewalLink}>
+                  linked renewal
+                </Link>{" "}
+                before changing the lease end.
+              </p>
+            ) : hasPendingAmendment ? (
+              <p role="alert" className="text-sm text-red-700">
+                A lease amendment is pending. Resolve it before recording the end.
+              </p>
+            ) : null}
             <div>
               <Label htmlFor={`${id}-date`}>Last day of lease</Label>
               <Input
@@ -246,7 +309,10 @@ function LeaseOperationForm({
                 required
                 disabled={pending}
                 value={date}
-                onChange={(event) => setDate(event.target.value)}
+                onChange={(event) => {
+                  setDate(event.target.value);
+                  setConfirmed(false);
+                }}
               />
             </div>
             <div>
@@ -267,11 +333,31 @@ function LeaseOperationForm({
                 onCheckedChange={(value) => setConfirmed(value === true)}
               />
               <span>
-                I agree to retain the existing charge for the final billing period, without proration. Only wholly
-                unpaid invoices for later periods will be voided. Payments and historical invoices will be preserved.
+                {isLaterEnd
+                  ? "Review rent for the added periods. Eligible voided rent may be restored, and missing rent may be added."
+                  : isCancellation
+                    ? "Review all generated rent for this canceled lease. Eligible unissued, unpaid charges will be voided."
+                    : "Keep the existing rent charge for the final billing period. Eligible unissued, unpaid rent for later periods will be voided."}{" "}
+                If billing history is protected, reconcile the invoice or keep the lease through that billed period.
               </span>
             </label>
           </>
+        ) : null}
+        {refreshError ? (
+          <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">
+            Could not refresh lease details. {refreshError}
+          </p>
+        ) : null}
+        {canRefreshDetails ? (
+          <Button
+            className="min-w-40 self-start"
+            disabled={pending || refreshing}
+            onClick={() => void onRefreshDetails()}
+            type="button"
+            variant="secondary"
+          >
+            {refreshing ? "Refreshing…" : "Refresh details"}
+          </Button>
         ) : null}
         {error ? (
           <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">
@@ -287,7 +373,7 @@ function LeaseOperationForm({
           className="min-w-40"
           disabled={
             pending ||
-            (operation === "terminate" && !confirmed) ||
+            (operation === "terminate" && (!confirmed || endBlocked)) ||
             (operation === "renew" && Boolean(lease.renewal?.archivedAt))
           }
           type="submit"

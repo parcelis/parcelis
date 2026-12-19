@@ -21,10 +21,12 @@ test("lease jobs record failures only after their last configured attempt", () =
 
 function createDatabase(input: {
   startsOn: Date;
+  endsOn?: Date;
   status?: string;
   occupiedLeaseId?: number;
   previousStatus?: "active" | "notice";
   previousEndsOn?: Date;
+  previousContinuesMonthToMonth?: boolean;
   timeZone?: string;
 }) {
   let status = input.status ?? "scheduled";
@@ -43,28 +45,29 @@ function createDatabase(input: {
     lease: {
       findFirst: async ({ where }: { where: { id?: number; organizationId: number; unitId?: number } }) => {
         assert.equal(where.organizationId, 7);
-        if (where.id === input.occupiedLeaseId) {
+        if (where.unitId !== undefined && previousStatus !== "active" && previousStatus !== "notice") return null;
+        if (where.unitId !== undefined || where.id === input.occupiedLeaseId) {
           return {
             id: input.occupiedLeaseId,
             organizationId: 7,
             propertyId: 2,
             status: previousStatus,
             termType: "fixed",
-            continueMonthToMonthAfterEnd: false,
+            continueMonthToMonthAfterEnd: input.previousContinuesMonthToMonth ?? false,
             endsOn: input.previousEndsOn ?? null,
             organization: { timeZone: input.timeZone ?? "UTC" },
           };
         }
-        if (where.unitId)
-          return previousStatus === "active" || previousStatus === "notice"
-            ? { id: input.occupiedLeaseId, status: previousStatus, propertyId: 2, endsOn: input.previousEndsOn ?? null }
-            : null;
         return {
           id: 9,
           organizationId: 7,
           propertyId: 2,
           unitId: 3,
           startsOn: input.startsOn,
+          endsOn: input.endsOn ?? null,
+          termType: "fixed",
+          continueMonthToMonthAfterEnd: false,
+          revision: 3,
           status,
           organization: { timeZone: input.timeZone ?? "UTC" },
         };
@@ -104,9 +107,26 @@ function createDatabase(input: {
         where: { status: string | { in: string[] }; startsOn?: { lt: Date }; endsOn?: { lt: Date } };
       }) => {
         if (typeof where.status === "object") {
-          return previousStatus === "active" && input.previousEndsOn && input.previousEndsOn < where.endsOn!.lt
-            ? [{ id: input.occupiedLeaseId, organizationId: 7 }]
-            : [];
+          const eligible = [
+            {
+              id: input.occupiedLeaseId,
+              status: previousStatus,
+              endsOn: input.previousEndsOn,
+              continues: input.previousContinuesMonthToMonth,
+            },
+            { id: 9, status, endsOn: input.endsOn, continues: false },
+          ];
+          const expirable = where.status.in;
+          return eligible
+            .filter(
+              (lease) =>
+                lease.status &&
+                expirable.includes(lease.status) &&
+                !lease.continues &&
+                lease.endsOn &&
+                lease.endsOn < where.endsOn!.lt,
+            )
+            .map(({ id }) => ({ id, organizationId: 7 }));
         }
         return status === "scheduled" && input.startsOn < where.startsOn!.lt ? [{ id: 9, organizationId: 7 }] : [];
       },
@@ -131,7 +151,7 @@ test("activation changes status and occupancy only once", async () => {
   assert.deepEqual(current(), { status: "active", occupiedUnits: 1 });
   assert.deepEqual(activity(), [{ subjectId: 9, action: "lease.activated" }]);
   assert.deepEqual(activationMetadata(), [
-    { previousStatus: "scheduled", nextStatus: "active", startsOn: "2026-10-01" },
+    { previousStatus: "scheduled", nextStatus: "active", previousRevision: 3, startsOn: "2026-10-01" },
   ]);
 });
 
@@ -196,6 +216,48 @@ test("an open-ended predecessor blocks activation", async () => {
   await assert.rejects(activateScheduledLease(prisma, 7, 9, new Date("2026-10-02T12:00:00.000Z")), /lease 30/);
   assert.equal(previous(), "notice");
   assert.deepEqual(current(), { status: "scheduled", occupiedUnits: 1 });
+});
+
+test("a fixed-term predecessor continuing month to month blocks activation after its original end", async () => {
+  const { prisma, current, previous, activity } = createDatabase({
+    startsOn: new Date("2026-10-02"),
+    occupiedLeaseId: 30,
+    previousEndsOn: new Date("2026-10-01"),
+    previousContinuesMonthToMonth: true,
+  });
+  await assert.rejects(activateScheduledLease(prisma, 7, 9, new Date("2026-10-02T12:00:00Z")), /occupies its unit/);
+  assert.equal(previous(), "active");
+  assert.deepEqual(current(), { status: "scheduled", occupiedUnits: 1 });
+  assert.deepEqual(activity(), []);
+});
+
+test("an obsolete activation closes an expired scheduled lease without transferring occupancy", async () => {
+  const { prisma, current, previous, activity } = createDatabase({
+    startsOn: new Date("2026-10-01"),
+    endsOn: new Date("2026-10-02"),
+    occupiedLeaseId: 30,
+    previousEndsOn: new Date("2026-09-30"),
+  });
+  const now = new Date("2026-10-03T12:00:00Z");
+  assert.equal(await activateScheduledLease(prisma, 7, 9, now), false);
+  assert.equal(await activateScheduledLease(prisma, 7, 9, now), false);
+  assert.equal(await endExpiredLease(prisma, 7, 9, now), false);
+  assert.equal(previous(), "active");
+  assert.deepEqual(current(), { status: "ended", occupiedUnits: 1 });
+  assert.deepEqual(activity(), [{ subjectId: 9, action: "lease.expired" }]);
+});
+
+test("activation and expiration jobs for a canceled lease are no-ops", async () => {
+  const { prisma, current, activity } = createDatabase({
+    startsOn: new Date("2026-10-02"),
+    endsOn: new Date("2026-10-01"),
+    status: "ended",
+  });
+  const now = new Date("2026-10-03T12:00:00Z");
+  assert.equal(await activateScheduledLease(prisma, 7, 9, now), false);
+  assert.equal(await endExpiredLease(prisma, 7, 9, now), false);
+  assert.deepEqual(current(), { status: "ended", occupiedUnits: 0 });
+  assert.deepEqual(activity(), []);
 });
 
 test("activation rejects a predecessor whose final local day has not passed", async () => {
