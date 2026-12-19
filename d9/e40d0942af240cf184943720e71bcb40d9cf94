@@ -1,0 +1,40 @@
+apps/worker/src/lease-activation.ts
+  s_87831ca5dad60e::t_7ce05f9bf4e3f9 239
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_87831ca5dad60e::t_c27bccc6e5865f 2313-2322,2326-2342
+  s_87831ca5dad60e::t_42f4a22af6140b 1578-1590,1592-1594
+  s_87831ca5dad60e::t_682285ca4d1dbf 1602-1603,1609-1651
+  s_87831ca5dad60e::t_e5b8158ff450c8 9,2289-2290
+  s_87831ca5dad60e::t_7edb718f4417e4 1604-1608
+  s_87831ca5dad60e::t_d70833bec6d643 2269-2288,2291-2312,2323-2325
+apps/worker/src/tests/lease-activation.test.ts
+  s_87831ca5dad60e::t_7ce05f9bf4e3f9 70,154
+apps/api/src/router/app.router.ts
+  s_87831ca5dad60e::t_7ce05f9bf4e3f9 127-131,5359,5611,5615
+  s_87831ca5dad60e::t_6495631ee1b4f6 126
+apps/api/src/leases/lease-end-date.ts
+  s_87831ca5dad60e::t_e1b1a6d37ec71b 26-29,51,59,64-89,93,99
+  s_87831ca5dad60e::t_7edb718f4417e4 90-92
+  s_87831ca5dad60e::t_bb71ad5f4098d7 3,148-149
+apps/api/src/leases/lease-activity.ts
+  s_87831ca5dad60e::t_e5b8158ff450c8 24,29-34,37-38,40-44,62
+  s_87831ca5dad60e::t_7ce05f9bf4e3f9 1,4-23,25-28,35-36,39,45-61,63
+apps/api/src/tests/leases/lease-finalization.router.test.ts
+  s_87831ca5dad60e::t_7ce05f9bf4e3f9 228,519
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d9e40d0942af240cf184943720e71bcb40d9cf94",
+  "prompts": {},
+  "sessions": {
+    "s_87831ca5dad60e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28bcc-549c-7293-b167-58d36c5d0069",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
