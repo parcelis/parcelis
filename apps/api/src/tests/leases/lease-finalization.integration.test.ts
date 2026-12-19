@@ -6,6 +6,7 @@ import test from "node:test";
 import { promisify } from "node:util";
 import { PrismaClient, PrismaPg } from "@parcelis/db";
 import { leaseRenewInputSchema, planLeaseRentCharges } from "@parcelis/schemas";
+import { activateScheduledLease, recordLeaseLifecycleFailure } from "../../../../worker/src/lease-activation";
 import {
   applyLeaseAmendment,
   leaseRosterWhere,
@@ -1574,12 +1575,78 @@ test(
           message: /create invoices/,
         });
         assert.equal((await db.invoice.findUniqueOrThrow({ where: { id: august.id } })).status, "void");
+        const mismatchedDueOn = new Date(`${futureYear}-08-02`);
+        await db.invoice.update({ where: { id: august.id }, data: { dueOn: mismatchedDueOn } });
+        await assert.rejects(caller.leaseOperations.terminate(longerCorrection), {
+          code: "BAD_REQUEST",
+          message: /billing review/,
+        });
+        assert.equal((await db.lease.findUniqueOrThrow({ where: { id: draft.id } })).revision, lease.revision);
+        const blocked = await db.invoice.findUniqueOrThrow({ where: { id: august.id } });
+        assert.equal(blocked.status, "void");
+        assert.deepEqual(blocked.dueOn, mismatchedDueOn);
+        const matchingDueOn = new Date(august.dueOn);
+        matchingDueOn.setUTCHours(12);
+        await db.invoice.update({ where: { id: august.id }, data: { dueOn: matchingDueOn } });
         await caller.leaseOperations.terminate(longerCorrection);
+        const restoredAugust = await db.invoice.findUniqueOrThrow({ where: { id: august.id } });
+        assert.equal(restoredAugust.status, "open");
+        assert.deepEqual(restoredAugust.dueOn, matchingDueOn);
         const added = await db.invoice.findFirstOrThrow({
           where: { leaseId: draft.id, periodStartsOn: new Date(`${futureYear + 1}-01-01`) },
         });
         assert.equal(added.status, "open");
         assert.equal(added.periodEndsOn.toISOString().slice(0, 10), longerCorrection.endsOn);
+      });
+
+      await t.test("a later end requires rent to cover the added days in the previous final month", async () => {
+        const db = prisma!;
+        const draft = await createDraft(
+          "Correction with partial final rent",
+          futureStart,
+          new Date(`${futureYear}-06-15`),
+        );
+        await caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: draft.revision });
+        const invoice = await db.invoice.update({
+          where: {
+            organizationId_leaseId_sourceKey: {
+              organizationId: organization.id,
+              leaseId: draft.id,
+              sourceKey: `rent:${futureYear}-06:joint`,
+            },
+          },
+          data: { issuedAt: new Date() },
+        });
+        const notice = {
+          id: draft.id,
+          expectedRevision: draft.revision + 1,
+          endsOn: `${futureYear}-06-10`,
+          reason: "Earlier move-out date",
+          finalPeriodPolicy: "full_period" as const,
+        };
+        await caller.leaseOperations.terminate(notice);
+        const correction = {
+          ...notice,
+          expectedRevision: notice.expectedRevision + 1,
+          reason: "Corrected move-out date",
+        };
+        for (const endsOn of [`${futureYear}-06-16`, `${futureYear}-07-02`]) {
+          await assert.rejects(caller.leaseOperations.terminate({ ...correction, endsOn }), {
+            code: "BAD_REQUEST",
+            message: /billing review/,
+          });
+        }
+        const unchanged = await db.lease.findUniqueOrThrow({ where: { id: draft.id } });
+        assert.deepEqual(unchanged.endsOn, new Date(notice.endsOn));
+        assert.equal(unchanged.revision, correction.expectedRevision);
+        assert.equal(
+          await db.invoice.count({ where: { leaseId: draft.id, periodStartsOn: { gt: invoice.periodStartsOn } } }),
+          0,
+        );
+        const coveredEnd = `${futureYear}-06-15`;
+        await caller.leaseOperations.terminate({ ...correction, endsOn: coveredEnd });
+        assert.deepEqual((await db.lease.findUniqueOrThrow({ where: { id: draft.id } })).endsOn, new Date(coveredEnd));
+        assert.deepEqual(await db.invoice.findUniqueOrThrow({ where: { id: invoice.id } }), invoice);
       });
 
       await t.test("an end correction that only creates rent needs invoice create permission", async () => {
@@ -2198,6 +2265,80 @@ test(
         await caller.leases.applyAmendment({ ...extension, previewToken: preview.previewToken });
         const amendedSource = await db.lease.findUniqueOrThrow({ where: { id: source.id } });
         assert.deepEqual(amendedSource.endsOn, new Date(extension.endsOn));
+      });
+
+      await t.test(
+        "finalization retries return the saved lease after scheduled activation advances its revision",
+        async () => {
+          const db = prisma!;
+          for (const legacy of [false, true]) {
+            const draft = await createDraft(legacy ? "Legacy activation retry" : "Activation retry");
+            const request = { leaseId: draft.id, expectedRevision: draft.revision };
+            const finalized = await caller.leases.finalizeDraft(request);
+            assert.equal(finalized.status, "scheduled");
+            if (legacy) {
+              await db.activityEvent.updateMany({
+                where: {
+                  organizationId: organization.id,
+                  subjectType: "lease",
+                  subjectId: draft.id,
+                  action: "lease.finalized",
+                },
+                data: { metadata: { ...finalized.invoiceSummary, billingRevision: 1 } },
+              });
+            } else {
+              await recordLeaseLifecycleFailure(db, organization.id, draft.id, "lease.activation_failed", new Error());
+            }
+            const occupiedBefore = (await db.property.findUniqueOrThrow({ where: { id: property.id } })).occupiedUnits;
+            assert.equal(await activateScheduledLease(db, organization.id, draft.id, futureStart), true);
+            const repeated = await caller.leases.finalizeDraft(request);
+            assert.equal(repeated.id, finalized.id);
+            assert.equal(repeated.status, "active");
+            assert.equal(repeated.revision, finalized.revision + 1);
+            assert.deepEqual(repeated.invoiceSummary, finalized.invoiceSummary);
+            for (const expectedRevision of [request.expectedRevision - 1, finalized.revision]) {
+              await assert.rejects(caller.leases.finalizeDraft({ ...request, expectedRevision }), {
+                code: "CONFLICT",
+                message: /already finalized/,
+              });
+            }
+            assert.equal(
+              await db.invoice.count({ where: { leaseId: draft.id } }),
+              finalized.invoiceSummary.invoiceCount,
+            );
+            assert.equal(
+              (await db.property.findUniqueOrThrow({ where: { id: property.id } })).occupiedUnits,
+              occupiedBefore + 1,
+            );
+            await caller.leaseOperations.edit({
+              id: repeated.id,
+              expectedRevision: repeated.revision,
+              endsOn: repeated.endsOn,
+              continueMonthToMonthAfterEnd: true,
+            });
+            await assert.rejects(caller.leases.finalizeDraft(request), {
+              code: "CONFLICT",
+              message: /already finalized/,
+            });
+          }
+        },
+      );
+
+      await t.test("finalization retries conflict after a scheduled lease is edited", async () => {
+        const draft = await createDraft("Edited scheduled finalization");
+        const request = { leaseId: draft.id, expectedRevision: draft.revision };
+        const finalized = await caller.leases.finalizeDraft(request);
+        assert.equal(finalized.status, "scheduled");
+        await caller.leaseOperations.edit({
+          id: finalized.id,
+          expectedRevision: finalized.revision,
+          endsOn: finalized.endsOn,
+          continueMonthToMonthAfterEnd: true,
+        });
+        await assert.rejects(caller.leases.finalizeDraft(request), {
+          code: "CONFLICT",
+          message: /already finalized/,
+        });
       });
     } finally {
       try {

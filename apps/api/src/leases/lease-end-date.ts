@@ -1,6 +1,6 @@
 import { ActivitySubjectType, LeaseStatus, Prisma, recordOutboxEvent, type PrismaClient } from "@parcelis/db";
 import { getCalendarDate, getStartOfCalendarDate, outboxEventTypes } from "@parcelis/jobs";
-import { planLeaseRentCharges, type LeaseTerminateInput } from "@parcelis/schemas";
+import { getInvoiceCalendarDate, planLeaseRentCharges, type LeaseTerminateInput } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { getRolePermissions, requirePermission } from "../modules/permissions";
 import { hasRecordedLeaseEnd, leaseEndRecordedAction, recordLeaseActivity } from "./lease-activity";
@@ -23,10 +23,10 @@ async function reconcileCorrectedEndBilling(
   newEnd: Date,
   today: string,
 ) {
-  const afterOldEnd = { gt: oldEnd, lte: newEnd };
-  const oldMonth = oldEnd.toISOString().slice(0, 7);
-  const month = newEnd.toISOString().slice(0, 7);
-  if (oldMonth === month) return;
+  const oldDay = oldEnd.toISOString().slice(0, 10);
+  const newDay = newEnd.toISOString().slice(0, 10);
+  const oldMonth = oldDay.slice(0, 7);
+  const month = newDay.slice(0, 7);
 
   const billingConflict = () =>
     new TRPCError({
@@ -48,7 +48,7 @@ async function reconcileCorrectedEndBilling(
     try {
       return planLeaseRentCharges({
         startsOn: startDate,
-        endsOn: newEnd.toISOString().slice(0, 10),
+        endsOn: newDay,
         monthlyRentCents,
         rentDueDay: lease.rentDueDay,
         billingResponsibility: lease.billingResponsibility ?? "joint",
@@ -56,18 +56,47 @@ async function reconcileCorrectedEndBilling(
         tenantAllocations: tenants.flatMap(({ tenantId, rentShareCents, depositShareCents }) =>
           rentShareCents === null ? [] : [{ tenantId, rentShareCents, depositShareCents: depositShareCents ?? 0 }],
         ),
-      }).filter(({ periodStartsOn }) => periodStartsOn.slice(0, 7) > oldMonth);
+      }).filter(({ periodStartsOn }) => periodStartsOn.slice(0, 7) >= oldMonth);
     } catch {
       throw billingConflict();
     }
   })();
-  const desired = new Map(charges.map((charge) => [charge.sourceKey, charge]));
+  const previousCharges = charges.filter(
+    (charge) => charge.periodStartsOn.startsWith(oldMonth) && charge.periodEndsOn > oldDay,
+  );
+  const [previousCharge] = previousCharges;
+  if (previousCharge) {
+    const firstAddedDayEnd = new Date(oldDay);
+    firstAddedDayEnd.setUTCDate(firstAddedDayEnd.getUTCDate() + 1);
+    firstAddedDayEnd.setUTCHours(23, 59, 59, 999);
+    const covered = await tx.invoice.count({
+      where: {
+        organizationId: lease.organizationId,
+        leaseId: lease.id,
+        isSecurityDeposit: false,
+        status: { not: "void" },
+        sourceKey: { in: previousCharges.map(({ sourceKey }) => sourceKey) },
+        periodStartsOn: { lte: firstAddedDayEnd },
+        periodEndsOn: { gte: new Date(previousCharge.periodEndsOn) },
+      },
+    });
+    if (covered !== previousCharges.length) throw billingConflict();
+  }
+  if (oldMonth === month) return;
+
+  const firstNewMonth = new Date(`${oldMonth}-01`);
+  firstNewMonth.setUTCMonth(firstNewMonth.getUTCMonth() + 1);
+  const desired = new Map(
+    charges
+      .filter(({ periodStartsOn }) => periodStartsOn.slice(0, 7) > oldMonth)
+      .map((charge) => [charge.sourceKey, charge]),
+  );
   const invoices = await tx.invoice.findMany({
     where: {
       organizationId: lease.organizationId,
       leaseId: lease.id,
       isSecurityDeposit: false,
-      periodStartsOn: afterOldEnd,
+      periodStartsOn: { gte: firstNewMonth, lte: new Date(`${newDay}T23:59:59.999Z`) },
     },
     include: {
       _count: { select: { payments: true, notes: true } },
@@ -116,7 +145,8 @@ async function reconcileCorrectedEndBilling(
       invoice.recipients.some(({ tenantId }, index) => tenantId !== charge.recipientTenantIds[index]) ||
       (charge.periodStartsOn.slice(0, 7) !== month &&
         (invoice.amountCents !== charge.amountCents ||
-          invoice.periodEndsOn.toISOString().slice(0, 10) !== charge.periodEndsOn))
+          invoice.periodEndsOn.toISOString().slice(0, 10) !== charge.periodEndsOn ||
+          (invoice.status === "void" && getInvoiceCalendarDate(invoice.dueOn) !== charge.dueOn)))
     ) {
       throw billingConflict();
     }

@@ -236,6 +236,7 @@ export async function activateScheduledLease(
               metadata: {
                 previousStatus: LeaseStatus.scheduled,
                 nextStatus: LeaseStatus.active,
+                previousRevision: lease.revision,
                 startsOn: leaseDate(lease.startsOn),
               },
             },

@@ -67,6 +67,7 @@ function createDatabase(input: {
           endsOn: input.endsOn ?? null,
           termType: "fixed",
           continueMonthToMonthAfterEnd: false,
+          revision: 3,
           status,
           organization: { timeZone: input.timeZone ?? "UTC" },
         };
@@ -150,7 +151,7 @@ test("activation changes status and occupancy only once", async () => {
   assert.deepEqual(current(), { status: "active", occupiedUnits: 1 });
   assert.deepEqual(activity(), [{ subjectId: 9, action: "lease.activated" }]);
   assert.deepEqual(activationMetadata(), [
-    { previousStatus: "scheduled", nextStatus: "active", startsOn: "2026-10-01" },
+    { previousStatus: "scheduled", nextStatus: "active", previousRevision: 3, startsOn: "2026-10-01" },
   ]);
 });
 

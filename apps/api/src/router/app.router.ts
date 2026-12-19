@@ -123,7 +123,12 @@ import {
   recordOutboxEvent,
 } from "@parcelis/db";
 import { getCalendarDate, getStartOfCalendarDate, outboxEventTypes } from "@parcelis/jobs";
-import { leaseEndRecordedAction, recordLeaseActivity } from "../leases/lease-activity";
+import {
+  isLeaseFinalizationRetry,
+  leaseEndRecordedAction,
+  leaseFinalizedAction,
+  recordLeaseActivity,
+} from "../leases/lease-activity";
 import {
   applyLeaseAmendment,
   isOnLeaseRoster,
@@ -5351,10 +5356,7 @@ export const appRouter = router({
                 }
                 if (lease.renewedFromId) await requirePermission(tx, ctx.user.role, "leases", "view");
                 if (lease.status !== LeaseStatus.draft) {
-                  if (
-                    lease.revision === input.expectedRevision + 1 &&
-                    (lease.status === LeaseStatus.active || lease.status === LeaseStatus.scheduled)
-                  ) {
+                  if (await isLeaseFinalizationRetry(tx, lease, input.expectedRevision)) {
                     const invoiceSummary = await getLeaseRentInvoiceSummary(tx, organizationId, lease.id, 1);
                     return { ...lease, invoiceSummary };
                   }
@@ -5606,10 +5608,11 @@ export const appRouter = router({
                   subjectId: lease.id,
                   subjectLabel: `Lease #${lease.id}`,
                   propertyId: completeLease.propertyId,
-                  action: "lease.finalized",
+                  action: leaseFinalizedAction,
                   metadata: {
                     ...invoiceSummary,
                     billingRevision: 1,
+                    expectedRevision: input.expectedRevision,
                     ...(sourceLease ? { ...renewalTerms, renewedFromId: sourceLease.id } : {}),
                   },
                 });
