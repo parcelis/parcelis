@@ -1,0 +1,26 @@
+apps/api/src/leases/lease-renewals.ts
+  h_a5ff85794783c2 3,45,53-61,179,228
+apps/api/src/router/lease-operations.router.ts
+  h_a5ff85794783c2 157
+apps/api/src/router/leases.router.ts
+  h_a5ff85794783c2 735
+apps/api/src/tests/leases/lease-renewal.schema.test.ts
+  h_a5ff85794783c2 3-6,92-172
+apps/web/app/(authenticated)/leases/components/lease-operation-drawer.tsx
+  h_a5ff85794783c2 21-26,30,126-127,144-155,171-173,267-271,288-299,311-314,317-353,461-467,475-479
+changes/issue-759-renew-expired-and-notice-leases-plan.md
+  h_a5ff85794783c2 1-258
+packages/schemas/src/lease-renewal.ts
+  h_a5ff85794783c2 49-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3c97061070bcbda1e031b395e8085c3304940dcf",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
