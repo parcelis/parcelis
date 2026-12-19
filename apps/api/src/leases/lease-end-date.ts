@@ -315,7 +315,7 @@ async function applyLeaseEndDate(
         action: "invoice.voided",
         actorId: String(actor.id),
         actorLabel: actor.name,
-        metadata: { reason: "Lease termination", leaseId: lease.id, outcome },
+        metadata: { reason: input.reason, leaseId: lease.id, outcome },
       })),
     });
   }
