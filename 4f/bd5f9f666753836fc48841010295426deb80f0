@@ -1,0 +1,18 @@
+apps/api/src/leases/lease-renewals.ts
+  h_a5ff85794783c2 53-55,118-161,240,325-336
+apps/api/src/tests/leases/lease-renewal.schema.test.ts
+  h_a5ff85794783c2 154-170
+apps/api/src/tests/leases/lease-renewals.router.test.ts
+  h_a5ff85794783c2 1-238
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4fbd5f9f666753836fc48841010295426deb80f0",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
