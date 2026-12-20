@@ -1,0 +1,51 @@
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  s_d1d4b132ada269::t_f5dfa098d4f63f 993,999-1008,1013-1014
+  s_d1d4b132ada269::t_506808c0036671 979-982,986
+  s_d1d4b132ada269::t_f9c6baea7be65b 1015-1016,1021-1042
+  s_d1d4b132ada269::t_bd8d2e41741aee 10
+  s_d1d4b132ada269::t_5c672c309f5dd3 952-953,957-962,968-974
+  s_d1d4b132ada269::t_d3b918a488838f 983-985,987-989
+  s_d1d4b132ada269::t_2e46551393d417 944-951,954-956,963-967,975-978,990
+  s_d1d4b132ada269::t_6b7c9fc5ae96a1 992,1011
+  s_d1d4b132ada269::t_073ab4913dbee0 904-906
+  s_d1d4b132ada269::t_445f00afb7778b 1017-1020
+  s_d1d4b132ada269::t_1c1042e21f2876 916,937-938,942
+  s_d1d4b132ada269::t_0e21022a99b167 939-941,995-998,1009-1010,1012
+  s_d1d4b132ada269::t_1e53707bc4c29b 991,994
+apps/api/src/tests/leases/lease-finalization.router.test.ts
+  s_d1d4b132ada269::t_48db9d8211e0be 60,122,134,270,557,565
+apps/api/src/tests/leases/lease-rent-invoices.test.ts
+  s_d1d4b132ada269::t_ba9d13d2ef44f9 5
+apps/api/src/tests/permissions/permissions.router.test.ts
+  s_d1d4b132ada269::t_a3bc2f4656b759 277-284
+  s_d1d4b132ada269::t_30de780433bc8c 274
+  s_d1d4b132ada269::t_10755fa4f291e1 275-276
+apps/api/src/tests/organizations/leasing-settings.router.test.ts
+  s_d1d4b132ada269::t_0e21022a99b167 38,40-41,49,51-52
+  s_d1d4b132ada269::t_6b7c9fc5ae96a1 39,45,47,50
+  s_d1d4b132ada269::t_445f00afb7778b 43-44,46
+  s_d1d4b132ada269::t_397f7bfabf0d64 54-74
+  s_d1d4b132ada269::t_392264f78ae879 42,48
+  s_d1d4b132ada269::t_80d64e6d58761f 53
+apps/api/src/tests/leases/lease-lifecycle.router.test.ts
+  s_d1d4b132ada269::t_dfca2f3944b7df 178
+  s_d1d4b132ada269::t_e2ccef5589d6c7 148-150,163-169,177,179,183-188,192-194
+  s_d1d4b132ada269::t_0e21022a99b167 151-153,161-162,170-176,180-182,189-191
+  s_d1d4b132ada269::t_692a682096c4c1 154-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "73d7451182fa98ad9017871e963fca815b143c37",
+  "prompts": {},
+  "sessions": {
+    "s_d1d4b132ada269": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2917e-beff-7cb1-8e2d-4bd19dde5614",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
