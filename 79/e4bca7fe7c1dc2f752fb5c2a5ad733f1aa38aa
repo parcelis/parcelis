@@ -1,0 +1,41 @@
+apps/worker/src/rent-schedule-reconciliation.ts
+  s_d1d4b132ada269::t_967c072d7bd445 8
+  s_d1d4b132ada269::t_7a3160dbe593b1 3,75,82,84-95,100-101
+  s_d1d4b132ada269::t_fe4088b2dc587c 102
+  s_d1d4b132ada269::t_44586be3b46547 64-66,68,231
+  s_d1d4b132ada269::t_20bbfc19f3caf5 71-74,141,149-151,276,291-292,301-303,307,311-315,319,322,324-326
+  s_d1d4b132ada269::t_692a682096c4c1 19-28
+  s_d1d4b132ada269::t_f7e0259bfeccc2 120-130,258-269,285-286,310,316,320-321,323,327-330
+  s_d1d4b132ada269::t_5c672c309f5dd3 142-148,293-300
+  s_d1d4b132ada269::t_0e21022a99b167 346-355,359-361
+  s_d1d4b132ada269::t_ef872b7bf57e3a 1-2,4,7,9-11,13,55,170,176,224
+  s_d1d4b132ada269::t_d594b376753a87 12,31-54,56-63,67,69-70,76-81,83,96-99,103-105,113-114,119,132-134,136-138,140,152-169,171-175,185-218,220-223
+  s_d1d4b132ada269::t_42713208baecd9 225-230,232-245,251-254,257,270-275,277-284,287-290,304-306,308-309,317-318,331-336,371
+  s_d1d4b132ada269::t_c5b3f0b9a9eefb 14-18,29-30,131,219
+  s_d1d4b132ada269::t_173889855e10a0 5-6,246-250,255-256,337-345,356-358,362-370
+  s_d1d4b132ada269::t_6ba7a739942ad4 106-112,115-118,135,139,177-184
+apps/worker/src/rent-schedule-progress.ts
+  s_d1d4b132ada269::t_fe4088b2dc587c 15,103-105
+  s_d1d4b132ada269::t_ac3054fe673fac 38-39,44-48,89-92
+  s_d1d4b132ada269::t_d594b376753a87 80,82-83,93-98
+  s_d1d4b132ada269::t_6e8b0a27c4d269 7,10-14,16,30,34-37,40-43,49-51,53-55,72-79,81
+  s_d1d4b132ada269::t_98ddb1e82bce20 1-6,8-9,17-29,31-33,52,56-71,84-88,99-102,106
+apps/worker/src/main.ts
+  s_d1d4b132ada269::t_238327b56e8872 10-12,36,77-81,165,186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "79e4bca7fe7c1dc2f752fb5c2a5ad733f1aa38aa",
+  "prompts": {},
+  "sessions": {
+    "s_d1d4b132ada269": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2917e-beff-7cb1-8e2d-4bd19dde5614",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
