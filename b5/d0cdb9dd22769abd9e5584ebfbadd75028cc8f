@@ -1,0 +1,34 @@
+ARCHITECTURE.md
+  h_a5ff85794783c2 116
+apps/api/src/leases/lease-amendments.ts
+  h_a5ff85794783c2 325-329
+apps/api/src/leases/lease-end-date.ts
+  h_a5ff85794783c2 3-8,22-157,434,506
+apps/api/src/leases/lease-renewals.ts
+  h_a5ff85794783c2 319-324,406
+apps/api/src/router/leases.router.ts
+  h_a5ff85794783c2 224,1152-1157
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  h_a5ff85794783c2 957-958,961-972,1844-1883
+apps/api/src/tests/leases/lease-lifecycle.router.test.ts
+  h_a5ff85794783c2 187-215
+apps/api/src/tests/leases/lease-renewal-preview.router.test.ts
+  h_a5ff85794783c2 7,13,29-30,56,117,167-177
+apps/web/app/(authenticated)/leases/[id]/page.tsx
+  h_a5ff85794783c2 5,208,217,242-249,251-254,259-268,565
+apps/worker/src/rent-schedule-reconciliation.ts
+  h_a5ff85794783c2 31-74,114-156,159-162,164,166-176
+apps/worker/src/tests/rent-schedule.integration.ts
+  h_a5ff85794783c2 389-454
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b5d0cdb9dd22769abd9e5584ebfbadd75028cc8f",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
