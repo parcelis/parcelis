@@ -1,0 +1,21 @@
+packages/jobs/src/contracts.ts
+  s_d1d4b132ada269::t_8e58bc3a1135b0 15,38-39,71-76
+  s_d1d4b132ada269::t_0e21022a99b167 49-51
+  s_d1d4b132ada269::t_31381b2d78886f 77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ed84c83323fd607625538fe7c8dfc842fa62ef6f",
+  "prompts": {},
+  "sessions": {
+    "s_d1d4b132ada269": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2917e-beff-7cb1-8e2d-4bd19dde5614",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
