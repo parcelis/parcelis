@@ -5,17 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  Building2,
-  CalendarDays,
-  ChevronDown,
-  ChevronRight,
-  FileText,
-  Info,
-  RotateCcw,
-  UserRound,
-} from "lucide-react";
+import { ArrowLeft, Building2, CalendarDays, ChevronDown, FileText, Info, RotateCcw, UserRound } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -35,9 +25,9 @@ import { apiClient, queryKeys } from "./api-client";
 import { formatInvoiceNumber, formatPaymentMethod } from "@parcelis/schemas";
 import { InvoiceActions } from "./invoice-actions";
 import { LoadingState } from "./loading-state";
-import { NavigationRail } from "./navigation-rail";
+import { InvoicePropertiesRail } from "./invoice-properties-rail";
 import { formatDate } from "../lib/date";
-import { getInvoiceLink, getPropertyLink } from "../lib/entity-links";
+import { getPropertyLink } from "../lib/entity-links";
 
 function formatCurrency(cents: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -227,8 +217,6 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
     enabled: !isEmbedded,
   });
   const invoice = invoiceQuery.data;
-  const invoiceRows = invoicesQuery.data ?? [];
-  const [collapsedPropertyIds, setCollapsedPropertyIds] = useState<Set<number>>(new Set());
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const activityQuery = useQuery({
     queryKey: ["activityEvents", "list", { subjectType: "invoice", subjectId: invoiceId, limit: 50 }],
@@ -236,15 +224,6 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
     enabled: isHistoryOpen && invoiceId > 0,
   });
   const activityEvents = (activityQuery.data ?? []) as InvoiceActivityEvent[];
-
-  function toggleProperty(propertyId: number) {
-    setCollapsedPropertyIds((current) => {
-      const next = new Set(current);
-      if (next.has(propertyId)) next.delete(propertyId);
-      else next.add(propertyId);
-      return next;
-    });
-  }
 
   return (
     <InvoiceDetailContainer embedded={isEmbedded}>
@@ -308,7 +287,9 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                     },
                   ];
               return (
-                <div className={`relative flex flex-col gap-5 ${isEmbedded ? "" : "lg:pl-65"}`}>
+                <div
+                  className={`relative flex flex-col gap-5 ${isEmbedded ? "" : "lg:pl-[calc(var(--invoice-rail-width)+1.25rem)] lg:[--invoice-rail-width:15rem] xl:[--invoice-rail-width:17rem]"}`}
+                >
                   <div
                     className={isEmbedded ? "min-w-0 flex-1 space-y-5" : "contents lg:block lg:min-w-0 lg:space-y-5"}
                   >
@@ -361,70 +342,17 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                         </div>
                       </section>
                       {isEmbedded ? null : (
-                        <div className="lg:absolute lg:inset-y-0 lg:left-0 lg:w-60 lg:[&>aside]:h-full">
-                          <NavigationRail title="Properties">
-                            <div className="space-y-1">
-                              {Array.from(
-                                invoiceRows.reduce((groups, item) => {
-                                  const group = groups.get(item.property.id) ?? {
-                                    name: item.property.name,
-                                    invoices: [] as typeof invoiceRows,
-                                  };
-                                  group.invoices.push(item);
-                                  groups.set(item.property.id, group);
-                                  return groups;
-                                }, new Map<number, { name: string; invoices: typeof invoiceRows }>()),
-                              ).map(([propertyId, property]) => (
-                                <div key={propertyId}>
-                                  <div className="flex items-center gap-1 rounded-md hover:bg-parcelis-porcelain">
-                                    <button
-                                      aria-label={`Toggle ${property.name} invoices`}
-                                      className="grid h-8 w-8 place-items-center text-parcelis-gray"
-                                      onClick={() => toggleProperty(propertyId)}
-                                      type="button"
-                                    >
-                                      <ChevronRight
-                                        className={`h-4 w-4 transition-transform ${collapsedPropertyIds.has(propertyId) ? "" : "rotate-90"}`}
-                                      />
-                                    </button>
-                                    <Link
-                                      className="min-w-0 flex-1 py-2 pr-2 text-sm font-semibold text-parcelis-charcoal"
-                                      href={getPropertyLink(propertyId)}
-                                    >
-                                      {property.name}
-                                    </Link>
-                                  </div>
-                                  {collapsedPropertyIds.has(propertyId) ? null : (
-                                    <div className="ml-3 border-l border-parcelis-border pl-2">
-                                      {Array.from(
-                                        property.invoices.reduce((groups, item) => {
-                                          const rows = groups.get(item.lease.unitLabel) ?? [];
-                                          rows.push(item);
-                                          groups.set(item.lease.unitLabel, rows);
-                                          return groups;
-                                        }, new Map<string, typeof property.invoices>()),
-                                      ).map(([unitLabel, invoices]) => (
-                                        <div className="py-1" key={unitLabel}>
-                                          <p className="px-2 py-1 text-xs font-semibold text-parcelis-gray">
-                                            Unit {unitLabel}
-                                          </p>
-                                          {invoices.map((item) => (
-                                            <Link
-                                              className={`block rounded-md px-2 py-1.5 text-xs font-medium ${item.id === invoice.id ? "bg-parcelis-green/20 text-parcelis-charcoal" : "text-parcelis-gray hover:bg-parcelis-porcelain"}`}
-                                              href={getInvoiceLink(item.id)}
-                                              key={item.id}
-                                            >
-                                              {formatInvoiceNumber(item.invoiceNumber)}
-                                            </Link>
-                                          ))}
-                                        </div>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          </NavigationRail>
+                        <div className="lg:absolute lg:inset-y-0 lg:left-0 lg:w-(--invoice-rail-width) lg:[&>aside]:h-full lg:[&>aside]:w-full">
+                          <InvoicePropertiesRail
+                            invoiceId={invoice.id}
+                            invoices={invoicesQuery.data ?? []}
+                            loading={invoicesQuery.isPending}
+                            onRetry={
+                              invoicesQuery.isError && !invoicesQuery.data
+                                ? () => void invoicesQuery.refetch()
+                                : undefined
+                            }
+                          />
                         </div>
                       )}
                       <CardContent
@@ -437,12 +365,16 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                             </p>
                             <div className="mt-3 flex items-center gap-3">
                               <UserRound className="h-5 w-5 text-parcelis-green" />
-                              <Link
-                                className="font-semibold text-parcelis-charcoal hover:text-parcelis-green"
-                                href={`/tenants/${invoice.tenant.id}`}
-                              >
-                                {invoice.tenant.firstName} {invoice.tenant.lastName}
-                              </Link>
+                              {invoice.tenant ? (
+                                <Link
+                                  className="font-semibold text-parcelis-charcoal hover:text-parcelis-green"
+                                  href={`/tenants/${invoice.tenant.id}`}
+                                >
+                                  {invoice.tenant.firstName} {invoice.tenant.lastName}
+                                </Link>
+                              ) : (
+                                <span className="font-semibold text-parcelis-charcoal">Restricted</span>
+                              )}
                             </div>
                           </div>
                           <div>
@@ -527,7 +459,9 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                                     {payments.map((payment) => (
                                       <tr className="border-t border-parcelis-border" key={payment.id}>
                                         <td className="py-3 font-medium text-parcelis-charcoal">
-                                          {payment.tenant.firstName} {payment.tenant.lastName}
+                                          {payment.tenant
+                                            ? `${payment.tenant.firstName} ${payment.tenant.lastName}`
+                                            : "Restricted"}
                                         </td>
                                         <td className="py-3 text-parcelis-gray">{formatDate(payment.paidOn)}</td>
                                         <td className="py-3 text-parcelis-gray">

@@ -149,7 +149,10 @@ export function EditInvoiceDrawer({
                 </Label>
                 <Label className="gap-2">
                   Tenant
-                  <Input readOnly value={`${invoice.tenant.firstName} ${invoice.tenant.lastName}`} />
+                  <Input
+                    readOnly
+                    value={invoice.tenant ? `${invoice.tenant.firstName} ${invoice.tenant.lastName}` : "Restricted"}
+                  />
                 </Label>
               </div>
             </section>

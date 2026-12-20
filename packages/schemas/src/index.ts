@@ -11,6 +11,7 @@ export function isApplicationResource(resource: string) {
 }
 
 export * from "./lease-rent-schedule.ts";
+export * from "./lease-renewal.ts";
 export * from "./invoice-charge-description.ts";
 export * from "./invoice-payment-history.ts";
 
@@ -613,6 +614,9 @@ export const leaseDraftStepValues = ["property", "residents", "terms", "review"]
 export const leaseDraftStepSchema = z.enum(leaseDraftStepValues);
 export const leaseBillingResponsibilityValues = ["joint", "individual"] as const;
 export const leaseBillingResponsibilitySchema = z.enum(leaseBillingResponsibilityValues);
+export const leaseRenewalDepositTreatmentValues = ["carry_over", "new_charge"] as const;
+export const leaseRenewalDepositTreatmentSchema = z.enum(leaseRenewalDepositTreatmentValues);
+export type LeaseRenewalDepositTreatment = z.infer<typeof leaseRenewalDepositTreatmentSchema>;
 
 export const leaseTenantAllocationSchema = z.object({
   tenantId: idSchema,
@@ -765,6 +769,7 @@ const leaseDraftDataFieldsSchema = z.object({
   rentChargeId: idSchema.nullable().optional(),
   securityDepositCents: z.number().int().nonnegative().max(maxDatabaseInteger).nullable().optional(),
   depositTerms: leaseDepositTermsSchema.optional(),
+  renewalDepositTreatment: leaseRenewalDepositTreatmentSchema.nullable().optional(),
   rentDueDay: z.number().int().min(1).max(31).optional(),
   continueMonthToMonthAfterEnd: z.boolean().optional(),
   billingResponsibility: leaseBillingResponsibilitySchema.nullable().optional(),
@@ -798,10 +803,23 @@ export const leaseDraftUpdateInputSchema = z.object({
   }),
 });
 
+const leaseRenewalReasonSchema = z.string().trim().min(1, "Enter a reason for the renewal.").max(2000);
+
 export const leaseDraftFinalizeInputSchema = z.object({
   leaseId: idSchema,
   expectedRevision: z.number().int().nonnegative(),
+  confirmRenewalDeposit: z.boolean().optional(),
+  confirmResidentsStaying: z.boolean().optional(),
+  confirmAgreedStartDate: z.boolean().optional(),
+  confirmBackdatedCharges: z.boolean().optional(),
+  renewalReason: leaseRenewalReasonSchema.optional(),
 });
+
+export const leaseRenewalPreviewInputSchema = z.object({
+  leaseId: idSchema,
+  expectedRevision: z.number().int().nonnegative(),
+});
+export type LeaseRenewalPreviewInput = z.infer<typeof leaseRenewalPreviewInputSchema>;
 
 export const leaseByIdInputSchema = z.object({ id: idSchema });
 
@@ -822,12 +840,15 @@ const requiredLeaseOperationDateSchema = z.union([z.date(), z.iso.date(), z.iso.
 
 export const leaseRenewInputSchema = leaseOperationInputSchema.extend({
   startsOn: requiredLeaseOperationDateSchema,
+  reason: leaseRenewalReasonSchema,
 });
+export type LeaseRenewInput = z.infer<typeof leaseRenewInputSchema>;
 export const leaseTerminateInputSchema = leaseOperationInputSchema.extend({
   endsOn: requiredLeaseOperationDateSchema,
-  reason: z.string().trim().min(1).max(2000),
+  reason: z.string().trim().min(1, "Enter a reason for the lease end.").max(2000),
   finalPeriodPolicy: z.literal("full_period"),
 });
+export type LeaseTerminateInput = z.infer<typeof leaseTerminateInputSchema>;
 
 export const outboxEventByIdInputSchema = z.object({ id: idSchema });
 export const outboxEventListInputSchema = z.object({ limit: z.number().int().min(1).max(100).default(50) });

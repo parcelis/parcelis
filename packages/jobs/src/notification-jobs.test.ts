@@ -154,6 +154,17 @@ test("notification.email outbox payload parser validates payload shape", () => {
     );
   }
 
+  for (const kind of ["email-change-notice", "password-change-notice"]) {
+    const templated = { ...payload, template: { kind } };
+    assert.deepEqual(parseOutboxEventPayload(outboxEventTypes.notificationEmail, 1, templated), templated);
+    assert.throws(() =>
+      parseOutboxEventPayload(outboxEventTypes.notificationEmail, 1, {
+        ...payload,
+        template: { kind, url: "https://parcelis.example/login?mode=reset" },
+      }),
+    );
+  }
+
   assert.throws(() =>
     parseOutboxEventPayload(outboxEventTypes.notificationEmail, 1, {
       ...payload,

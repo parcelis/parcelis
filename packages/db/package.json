@@ -28,7 +28,7 @@
   "devDependencies": {
     "@parcelis/config": "workspace:*",
     "@types/pg": "^8.16.0",
-    "tsx": "4.23.15",
+    "tsx": "4.23.16",
     "typescript": "6.0.3"
   }
 }

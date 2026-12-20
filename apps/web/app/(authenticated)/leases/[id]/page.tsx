@@ -31,8 +31,13 @@ import { LeaseAmendmentDrawer } from "../../../../components/lease-amendment-dra
 import { LeaseTenantList } from "../../../../components/lease-tenant-list";
 import { NotesDrawer } from "../../../../components/notes-drawer";
 import { LeaseOperationDrawer, type LeaseOperation } from "../components/lease-operation-drawer";
-import { getPropertyLink, getTenantLink, getUnitLink } from "../../../../lib/entity-links";
-import { isLeaseRenewable } from "../components/lease-presentation";
+import {
+  getLeaseDraftLink,
+  getLeaseLink,
+  getPropertyLink,
+  getTenantLink,
+  getUnitLink,
+} from "../../../../lib/entity-links";
 import { formatDate as formatCalendarDate } from "../../../../lib/date";
 import { formatCurrency, formatLeaseEndDate } from "../../../../lib/format";
 
@@ -68,12 +73,21 @@ function dueDay(day: number | undefined) {
   return `${day}${suffix} of each month`;
 }
 
-function lifecycleLabel(action: string) {
+function lifecycleLabel({ action, metadata }: LeaseLifecycleEvent) {
+  const linkedSource = metadata && typeof metadata === "object" && "renewedFromId" in metadata;
   if (action === "lease.amended") return "Lease amended";
-  if (action === "lease.created") return "Lease created";
-  if (action === "lease.finalized") return "Lease finalized";
+  if (action === "lease.renewal_started") return "Renewal draft created";
+  if (action === "lease.renewal_finalized") return "Renewal finalized";
+  if (action === "lease.created") return linkedSource ? "Renewal draft created" : "Lease created";
+  if (action === "lease.finalized") return linkedSource ? "Renewal finalized" : "Lease finalized";
   if (action === "lease.activated") return "Lease started";
   if (action === "lease.expired") return "Lease ended";
+  if (action === "lease.termination_recorded") {
+    const outcome = metadata && typeof metadata === "object" && "outcome" in metadata ? metadata.outcome : null;
+    if (outcome === "notice") return "Notice recorded";
+    if (outcome === "cancellation") return "Lease canceled before move-in";
+    return "Termination recorded";
+  }
   if (action === "lease.activation_failed") return "Activation needs attention";
   if (action === "lease.expiration_failed") return "Expiration needs attention";
   return "Lease activity";
@@ -125,6 +139,22 @@ function lifecycleMessage(
           messages.push("Residents changed");
         }
       }
+    }
+    if (event.action === "lease.termination_recorded") {
+      if ("endsOn" in metadata && typeof metadata.endsOn === "string") {
+        const label = "outcome" in metadata && metadata.outcome === "cancellation" ? "Recorded end date" : "Last day";
+        messages.push(`${label}: ${metadata.endsOn.slice(0, 10)}`);
+      }
+      if (event.actorLabel) messages.push(event.actorLabel);
+      if ("reason" in metadata && typeof metadata.reason === "string") messages.push(metadata.reason);
+    }
+    if ("renewalId" in metadata || "renewedFromId" in metadata) {
+      if ("startsOn" in metadata && typeof metadata.startsOn === "string") {
+        messages.push(`Start date: ${metadata.startsOn}`);
+      }
+      if ("endsOn" in metadata && typeof metadata.endsOn === "string") messages.push(`Last day: ${metadata.endsOn}`);
+      if (event.actorLabel) messages.push(event.actorLabel);
+      if ("reason" in metadata && typeof metadata.reason === "string") messages.push(metadata.reason);
     }
     if ("message" in metadata && typeof metadata.message === "string") messages.push(metadata.message);
   }
@@ -219,6 +249,22 @@ export default function LeaseDetailPage() {
     );
   const canViewTenants = hasPermission(currentUserQuery.data?.permissions, "tenants", "view");
   const lifecycleEvents: LeaseLifecycleEvent[] = lifecycleQuery.data ?? [];
+  const successor = leaseRecord?.renewal;
+  const renewalEligibility = leaseRecord?.renewalEligibility;
+  const linkedRenewal = renewalEligibility?.linkedRenewal;
+  function linkedRenewalHref(renewal: NonNullable<typeof linkedRenewal>) {
+    if (renewal.archivedAt) return getLeaseLink(renewal.id);
+    return renewal.status === "draft" ? getLeaseDraftLink(renewal.leaseDraftKey) : getLeaseLink(renewal.id);
+  }
+  function linkedRenewalLabel(renewal: NonNullable<typeof linkedRenewal>) {
+    if (renewal.archivedAt) return "Open archived renewal";
+    return renewal.status === "draft" ? "Resume renewal draft" : "Open renewal";
+  }
+  const successorLink = successor
+    ? successor.status === "draft" && !successor.archivedAt
+      ? getLeaseDraftLink(successor.leaseDraftKey)
+      : getLeaseLink(successor.id)
+    : null;
   const isMutable = Boolean(
     leaseRecord && !leaseRecord.archivedAt && leaseRecord.status !== "draft" && leaseRecord.status !== "ended",
   );
@@ -286,15 +332,29 @@ export default function LeaseDetailPage() {
                 </Button>
               ) : null}
               {canRenewLease ? (
-                <Button
-                  disabled={!leaseRecord || !isLeaseRenewable(leaseRecord)}
-                  onClick={() => setOperation("renew")}
-                  className={`hidden md:inline-flex ${canEditLease ? "rounded-none border-l-0" : "rounded-r-none"}`}
-                  variant="secondary"
-                >
-                  <RefreshCw className="h-4 w-4" />
-                  Renew Lease
-                </Button>
+                linkedRenewal ? (
+                  <Button
+                    asChild
+                    className={`hidden md:inline-flex ${canEditLease ? "rounded-none border-l-0" : "rounded-r-none"}`}
+                    variant="secondary"
+                  >
+                    <Link href={linkedRenewalHref(linkedRenewal)}>
+                      <RefreshCw className="h-4 w-4" />
+                      {linkedRenewalLabel(linkedRenewal)}
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button
+                    disabled={!leaseRecord || !renewalEligibility?.allowed}
+                    title={renewalEligibility?.reason}
+                    onClick={() => setOperation("renew")}
+                    className={`hidden md:inline-flex ${canEditLease ? "rounded-none border-l-0" : "rounded-r-none"}`}
+                    variant="secondary"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    Renew Lease
+                  </Button>
+                )
               ) : null}
               <EntityLifecycleControls
                 presentation="dropdown"
@@ -325,14 +385,28 @@ export default function LeaseDetailPage() {
                   </DropdownMenuItem>
                 ) : null}
                 {canRenewLease ? (
-                  <DropdownMenuItem
-                    className="md:hidden"
-                    disabled={!leaseRecord || !isLeaseRenewable(leaseRecord)}
-                    onSelect={() => setOperation("renew")}
-                  >
-                    <RefreshCw className="h-4 w-4" />
-                    Renew Lease
-                  </DropdownMenuItem>
+                  linkedRenewal ? (
+                    <DropdownMenuItem asChild className="md:hidden">
+                      <Link href={linkedRenewalHref(linkedRenewal)}>
+                        <RefreshCw className="h-4 w-4" />
+                        {linkedRenewalLabel(linkedRenewal)}
+                      </Link>
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem
+                      className="md:hidden"
+                      disabled={!leaseRecord || !renewalEligibility?.allowed}
+                      onSelect={() => setOperation("renew")}
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                      <span className="flex flex-col">
+                        <span>Renew Lease</span>
+                        {!renewalEligibility?.allowed && renewalEligibility?.reason ? (
+                          <span className="text-xs font-normal text-parcelis-gray">{renewalEligibility.reason}</span>
+                        ) : null}
+                      </span>
+                    </DropdownMenuItem>
+                  )
                 ) : null}
                 <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-parcelis-gray">
                   Tenant Management
@@ -438,6 +512,9 @@ export default function LeaseDetailPage() {
                   Lease amendment takes effect {new Date(leaseRecord.amendmentEffectiveOn).toISOString().slice(0, 10)}.
                 </p>
               ) : null}
+              {canRenewLease && !renewalEligibility?.allowed && renewalEligibility?.reason ? (
+                <p className="mt-4 text-sm text-parcelis-gray">{renewalEligibility.reason}</p>
+              ) : null}
               <section className="mt-5 flex flex-col gap-5 md:flex-row">
                 <Metric icon={CircleDollarSign} label="Monthly Rent" value={monthlyRent} />
                 <Metric icon={CalendarDays} label="Rent Due" value={dueDay(leaseRecord.rentDueDay)} />
@@ -501,7 +578,10 @@ export default function LeaseDetailPage() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           {canViewTenants ? (
-                            <Link className="flex min-w-0 flex-1 items-center gap-3 p-3" href={getTenantLink(tenant.id)}>
+                            <Link
+                              className="flex min-w-0 flex-1 items-center gap-3 p-3"
+                              href={getTenantLink(tenant.id)}
+                            >
                               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-parcelis-porcelain text-parcelis-green">
                                 <UserRound className="h-4 w-4" />
                               </div>
@@ -564,6 +644,20 @@ export default function LeaseDetailPage() {
                 </CardHeader>
                 {isActivityOpen ? (
                   <CardContent className="border-t border-parcelis-border" id="lease-activity">
+                    {leaseRecord.renewedFromId || (successor && successorLink) ? (
+                      <div className="flex flex-wrap gap-x-4 gap-y-2 pb-3 text-sm">
+                        {leaseRecord.renewedFromId ? (
+                          <Link className="font-medium underline" href={getLeaseLink(leaseRecord.renewedFromId)}>
+                            Previous lease #{leaseRecord.renewedFromId}
+                          </Link>
+                        ) : null}
+                        {successor && successorLink ? (
+                          <Link className="font-medium underline" href={successorLink}>
+                            {successor.status === "draft" ? "Renewal draft" : "Renewal lease"} #{successor.id}
+                          </Link>
+                        ) : null}
+                      </div>
+                    ) : null}
                     {lifecycleQuery.isLoading ? (
                       <LoadingState label="Loading lease activity…" />
                     ) : lifecycleQuery.error ? (
@@ -575,9 +669,7 @@ export default function LeaseDetailPage() {
                           return (
                             <li className="py-3" key={event.id}>
                               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                                <span className="font-semibold text-parcelis-charcoal">
-                                  {lifecycleLabel(event.action)}
-                                </span>
+                                <span className="font-semibold text-parcelis-charcoal">{lifecycleLabel(event)}</span>
                                 {event.createdAt ? (
                                   <time
                                     className="text-parcelis-gray"

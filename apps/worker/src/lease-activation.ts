@@ -1,11 +1,25 @@
-import { ActivitySubjectType, LeaseStatus, Prisma, type PrismaClient } from "@parcelis/db";
+import { reconcileLeaseReminders } from "./lease-reminders.js";
+import { ActivitySubjectType, LeaseStatus, Prisma, type Lease, type PrismaClient } from "@parcelis/db";
 import { getCalendarDate, leaseReconciliationJobName, syncLeaseReminders } from "@parcelis/jobs";
 import type { Queue } from "bullmq";
-import { reconcileLeaseReminders } from "./lease-reminders.js";
 
 const reconciliationIntervalMs = 5 * 60_000;
 const scheduledReconciliationIntervalMs = 60_000;
 const batchSize = 100;
+const occupiedStatuses: LeaseStatus[] = [LeaseStatus.active, LeaseStatus.notice];
+const expirableStatuses: LeaseStatus[] = [...occupiedStatuses, LeaseStatus.scheduled];
+
+type LeaseExpiration = Pick<
+  Lease,
+  | "id"
+  | "organizationId"
+  | "status"
+  | "revision"
+  | "propertyId"
+  | "termType"
+  | "endsOn"
+  | "continueMonthToMonthAfterEnd"
+>;
 
 function leaseDate(date: Date) {
   return date.toISOString().slice(0, 10);
@@ -73,6 +87,55 @@ export async function recordLeaseLifecycleFailure(
   });
 }
 
+//
+function hasPassedHardEnd(lease: LeaseExpiration, today: string) {
+  return (
+    lease.termType === "fixed" &&
+    !lease.continueMonthToMonthAfterEnd &&
+    lease.endsOn !== null &&
+    leaseDate(lease.endsOn) < today
+  );
+}
+
+async function expireLease(tx: Prisma.TransactionClient, lease: LeaseExpiration, now: Date) {
+  const { id, organizationId, status, revision, propertyId, endsOn } = lease;
+  const ended = await tx.lease.updateMany({
+    where: {
+      id,
+      organizationId,
+      status,
+      revision,
+      termType: "fixed",
+      continueMonthToMonthAfterEnd: false,
+      endsOn,
+    },
+    data: { status: LeaseStatus.ended, revision: { increment: 1 } },
+  });
+  if (ended.count !== 1) return false;
+
+  if (occupiedStatuses.includes(status)) {
+    if (propertyId === null) throw new Error(`Lease ${id} has no property.`);
+    const released = await tx.property.updateMany({
+      where: { id: propertyId, organizationId, occupiedUnits: { gt: 0 } },
+      data: { occupiedUnits: { decrement: 1 } },
+    });
+    if (released.count !== 1) throw new Error(`Lease ${id} occupancy is inconsistent.`);
+  }
+  await tx.activityEvent.create({
+    data: {
+      organizationId,
+      subjectType: ActivitySubjectType.lease,
+      subjectId: id,
+      subjectLabel: `Lease #${id}`,
+      propertyId,
+      action: "lease.expired",
+      metadata: { previousStatus: status, nextStatus: LeaseStatus.ended },
+    },
+  });
+  await syncLeaseReminders(tx, { organizationId, leaseId: id, now });
+  return true;
+}
+
 export async function endExpiredLease(prisma: PrismaClient, organizationId: number, leaseId: number, now = new Date()) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
@@ -84,38 +147,11 @@ export async function endExpiredLease(prisma: PrismaClient, organizationId: numb
           });
           if (
             !lease ||
-            (lease.status !== LeaseStatus.active && lease.status !== LeaseStatus.notice) ||
-            lease.termType !== "fixed" ||
-            lease.continueMonthToMonthAfterEnd ||
-            !lease.endsOn ||
-            leaseDate(lease.endsOn) >= getCalendarDate(now, lease.organization.timeZone)
-          ) {
+            !expirableStatuses.includes(lease.status) ||
+            !hasPassedHardEnd(lease, getCalendarDate(now, lease.organization.timeZone))
+          )
             return false;
-          }
-          const ended = await tx.lease.updateMany({
-            where: { id: leaseId, organizationId, status: lease.status },
-            data: { status: LeaseStatus.ended },
-          });
-          if (ended.count !== 1) return false;
-          if (!lease.propertyId) throw new Error(`Lease ${leaseId} has no property.`);
-          const released = await tx.property.updateMany({
-            where: { id: lease.propertyId, organizationId, occupiedUnits: { gt: 0 } },
-            data: { occupiedUnits: { decrement: 1 } },
-          });
-          if (released.count !== 1) throw new Error(`Lease ${leaseId} occupancy is inconsistent.`);
-          await tx.activityEvent.create({
-            data: {
-              organizationId,
-              subjectType: ActivitySubjectType.lease,
-              subjectId: leaseId,
-              subjectLabel: `Lease #${leaseId}`,
-              propertyId: lease.propertyId,
-              action: "lease.expired",
-              metadata: { previousStatus: lease.status, nextStatus: LeaseStatus.ended },
-            },
-          });
-          await syncLeaseReminders(tx, { organizationId, leaseId, now });
-          return true;
+          return expireLease(tx, lease, now);
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
@@ -142,10 +178,14 @@ export async function activateScheduledLease(
             include: { organization: { select: { timeZone: true } } },
           });
           if (!lease || lease.status !== LeaseStatus.scheduled) return false;
+          const today = getCalendarDate(now, lease.organization.timeZone);
+          if (hasPassedHardEnd(lease, today)) {
+            await expireLease(tx, lease, now);
+            return false;
+          }
           if (!lease.startsOn || !lease.propertyId || !lease.unitId) {
             throw new Error(`Scheduled lease ${leaseId} is incomplete.`);
           }
-          const today = getCalendarDate(now, lease.organization.timeZone);
           if (leaseDate(lease.startsOn) > today) return false;
 
           const occupiedLease = await tx.lease.findFirst({
@@ -153,49 +193,35 @@ export async function activateScheduledLease(
               organizationId,
               unitId: lease.unitId,
               id: { not: leaseId },
-              status: { in: [LeaseStatus.active, LeaseStatus.notice] },
+              status: { in: occupiedStatuses },
             },
-            select: { id: true, status: true, endsOn: true, propertyId: true },
+            select: {
+              id: true,
+              organizationId: true,
+              status: true,
+              revision: true,
+              propertyId: true,
+              termType: true,
+              endsOn: true,
+              continueMonthToMonthAfterEnd: true,
+            },
           });
           if (occupiedLease) {
-            if (!occupiedLease.endsOn || leaseDate(occupiedLease.endsOn) >= today) {
+            if (!hasPassedHardEnd(occupiedLease, today)) {
               throw new Error(
                 `Scheduled lease ${leaseId} cannot activate while lease ${occupiedLease.id} occupies its unit.`,
               );
             }
-            if (!occupiedLease.propertyId) throw new Error(`Occupied lease ${occupiedLease.id} has no property.`);
-            const ended = await tx.lease.updateMany({
-              where: { id: occupiedLease.id, organizationId, status: occupiedLease.status },
-              data: { status: LeaseStatus.ended },
-            });
-            if (ended.count !== 1) throw new Error(`Occupied lease ${occupiedLease.id} changed during activation.`);
-            const released = await tx.property.updateMany({
-              where: { id: occupiedLease.propertyId, organizationId, occupiedUnits: { gt: 0 } },
-              data: { occupiedUnits: { decrement: 1 } },
-            });
-            if (released.count !== 1) throw new Error(`Occupied lease ${occupiedLease.id} has inconsistent occupancy.`);
-            await tx.activityEvent.create({
-              data: {
-                organizationId,
-                subjectType: ActivitySubjectType.lease,
-                subjectId: occupiedLease.id,
-                subjectLabel: `Lease #${occupiedLease.id}`,
-                propertyId: occupiedLease.propertyId,
-                action: "lease.expired",
-                metadata: { previousStatus: occupiedLease.status, nextStatus: LeaseStatus.ended },
-              },
-            });
-          }
-
-          if (occupiedLease) {
-            await syncLeaseReminders(tx, { organizationId, leaseId: occupiedLease.id, now });
+            if (!(await expireLease(tx, occupiedLease, now))) {
+              throw new Error(`Occupied lease ${occupiedLease.id} changed during activation.`);
+            }
           }
 
           const updated = await tx.lease.updateMany({
-            where: { id: leaseId, organizationId, status: LeaseStatus.scheduled },
-            data: { status: LeaseStatus.active },
+            where: { id: leaseId, organizationId, status: LeaseStatus.scheduled, revision: lease.revision },
+            data: { status: LeaseStatus.active, revision: { increment: 1 } },
           });
-          if (updated.count !== 1) return false;
+          if (updated.count !== 1) throw new Error(`Scheduled lease ${leaseId} changed during activation.`);
           const property = await tx.property.updateMany({
             where: { id: lease.propertyId, organizationId },
             data: { occupiedUnits: { increment: 1 } },
@@ -212,6 +238,7 @@ export async function activateScheduledLease(
               metadata: {
                 previousStatus: LeaseStatus.scheduled,
                 nextStatus: LeaseStatus.active,
+                previousRevision: lease.revision,
                 startsOn: leaseDate(lease.startsOn),
               },
             },
@@ -236,7 +263,7 @@ export async function reconcileLeaseLifecycle(prisma: PrismaClient, now = new Da
     const leases = await prisma.lease.findMany({
       where: {
         id: { gt: lastEndedId },
-        status: { in: [LeaseStatus.active, LeaseStatus.notice] },
+        status: { in: expirableStatuses },
         termType: "fixed",
         continueMonthToMonthAfterEnd: false,
         endsOn: { lt: horizon },
@@ -290,7 +317,7 @@ export async function reconcileLeaseLifecycle(prisma: PrismaClient, now = new Da
         );
       }
     }
-    if (leases.length < batchSize) break;
+    if (leases.length < batchSize) return;
   }
   await reconcileLeaseReminders(prisma, now);
 }

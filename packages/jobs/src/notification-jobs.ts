@@ -23,6 +23,7 @@ const notificationEmailTemplateSchema = z.discriminatedUnion("kind", [
       leaseUrl: z.url(),
     })
     .strict(),
+  z.object({ kind: z.literal("password-change-notice") }).strict(),
 ]);
 
 // Schema for the notification email job.

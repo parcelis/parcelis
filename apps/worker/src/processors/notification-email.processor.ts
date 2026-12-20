@@ -13,6 +13,7 @@ import {
   renderEmailChangeNoticeEmail,
   renderEmailChangeVerificationEmail,
   renderLeaseAdminReminderEmail,
+  renderPasswordChangeNoticeEmail,
   renderPasswordResetEmail,
   renderVerificationEmail,
   sendEmail,
@@ -54,6 +55,32 @@ function escapeHtml(value: string) {
 
 function formatPlainTextAsHtml(text: string) {
   return `<pre style="font-family:inherit;white-space:pre-wrap;margin:0">${escapeHtml(text)}</pre>`;
+}
+
+function renderNotificationEmail({ template, body }: NotificationEmailOutboxJob) {
+  switch (template?.kind) {
+    case "account-verification":
+      return renderVerificationEmail(template.url);
+    case "password-reset":
+      return renderPasswordResetEmail(template.url);
+    case "email-change-verification":
+      return renderEmailChangeVerificationEmail(template.url);
+    case "email-change-notice":
+      return renderEmailChangeNoticeEmail();
+    case "lease-admin-reminder":
+      return renderLeaseAdminReminderEmail({
+        reminderKind: template.reminderKind,
+        propertyName: template.propertyName,
+        unitLabel: template.unitLabel,
+        leaseId: template.leaseId,
+        relevantDate: template.relevantDate,
+        leaseUrl: template.leaseUrl,
+      });
+    case "password-change-notice":
+      return renderPasswordChangeNoticeEmail();
+    default:
+      return { text: body, html: formatPlainTextAsHtml(body) };
+  }
 }
 
 export type ProcessNotificationEmailJobDependencies = {
@@ -130,26 +157,7 @@ export async function processNotificationEmailJob(
       await dependencies.markDeliveryDestination?.({ outboxEventId: payload.outboxEventId, destination });
     }
     const emailConfig = await dependencies.getEmailConfig(payload.organizationId);
-    const { template } = payload;
-    const content =
-      template?.kind === "account-verification"
-        ? await renderVerificationEmail(template.url)
-        : template?.kind === "password-reset"
-          ? await renderPasswordResetEmail(template.url)
-          : template?.kind === "email-change-verification"
-            ? await renderEmailChangeVerificationEmail(template.url)
-            : template?.kind === "email-change-notice"
-              ? await renderEmailChangeNoticeEmail()
-              : template?.kind === "lease-admin-reminder"
-                ? await renderLeaseAdminReminderEmail({
-                    reminderKind: template.reminderKind,
-                    propertyName: template.propertyName,
-                    unitLabel: template.unitLabel,
-                    leaseId: template.leaseId,
-                    relevantDate: template.relevantDate,
-                    leaseUrl: template.leaseUrl,
-                  })
-                : { text: payload.body, html: formatPlainTextAsHtml(payload.body) };
+    const content = await renderNotificationEmail(payload);
     result = await dependencies.send({
       emailConfig,
       to: destination,

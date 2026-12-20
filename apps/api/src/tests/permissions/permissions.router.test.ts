@@ -387,6 +387,11 @@ test("lease details allow lease-only viewing and scope reads to the active organ
     ...lease,
     currencyCode: "EUR",
     hasPendingAmendment: false,
+    renewalEligibility: {
+      allowed: false,
+      reasonCode: "archived",
+      reason: "Unarchive this lease before renewing.",
+    },
     tenantAllocations: [],
     tenants: lease.tenants.map(({ tenant }) => tenant),
   });
