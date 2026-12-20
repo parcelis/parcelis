@@ -1,0 +1,22 @@
+packages/db/prisma/schema.prisma
+  s_d1d4b132ada269::t_ee15f504719bff 215
+  s_d1d4b132ada269::t_420c5ca69d5ab4 718-719
+packages/db/prisma/migrations/20261220040858_add_rent_schedule_reconciliation/migration.sql
+  s_d1d4b132ada269::t_097a749f71f4d5 1-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e153b5b63f7414e03a2bd822581aed73a0114732",
+  "prompts": {},
+  "sessions": {
+    "s_d1d4b132ada269": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2917e-beff-7cb1-8e2d-4bd19dde5614",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
