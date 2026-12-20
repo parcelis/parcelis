@@ -1859,6 +1859,7 @@ function LeaseReviewPropertyAndUnit({
   partialPaymentsReviewValue,
   propertyId,
   rentDueDay,
+  rentScheduleMonths,
   securityDepositCents,
   startsOn,
   tenantIds,
@@ -1877,6 +1878,7 @@ function LeaseReviewPropertyAndUnit({
   partialPaymentsReviewValue: string;
   propertyId: number | null;
   rentDueDay: number;
+  rentScheduleMonths: number | undefined;
   securityDepositCents: number | null;
   startsOn: string;
   tenantIds: number[];
@@ -1907,6 +1909,9 @@ function LeaseReviewPropertyAndUnit({
     tenantAllocations,
   });
   const rentPreview = (() => {
+    if (termType === "month_to_month" && rentScheduleMonths === undefined) {
+      return { error: "Rent projection is unavailable until organization settings load." } as const;
+    }
     if (monthlyRentCents === null || !startsOn || (termType === "fixed" && !endsOn) || tenantIds.length === 0) {
       return { error: "Complete the lease terms and residents to preview rent invoices." } as const;
     }
@@ -1916,6 +1921,7 @@ function LeaseReviewPropertyAndUnit({
         rentDueDay,
         startsOn,
         endsOn: termType === "fixed" ? endsOn : null,
+        rentScheduleMonths,
         billingResponsibility,
         tenantIds,
         tenantAllocations:
@@ -2117,7 +2123,10 @@ function LeaseReviewPropertyAndUnit({
                   </Table>
                 </div>
                 <p className="mt-2 text-sm text-parcelis-gray dark:text-white/65">
-                  {termType === "fixed" ? "Full lease term" : "First 12 calendar months"}. Partial months are prorated.
+                  {termType === "fixed"
+                    ? "Full lease term"
+                    : `Initial projection: ${rentScheduleMonths} calendar months`}
+                  . Partial months are prorated.
                 </p>
               </>
             )}
@@ -2248,16 +2257,13 @@ function NewLeasePageContent() {
   const [confirmedBackdatedCharges, setConfirmedBackdatedCharges] = React.useState(false);
   const renewalGuidance = renewalPreview?.guidance ?? renewalContext?.guidance ?? null;
   const requiresResidentsStaying = Boolean(
-    renewalPreview?.requiredConfirmations.residentsStaying ??
-      renewalContext?.requiredConfirmations.residentsStaying,
+    renewalPreview?.requiredConfirmations.residentsStaying ?? renewalContext?.requiredConfirmations.residentsStaying,
   );
   const requiresAgreedStartDate = Boolean(
-    renewalPreview?.requiredConfirmations.agreedStartDate ??
-      renewalContext?.requiredConfirmations.agreedStartDate,
+    renewalPreview?.requiredConfirmations.agreedStartDate ?? renewalContext?.requiredConfirmations.agreedStartDate,
   );
   const requiresBackdatedConfirmation = Boolean(
-    renewalPreview?.requiredConfirmations.backdatedCharges ??
-      renewalContext?.requiredConfirmations.backdatedCharges,
+    renewalPreview?.requiredConfirmations.backdatedCharges ?? renewalContext?.requiredConfirmations.backdatedCharges,
   );
   const renewalHasConflicts = Boolean(renewalPreview && renewalPreview.conflicts.length > 0);
   const renewalConfirmationsMissing =
@@ -2278,9 +2284,7 @@ function NewLeasePageContent() {
       : null;
   const needsRenewalReason = Boolean(
     renewalSourceId &&
-      (renewalPreview
-        ? renewalPreview.requiredConfirmations.renewalReason
-        : renewalReview?.reason === null),
+    (renewalPreview ? renewalPreview.requiredConfirmations.renewalReason : renewalReview?.reason === null),
   );
   const needsDepositConfirmation = renewalDeposit !== null && confirmedDeposit !== renewalDeposit;
   const [isPropertyDrawerOpen, setIsPropertyDrawerOpen] = React.useState(false);
@@ -3040,8 +3044,8 @@ function NewLeasePageContent() {
                   <p className="text-sm font-semibold uppercase tracking-[0.14em] text-parcelis-green">Renewal</p>
                   <h2 className="text-xl font-bold text-parcelis-charcoal">Renewing Lease #{renewalSourceId}</h2>
                   <p className="text-sm text-parcelis-gray">
-                    {renewalContext.source.property?.name ?? "Property"} ·{" "}
-                    {renewalContext.source.unit?.name ?? "Unit"} ·{" "}
+                    {renewalContext.source.property?.name ?? "Property"} · {renewalContext.source.unit?.name ?? "Unit"}{" "}
+                    ·{" "}
                     {renewalContext.source.startsOn
                       ? formatCalendarDateLabel(renewalContext.source.startsOn)
                       : "No start date"}{" "}
@@ -3493,10 +3497,7 @@ function NewLeasePageContent() {
                                   <ul className="flex flex-col gap-1">
                                     {renewalPreview.sourceInvoices.map((invoice) => (
                                       <li key={invoice.id}>
-                                        <Link
-                                          className="font-medium underline"
-                                          href={getInvoiceLink(invoice.id)}
-                                        >
+                                        <Link className="font-medium underline" href={getInvoiceLink(invoice.id)}>
                                           Invoice #{invoice.invoiceNumber}
                                         </Link>{" "}
                                         · {invoice.isSecurityDeposit ? "Security deposit" : "Rent"} ·{" "}
@@ -3586,6 +3587,7 @@ function NewLeasePageContent() {
                         partialPaymentsReviewValue={partialPaymentsReviewValue}
                         propertyId={draft.propertyId}
                         rentDueDay={draft.rentDueDay}
+                        rentScheduleMonths={organizationQuery.data?.rentScheduleMonths}
                         securityDepositCents={draft.securityDepositCents}
                         startsOn={draft.startsOn}
                         tenantIds={draft.tenantIds}
@@ -3638,7 +3640,9 @@ function NewLeasePageContent() {
                             (needsRenewalReason && !renewalReason.trim()) ||
                             renewalHasConflicts ||
                             renewalConfirmationsMissing ||
-                            Boolean(renewalSourceId && (renewalPreviewQuery.isPending || renewalPreviewQuery.isError)))) ||
+                            Boolean(
+                              renewalSourceId && (renewalPreviewQuery.isPending || renewalPreviewQuery.isError),
+                            ))) ||
                         (currentIndex === 0 && draft.unitId === null)
                       }
                       type="submit"

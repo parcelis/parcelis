@@ -90,6 +90,9 @@ function lifecycleLabel({ action, metadata }: LeaseLifecycleEvent) {
   }
   if (action === "lease.activation_failed") return "Activation needs attention";
   if (action === "lease.expiration_failed") return "Expiration needs attention";
+  if (action === "lease.rent_generation_failed") return "Rent generation needs attention";
+  if (action === "lease.rent_generation_recovered") return "Rent generation recovered";
+  if (action === "lease.rent_generation_retry_requested") return "Rent generation retry requested";
   return "Lease activity";
 }
 
@@ -229,6 +232,14 @@ export default function LeaseDetailPage() {
     onSuccess: async () => {
       toast.success("Expiration retry queued.");
       await queryClient.invalidateQueries({ queryKey: ["leases", "lifecycleEvents", leaseId] });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const retryRentGeneration = useMutation({
+    mutationFn: () => apiClient.leases.retryRentGeneration.mutate({ id: leaseId }),
+    onSuccess: async () => {
+      toast.success("Rent generation retry queued.");
+      await queryClient.invalidateQueries({ queryKey: queryKeys.leases.byId(leaseId) });
     },
     onError: (error) => toast.error(error.message),
   });
@@ -515,6 +526,30 @@ export default function LeaseDetailPage() {
               {canRenewLease && !renewalEligibility?.allowed && renewalEligibility?.reason ? (
                 <p className="mt-4 text-sm text-parcelis-gray">{renewalEligibility.reason}</p>
               ) : null}
+              {(leaseRecord.termType === "month_to_month" || leaseRecord.continueMonthToMonthAfterEnd) && (
+                <div className="mt-4 rounded-md border border-parcelis-border bg-white p-4 text-sm">
+                  <p>
+                    Rent generated through:{" "}
+                    {leaseRecord.rentGeneratedThrough ? formatDate(leaseRecord.rentGeneratedThrough) : "Not available"}
+                  </p>
+                  {leaseRecord.rentGenerationFailure && (
+                    <div className="mt-2 flex flex-wrap items-center gap-3" role="alert">
+                      <p className="text-red-700">{leaseRecord.rentGenerationFailure}</p>
+                      {canEditLease &&
+                        ["active", "notice", "scheduled"].includes(leaseRecord.status) &&
+                        hasPermission(currentUserQuery.data?.permissions, "invoices", "create") && (
+                          <Button
+                            variant="secondary"
+                            disabled={retryRentGeneration.isPending}
+                            onClick={() => retryRentGeneration.mutate()}
+                          >
+                            Retry rent generation
+                          </Button>
+                        )}
+                    </div>
+                  )}
+                </div>
+              )}
               <section className="mt-5 flex flex-col gap-5 md:flex-row">
                 <Metric icon={CircleDollarSign} label="Monthly Rent" value={monthlyRent} />
                 <Metric icon={CalendarDays} label="Rent Due" value={dueDay(leaseRecord.rentDueDay)} />
