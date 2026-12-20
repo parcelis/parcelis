@@ -4,13 +4,13 @@ import { appRouter } from "../../router/app.router";
 import type { Context } from "../../router/context";
 import { withLeaseSelectionQueries } from "./lease-selection-fixture";
 
-function createCaller(prisma: unknown, role = "administrator") {
+function createCaller(prisma: unknown, role = "administrator", rentScheduleMonths = 12) {
   return appRouter.createCaller({
     prisma,
     session: { user: { id: 1, role } },
     organization: {
       organizationId: 7,
-      organization: { timeZone: "UTC", allowPartialPayments: true, currencyCode: "USD" },
+      organization: { timeZone: "UTC", allowPartialPayments: true, currencyCode: "USD", rentScheduleMonths },
     },
   } as unknown as Context);
 }
@@ -26,6 +26,8 @@ function createDatabase(options: {
   sourceStatus?: string;
   conflictingInvoice?: { id: number; invoiceNumber: number; leaseId: number };
   role?: string;
+  rentScheduleMonths?: number;
+  draft?: Record<string, unknown>;
 }) {
   const startsOn = calendarDay(10);
   const endsOn = new Date(Date.UTC(startsOn.getUTCFullYear(), startsOn.getUTCMonth() + 2, 0));
@@ -51,6 +53,7 @@ function createDatabase(options: {
     renewalDepositTreatment: "carry_over",
     depositTerms: [],
     tenants: [{ tenantId: 11, rentShareCents: null, depositShareCents: null }],
+    ...options.draft,
   };
   const source = {
     id: 20,
@@ -111,7 +114,7 @@ function createDatabase(options: {
       findMany: async () => [{ resource: "leases", canView: true }],
     },
   };
-  return { caller: createCaller(prisma, options.role), startsOn, endsOn };
+  return { caller: createCaller(prisma, options.role, options.rentScheduleMonths), startsOn, endsOn };
 }
 
 test("renewal preview returns planned rent invoices, source invoices, and deposit treatment", async () => {
@@ -159,6 +162,17 @@ test("renewal preview reports billing conflicts and redacts invoice details with
     [{ code: "billing", leaseId: 31, invoiceId: 77, invoiceNumber: null }],
   );
   assert.equal(preview.requiredConfirmations.agreedStartDate, true);
+});
+
+test("renewal preview uses the organization rent schedule horizon", async () => {
+  for (const months of [1, 24]) {
+    const { caller } = createDatabase({
+      rentScheduleMonths: months,
+      draft: { termType: "month_to_month", endsOn: null },
+    });
+    const preview = await caller.leases.renewalPreview({ leaseId: 9, expectedRevision: 4 });
+    assert.equal(preview.periodCount, months);
+  }
 });
 
 test("renewal preview rejects stale revisions and non-renewal drafts", async () => {

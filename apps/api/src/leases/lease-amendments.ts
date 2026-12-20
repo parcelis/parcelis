@@ -322,7 +322,11 @@ export async function planLeaseAmendment(
       generatedThrough = calendarDate(end);
     } else {
       schedule = planLeaseRentCharges({ ...after, startsOn: endsOn ? startsOn : input.effectiveOn });
-      generatedThrough = schedule.length ? calendarDate(schedule[schedule.length - 1]!.periodEndsOn) : null;
+      generatedThrough = generatedThrough
+        ? schedule.length
+          ? calendarDate(schedule[schedule.length - 1]!.periodEndsOn)
+          : null
+        : null;
     }
   } catch (error) {
     badRequest(error instanceof Error ? error.message : "Invalid rent schedule.");

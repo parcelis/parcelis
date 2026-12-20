@@ -316,7 +316,12 @@ export async function getRenewalPreview(
   prisma: PrismaClient,
   organizationId: number,
   input: { leaseId: number; expectedRevision: number },
-  options: { today: string; canViewInvoices: boolean; organizationCurrencyCode: string | null },
+  options: {
+    today: string;
+    canViewInvoices: boolean;
+    organizationCurrencyCode: string | null;
+    rentScheduleMonths?: number;
+  },
 ) {
   return prisma.$transaction(
     async (tx) => {
@@ -398,6 +403,7 @@ export async function getRenewalPreview(
             rentDueDay: completeLease.rentDueDay,
             startsOn: completeLease.startsOn,
             endsOn: completeLease.endsOn,
+            rentScheduleMonths: options.rentScheduleMonths,
             billingResponsibility: completeLease.billingResponsibility,
             tenantIds: completeLease.tenantIds,
             tenantAllocations: completeLease.tenantAllocations.map(({ tenantId, rentShareCents }) => ({

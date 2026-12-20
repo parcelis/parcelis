@@ -221,6 +221,7 @@ export const leasesRouter = router({
         today: getCalendarDate(new Date(), organization.timeZone),
         canViewInvoices: permissions.invoices.view === true,
         organizationCurrencyCode: organization.currencyCode,
+        rentScheduleMonths: organization.rentScheduleMonths ?? 12,
       });
     }),
   /** Retrieves a lease and its identifying property, unit, and tenant context. */
@@ -1148,6 +1149,12 @@ export const leasesRouter = router({
           payload: { organizationId, leaseId: lease.id },
           idempotencyKey: `lease:${lease.id}:rent:retry:${retryMinute}`,
         });
+        if (event.status === "failed") {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "This rent generation retry failed. Ask an administrator to replay the failed event.",
+          });
+        }
         await recordActivityEvent(
           tx,
           {

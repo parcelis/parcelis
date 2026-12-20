@@ -184,6 +184,35 @@ test("rent generation retry is scoped to the active organization and queued once
   assert.deepEqual(payload, { organizationId: 7, leaseId: 9 });
 });
 
+test("rent generation retry rejects a failed event from the same minute", async () => {
+  const tx = {
+    lease: {
+      findFirst: async () => ({
+        id: 9,
+        status: "active",
+        termType: "month_to_month",
+        endsOn: null,
+        rentGenerationFailure: "Needs review",
+      }),
+    },
+    outboxEvent: {
+      createMany: async () => ({ count: 1 }),
+      findUniqueOrThrow: async () => ({
+        id: 43,
+        status: "failed",
+        eventType: "lease.rent.extend",
+        schemaVersion: 1,
+        payload: { organizationId: 7, leaseId: 9 },
+      }),
+    },
+    activityEvent: { create: async () => assert.fail("Failed retry must not record activity") },
+  };
+  const caller = createCaller({
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+  });
+  await assert.rejects(caller.leases.retryRentGeneration({ id: 9 }), { code: "CONFLICT" });
+});
+
 test("rent generation retry rejects leases outside the active organization", async () => {
   const tx = { lease: { findFirst: async () => null } };
   const caller = createCaller({

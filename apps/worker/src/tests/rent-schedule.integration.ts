@@ -386,6 +386,72 @@ test("rent extension is atomic, catches up, and preserves existing invoices", { 
     assert.equal(generated[1]?.status, "void");
   });
 
+  await t.test("reconciles invoices written by an older amendment that left the progress cursor behind", async () => {
+    const stale = await prisma.lease.create({
+      data: {
+        organizationId: organization.id,
+        propertyId: property.id,
+        unitId: unit.id,
+        termType: "month_to_month",
+        startsOn: new Date("2027-01-01"),
+        status: "active",
+        monthlyRentCents: 100_000,
+        rentDueDay: 1,
+        billingResponsibility: "joint",
+        rentChargeId: charge.id,
+        rentGeneratedThrough: new Date("2027-02-28"),
+        rentGenerationFailure: "Existing invoices overlap the next rent period. Reconcile them before retrying.",
+        tenants: { create: { tenantId: tenant.id } },
+      },
+    });
+    await prisma.invoice.createMany({
+      data: [
+        ["2027-01-01", "2027-01-31"],
+        ["2027-02-01", "2027-02-28"],
+        ["2027-03-01", "2027-03-31"],
+        ["2027-04-01", "2027-04-30"],
+      ].map(([startsOn, endsOn]) => ({
+        organizationId: organization.id,
+        leaseId: stale.id,
+        propertyId: property.id,
+        tenantId: tenant.id,
+        sourceKey: `rent:${startsOn!.slice(0, 7)}:joint`,
+        periodStartsOn: new Date(startsOn!),
+        periodEndsOn: new Date(endsOn!),
+        dueOn: new Date(startsOn!),
+        amountCents: 100_000,
+        balanceCents: 100_000,
+      })),
+    });
+    await prisma.activityEvent.create({
+      data: {
+        organizationId: organization.id,
+        subjectType: "lease",
+        subjectId: stale.id,
+        subjectLabel: `Lease #${stale.id}`,
+        action: "lease.amended",
+        metadata: {
+          effectiveOn: "2027-03-01",
+          before: { billingResponsibility: "joint", tenantIds: [tenant.id] },
+          after: { billingResponsibility: "joint", tenantIds: [tenant.id] },
+        },
+      },
+    });
+    assert.equal(
+      await extendLeaseRentSchedule(prisma, organization.id, stale.id, new Date("2027-05-15T12:00:00Z")),
+      true,
+    );
+    const saved = await prisma.lease.findUniqueOrThrow({ where: { id: stale.id } });
+    assert.equal(saved.rentGenerationFailure, null);
+    assert.equal(saved.rentGeneratedThrough?.toISOString().slice(0, 7), "2027-05");
+    const keys = (
+      await prisma.invoice.findMany({ where: { leaseId: stale.id }, orderBy: { periodStartsOn: "asc" } })
+    ).map(({ sourceKey }) => sourceKey);
+    assert.equal(keys[0], "rent:2027-01:joint");
+    assert.equal(keys[4], "rent:2027-05:joint");
+    assert.equal(new Set(keys).size, keys.length);
+  });
+
   await t.test("uses the organization calendar when its timezone changes", async () => {
     await prisma.organization.update({ where: { id: organization.id }, data: { timeZone: "America/Chicago" } });
     const zoned = await prisma.lease.create({

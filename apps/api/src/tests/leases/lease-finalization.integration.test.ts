@@ -954,13 +954,21 @@ test(
           const change = { ...amendment, leaseId: source.id, endsOn };
           const preview = await caller.leases.previewAmendment(change);
           await caller.leases.applyAmendment({ ...change, previewToken: preview.previewToken });
-          assert.equal(
-            (await prisma!.lease.findUniqueOrThrow({ where: { id: source.id } })).rentGeneratedThrough
-              ?.toISOString()
-              .slice(0, 10),
-            endsOn,
-          );
+          const progress = (await prisma!.lease.findUniqueOrThrow({ where: { id: source.id } })).rentGeneratedThrough;
+          assert.equal(progress?.toISOString().slice(0, 10) ?? null, clearProgress ? null : endsOn);
         }
+      });
+      await t.test("continuing amendments keep unverified legacy progress empty", async () => {
+        const source = await createDraft("Legacy unverified progress");
+        await caller.leases.finalizeDraft({ leaseId: source.id, expectedRevision: 4 });
+        await prisma!.lease.update({
+          where: { id: source.id },
+          data: { termType: "month_to_month", endsOn: null, rentGeneratedThrough: null },
+        });
+        const change = { ...rollingEdit, leaseId: source.id };
+        const preview = await caller.leases.previewAmendment(change);
+        await caller.leases.applyAmendment({ ...change, previewToken: preview.previewToken });
+        assert.equal((await prisma!.lease.findUniqueOrThrow({ where: { id: source.id } })).rentGeneratedThrough, null);
       });
       await t.test("continuing fixed leases plan from the amendment date even after a long history", async () => {
         const source = await createDraft("Long fixed continuation");
@@ -1830,6 +1838,46 @@ test(
         } finally {
           testContext.mock.timers.reset();
           await db.organization.update({ where: { id: organization.id }, data: { timeZone: organization.timeZone } });
+        }
+      });
+
+      await t.test("termination extends rent coverage through a later end before ending continuation", async () => {
+        const db = prisma!;
+        await db.organization.update({ where: { id: organization.id }, data: { rentScheduleMonths: 1 } });
+        try {
+          const draft = await createDraft("Termination coverage");
+          await db.lease.update({
+            where: { id: draft.id },
+            data: { termType: "month_to_month", endsOn: null },
+          });
+          await caller.leases.finalizeDraft({ leaseId: draft.id, expectedRevision: draft.revision });
+          const before = await db.invoice.findMany({
+            where: { leaseId: draft.id, isSecurityDeposit: false },
+            orderBy: { periodStartsOn: "asc" },
+          });
+          assert.equal(before.length, 1);
+          const endDay = `${futureYear}-04-30`;
+          await caller.leaseOperations.terminate({
+            id: draft.id,
+            expectedRevision: draft.revision + 1,
+            endsOn: endDay,
+            reason: "Agreed move-out",
+            finalPeriodPolicy: "full_period",
+          });
+          const after = await db.invoice.findMany({
+            where: { leaseId: draft.id, isSecurityDeposit: false },
+            orderBy: { periodStartsOn: "asc" },
+          });
+          assert.deepEqual(
+            after.map(({ periodStartsOn }) => periodStartsOn.toISOString().slice(0, 7)),
+            [`${futureYear}-01`, `${futureYear}-02`, `${futureYear}-03`, `${futureYear}-04`],
+          );
+          assert.equal(after.at(-1)?.periodEndsOn.toISOString().slice(0, 10), endDay);
+          const saved = await db.lease.findUniqueOrThrow({ where: { id: draft.id } });
+          assert.equal(saved.continueMonthToMonthAfterEnd, false);
+          assert.equal(saved.rentGeneratedThrough?.toISOString().slice(0, 10), endDay);
+        } finally {
+          await db.organization.update({ where: { id: organization.id }, data: { rentScheduleMonths: 12 } });
         }
       });
 

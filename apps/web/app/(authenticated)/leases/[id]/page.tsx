@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -205,6 +205,7 @@ export default function LeaseDetailPage() {
   const [operation, setOperation] = useState<LeaseOperation | null>(null);
   const [isNotesOpen, setIsNotesOpen] = useState(false);
   const [amendmentMode, setAmendmentMode] = useState<"terms" | "tenants" | null>(null);
+  const [rentRetryPollUntil, setRentRetryPollUntil] = useState<number | null>(null);
   const canViewLease = hasPermission(currentUserQuery.data?.permissions, "leases", "view");
   const canEditLease = canViewLease && hasPermission(currentUserQuery.data?.permissions, "leases", "edit");
   const canRenewLease = canEditLease && hasPermission(currentUserQuery.data?.permissions, "leases", "create");
@@ -213,6 +214,7 @@ export default function LeaseDetailPage() {
     enabled: canViewLease,
     queryKey: queryKeys.leases.byId(leaseId),
     queryFn: () => apiClient.leases.byId.query({ id: leaseId }),
+    refetchInterval: () => (rentRetryPollUntil !== null && Date.now() < rentRetryPollUntil ? 5_000 : false),
   });
   const lifecycleQuery = useQuery({
     enabled: canViewLease && Boolean(leaseQuery.data),
@@ -237,13 +239,33 @@ export default function LeaseDetailPage() {
   });
   const retryRentGeneration = useMutation({
     mutationFn: () => apiClient.leases.retryRentGeneration.mutate({ id: leaseId }),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      const retryStatus: string = result.status;
+      if (retryStatus === "failed") {
+        toast.error("Rent generation retry could not be queued.");
+        await queryClient.invalidateQueries({ queryKey: ["leases", "lifecycleEvents", leaseId] });
+        return;
+      }
+      setRentRetryPollUntil(Date.now() + 120_000);
       toast.success("Rent generation retry queued.");
-      await queryClient.invalidateQueries({ queryKey: queryKeys.leases.byId(leaseId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.leases.byId(leaseId) }),
+        queryClient.invalidateQueries({ queryKey: ["leases", "lifecycleEvents", leaseId] }),
+      ]);
     },
     onError: (error) => toast.error(error.message),
   });
   const leaseRecord = canViewLease ? leaseQuery.data : null;
+  useEffect(() => {
+    if (rentRetryPollUntil === null) return;
+    if (leaseQuery.data && !leaseQuery.data.rentGenerationFailure) {
+      setRentRetryPollUntil(null);
+      void queryClient.invalidateQueries({ queryKey: ["leases", "lifecycleEvents", leaseId] });
+      return;
+    }
+    const timeout = window.setTimeout(() => setRentRetryPollUntil(null), Math.max(0, rentRetryPollUntil - Date.now()));
+    return () => window.clearTimeout(timeout);
+  }, [leaseId, leaseQuery.data, queryClient, rentRetryPollUntil]);
   const monthlyRent =
     leaseRecord?.monthlyRentCents == null
       ? "Not set"
@@ -540,7 +562,7 @@ export default function LeaseDetailPage() {
                         hasPermission(currentUserQuery.data?.permissions, "invoices", "create") && (
                           <Button
                             variant="secondary"
-                            disabled={retryRentGeneration.isPending}
+                            disabled={retryRentGeneration.isPending || rentRetryPollUntil !== null}
                             onClick={() => retryRentGeneration.mutate()}
                           >
                             Retry rent generation

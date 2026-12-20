@@ -28,6 +28,50 @@ async function recordRentRecovery(
   });
 }
 
+async function inferProgress(
+  tx: Prisma.TransactionClient,
+  lease: Prisma.LeaseGetPayload<{ include: { organization: true; tenants: true; rentCharge: true } }>,
+) {
+  const invoices = await tx.invoice.findMany({
+    where: {
+      organizationId: lease.organizationId,
+      leaseId: lease.id,
+      isSecurityDeposit: false,
+      sourceKey: { startsWith: "rent:" },
+    },
+    select: { sourceKey: true, periodStartsOn: true, periodEndsOn: true },
+  });
+  const amendmentEvents = await tx.activityEvent.findMany({
+    where: {
+      organizationId: lease.organizationId,
+      subjectType: ActivitySubjectType.lease,
+      subjectId: lease.id,
+      action: "lease.amended",
+    },
+    select: { metadata: true },
+  });
+  const billingIdentity = leaseAmendmentInputSchema.pick({ billingResponsibility: true, tenantIds: true });
+  const amendments = amendmentEvents.map(({ metadata }) => {
+    if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+      throw new Error("Rent schedule history needs review before automatic generation.");
+    }
+    const before = billingIdentity.safeParse(metadata.before);
+    const after = billingIdentity.safeParse(metadata.after);
+    if (typeof metadata.effectiveOn !== "string" || !before.success || !after.success) {
+      throw new Error("Rent schedule history needs review before automatic generation.");
+    }
+    return { effectiveOn: metadata.effectiveOn, before: before.data, after: after.data };
+  });
+  return inferRentGeneratedThrough({
+    startsOn: lease.startsOn!,
+    invoices,
+    billingResponsibility: lease.billingResponsibility!,
+    tenantIds: lease.tenants.filter((tenant) => !tenant.removedOn).map((tenant) => tenant.tenantId),
+    amendments,
+    allowedFinalEnd: lease.termType === "fixed" && lease.continueMonthToMonthAfterEnd ? lease.endsOn : null,
+  });
+}
+
 export async function extendLeaseRentSchedule(
   prisma: PrismaClient,
   organizationId: number,
@@ -67,88 +111,71 @@ export async function extendLeaseRentSchedule(
       const today = getCalendarDate(now, lease.organization.timeZone);
       const targetMonth = monthIndex(today) + rentScheduleMonths - 1;
       let through = lease.rentGeneratedThrough;
-      if (!through) {
-        const invoices = await tx.invoice.findMany({
-          where: { organizationId, leaseId, isSecurityDeposit: false, sourceKey: { startsWith: "rent:" } },
-          select: { sourceKey: true, periodStartsOn: true, periodEndsOn: true },
-        });
-        const amendmentEvents = await tx.activityEvent.findMany({
+      if (!through) through = await inferProgress(tx, lease);
+      let progressAdvanced = false;
+      let partialContinuation = false;
+      let startsOn!: Date;
+      let endsOn!: Date;
+      for (let pass = 0; pass < 2; pass += 1) {
+        const throughMonth = monthIndex(dateOnly(through));
+        partialContinuation =
+          dateOnly(through) !== dateOnly(monthEnd(throughMonth)) &&
+          lease.termType === "fixed" &&
+          lease.continueMonthToMonthAfterEnd &&
+          lease.endsOn !== null &&
+          dateOnly(through) === dateOnly(lease.endsOn);
+        if (dateOnly(through) !== dateOnly(monthEnd(throughMonth)) && !partialContinuation) {
+          throw new Error("The last billed period is partial and needs review.");
+        }
+        const nextMonth = throughMonth + (partialContinuation ? 0 : 1);
+        const nextStart = partialContinuation
+          ? new Date(Date.UTC(through.getUTCFullYear(), through.getUTCMonth(), through.getUTCDate() + 1))
+          : monthStart(nextMonth);
+        if (nextMonth > targetMonth) {
+          if (!lease.rentGeneratedThrough || lease.rentGenerationFailure || progressAdvanced) {
+            const updated = await tx.lease.updateMany({
+              where: {
+                id: leaseId,
+                organizationId,
+                revision: lease.revision,
+                rentGeneratedThrough: lease.rentGeneratedThrough,
+              },
+              data: { rentGeneratedThrough: through, rentGenerationFailure: null },
+            });
+            if (updated.count !== 1) throw new Error("Lease changed while generating rent. Retry the operation.");
+            await recordRentRecovery(tx, lease);
+          }
+          return false;
+        }
+        if (lease.amendmentEffectiveOn && dateOnly(nextStart) < dateOnly(lease.amendmentEffectiveOn)) {
+          throw new Error("Earlier billing terms need review before rent can be generated.");
+        }
+        const finalMonth = Math.min(targetMonth, nextMonth + 11);
+        startsOn = nextStart;
+        endsOn = monthEnd(finalMonth);
+        const overlap = await tx.invoice.findFirst({
           where: {
             organizationId,
-            subjectType: ActivitySubjectType.lease,
-            subjectId: leaseId,
-            action: "lease.amended",
+            leaseId,
+            isSecurityDeposit: false,
+            periodStartsOn: { lte: endsOn },
+            periodEndsOn: { gte: startsOn },
           },
-          select: { metadata: true },
+          select: { id: true },
         });
-        const billingIdentity = leaseAmendmentInputSchema.pick({ billingResponsibility: true, tenantIds: true });
-        const amendments = amendmentEvents.map(({ metadata }) => {
-          if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
-            throw new Error("Rent schedule history needs review before automatic generation.");
+        if (!overlap) break;
+        if (pass === 0) {
+          try {
+            const inferred = await inferProgress(tx, lease);
+            if (dateOnly(inferred) > dateOnly(through)) {
+              through = inferred;
+              progressAdvanced = true;
+              continue;
+            }
+          } catch {
+            // Keep the saved cursor; the normal overlap check reports invoices that need review.
           }
-          const before = billingIdentity.safeParse(metadata.before);
-          const after = billingIdentity.safeParse(metadata.after);
-          if (typeof metadata.effectiveOn !== "string" || !before.success || !after.success) {
-            throw new Error("Rent schedule history needs review before automatic generation.");
-          }
-          return { effectiveOn: metadata.effectiveOn, before: before.data, after: after.data };
-        });
-        through = inferRentGeneratedThrough({
-          startsOn: lease.startsOn,
-          invoices,
-          billingResponsibility: lease.billingResponsibility,
-          tenantIds: lease.tenants.filter((tenant) => !tenant.removedOn).map((tenant) => tenant.tenantId),
-          amendments,
-          allowedFinalEnd: lease.termType === "fixed" && lease.continueMonthToMonthAfterEnd ? lease.endsOn : null,
-        });
-      }
-      const throughMonth = monthIndex(dateOnly(through));
-      const partialContinuation =
-        dateOnly(through) !== dateOnly(monthEnd(throughMonth)) &&
-        lease.termType === "fixed" &&
-        lease.continueMonthToMonthAfterEnd &&
-        lease.endsOn !== null &&
-        dateOnly(through) === dateOnly(lease.endsOn);
-      if (dateOnly(through) !== dateOnly(monthEnd(throughMonth)) && !partialContinuation) {
-        throw new Error("The last billed period is partial and needs review.");
-      }
-      const nextMonth = throughMonth + (partialContinuation ? 0 : 1);
-      const nextStart = partialContinuation
-        ? new Date(Date.UTC(through.getUTCFullYear(), through.getUTCMonth(), through.getUTCDate() + 1))
-        : monthStart(nextMonth);
-      if (nextMonth > targetMonth) {
-        if (!lease.rentGeneratedThrough || lease.rentGenerationFailure) {
-          const updated = await tx.lease.updateMany({
-            where: {
-              id: leaseId,
-              organizationId,
-              revision: lease.revision,
-              rentGeneratedThrough: lease.rentGeneratedThrough,
-            },
-            data: { rentGeneratedThrough: through, rentGenerationFailure: null },
-          });
-          if (updated.count !== 1) throw new Error("Lease changed while generating rent. Retry the operation.");
-          await recordRentRecovery(tx, lease);
         }
-        return false;
-      }
-      if (lease.amendmentEffectiveOn && dateOnly(nextStart) < dateOnly(lease.amendmentEffectiveOn)) {
-        throw new Error("Earlier billing terms need review before rent can be generated.");
-      }
-      const finalMonth = Math.min(targetMonth, nextMonth + 11);
-      const startsOn = nextStart;
-      const endsOn = monthEnd(finalMonth);
-      const overlap = await tx.invoice.findFirst({
-        where: {
-          organizationId,
-          leaseId,
-          isSecurityDeposit: false,
-          periodStartsOn: { lte: endsOn },
-          periodEndsOn: { gte: startsOn },
-        },
-        select: { id: true },
-      });
-      if (overlap) {
         throw new Error("Existing invoices overlap the next rent period. Reconcile them before retrying.");
       }
       const roster = lease.tenants.filter(
