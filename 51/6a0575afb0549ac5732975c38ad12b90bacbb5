@@ -1,0 +1,44 @@
+apps/api/src/leases/lease-end-date.ts
+  s_d1d4b132ada269::t_ba9d13d2ef44f9 9
+apps/api/src/router/organizations.router.ts
+  s_d1d4b132ada269::t_e12b6b94ff87ad 167
+  s_d1d4b132ada269::t_5c672c309f5dd3 168
+  s_d1d4b132ada269::t_6b7c9fc5ae96a1 79,170
+  s_d1d4b132ada269::t_30de780433bc8c 166,169
+apps/api/src/leases/lease-schedules.ts
+  s_d1d4b132ada269::t_ba9d13d2ef44f9 16
+apps/api/src/leases/lease-amendments.ts
+  s_d1d4b132ada269::t_6b7c9fc5ae96a1 174
+  s_d1d4b132ada269::t_ba9d13d2ef44f9 15
+  s_d1d4b132ada269::t_d4831b1eaec5d3 8,304,306-313,315,321-324,326,405,449
+  s_d1d4b132ada269::t_44586be3b46547 316,320
+  s_d1d4b132ada269::t_5c672c309f5dd3 317-319
+  s_d1d4b132ada269::t_e12b6b94ff87ad 314,325
+apps/api/src/router/leases.router.ts
+  s_d1d4b132ada269::t_bd1320baa5508b 1132-1135,1140
+  s_d1d4b132ada269::t_9d6e258bcb5759 941-943,1314-1316
+  s_d1d4b132ada269::t_275fd341552663 506
+  s_d1d4b132ada269::t_920b8398fe7c07 252-253
+  s_d1d4b132ada269::t_75802e1cb1708f 1124-1131,1141-1149
+  s_d1d4b132ada269::t_692a682096c4c1 1136-1139,1151-1163
+  s_d1d4b132ada269::t_6b7c9fc5ae96a1 745
+  s_d1d4b132ada269::t_39ea5b2431d2b7 897,1288
+  s_d1d4b132ada269::t_ba9d13d2ef44f9 28
+  s_d1d4b132ada269::t_4b92dc46a1e27a 1150,1164-1166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "516a0575afb0549ac5732975c38ad12b90bacbb5",
+  "prompts": {},
+  "sessions": {
+    "s_d1d4b132ada269": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2917e-beff-7cb1-8e2d-4bd19dde5614",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
