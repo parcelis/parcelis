@@ -57,6 +57,7 @@ function createDatabase(
   const lease = { ...draft(start), ...overrides };
   let created = false;
   let currentStatus = lease.status;
+  let generatedThrough: Date | null = null;
   let previousStatus = existingLease?.status;
   let occupiedIncrements = 0;
   let occupiedUnits = existingLease ? predecessorOccupiedUnits : 0;
@@ -118,7 +119,7 @@ function createDatabase(
         data,
       }: {
         where: { id: number; organizationId: number; status?: string; revision?: number };
-        data: { status: string };
+        data: { status: string; rentGeneratedThrough?: Date | null };
       }) => {
         if (where.id === 30) {
           assert.deepEqual(where, { id: 30, organizationId: 7, status: previousStatus });
@@ -130,6 +131,7 @@ function createDatabase(
         assert.equal(where.organizationId, 7);
         assert.equal(where.revision, 4);
         currentStatus = data.status;
+        generatedThrough = data.rentGeneratedThrough ?? null;
         created = true;
         return { count: 1 };
       },
@@ -265,6 +267,7 @@ function createDatabase(
     status: () => currentStatus,
     previousStatus: () => previousStatus,
     activationAt: () => activationAt,
+    generatedThrough: () => generatedThrough,
   };
 }
 
@@ -551,7 +554,7 @@ test("finalization creates the complete rent schedule once", async () => {
 });
 
 test("month-to-month finalization creates twelve initial rent invoices", async () => {
-  const { caller, invoiceRows } = createDatabase(calendarDay(0), false, {
+  const { caller, invoiceRows, generatedThrough } = createDatabase(calendarDay(0), false, {
     termType: "month_to_month",
     endsOn: null,
   });
@@ -559,6 +562,7 @@ test("month-to-month finalization creates twelve initial rent invoices", async (
   await caller.leases.finalizeDraft({ leaseId: 9, expectedRevision: 4 });
 
   assert.equal(invoiceRows().length, 12);
+  assert.deepEqual(generatedThrough(), invoiceRows().at(-1)?.periodEndsOn);
 });
 
 test("a failed invoice write leaves the draft unchanged", async () => {

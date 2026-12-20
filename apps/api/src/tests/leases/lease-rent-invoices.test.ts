@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Prisma } from "@parcelis/db";
 import { planLeaseRentCharges } from "@parcelis/schemas";
-import { createLeaseRentInvoices } from "../../leases/lease-rent-invoices";
+import { createLeaseRentInvoices } from "@parcelis/db";
 
 test("writes each planned rent charge with its identity, item, and recipients", async () => {
   const writes: Record<string, unknown>[] = [];

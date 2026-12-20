@@ -271,6 +271,17 @@ test("API denies lease activation retry when edit permission is missing", async 
   const caller = createDeniedCaller();
   await expectForbidden(() => caller.leases.retryActivation({ id: 1 }));
   await expectForbidden(() => caller.leases.retryExpiration({ id: 1 }));
+  await expectForbidden(() => caller.leases.retryRentGeneration({ id: 1 }));
+});
+
+test("rent generation retry requires invoice creation permission", async () => {
+  const caller = createDeniedCaller({
+    rolePermission: {
+      findUnique: async ({ where }: { where: { role_resource: { resource: string } } }) =>
+        where.role_resource.resource === "leases" ? { canEdit: true } : null,
+    },
+  } as unknown as Partial<PrismaClient>);
+  await expectForbidden(() => caller.leases.retryRentGeneration({ id: 1 }));
 });
 
 test("API denies lease creation when create permission is missing", async () => {

@@ -145,6 +145,53 @@ test("authorized retry records an expiration job for an overdue fixed-term lease
   assert.deepEqual(payload, { organizationId: 7, leaseId: 9 });
 });
 
+test("rent generation retry is scoped to the active organization and queued once", async () => {
+  let payload: unknown;
+  const tx = {
+    lease: {
+      findFirst: async ({ where }: { where: unknown }) => {
+        assert.deepEqual(where, { id: 9, organizationId: 7 });
+        return {
+          id: 9,
+          status: "active",
+          termType: "month_to_month",
+          endsOn: null,
+          rentGenerationFailure: "Needs review",
+        };
+      },
+    },
+    outboxEvent: {
+      createMany: async ({ data }: { data: { eventType: string; payload: unknown; idempotencyKey: string } }) => {
+        assert.equal(data.eventType, "lease.rent.extend");
+        assert.match(data.idempotencyKey, /^lease:9:rent:retry:\d+$/);
+        payload = data.payload;
+        return { count: 1 };
+      },
+      findUniqueOrThrow: async () => ({
+        id: 43,
+        status: "pending",
+        eventType: "lease.rent.extend",
+        schemaVersion: 1,
+        payload,
+      }),
+    },
+    activityEvent: { create: async () => ({ id: 1 }) },
+  };
+  const caller = createCaller({
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+  });
+  assert.deepEqual(await caller.leases.retryRentGeneration({ id: 9 }), { id: 43, status: "pending" });
+  assert.deepEqual(payload, { organizationId: 7, leaseId: 9 });
+});
+
+test("rent generation retry rejects leases outside the active organization", async () => {
+  const tx = { lease: { findFirst: async () => null } };
+  const caller = createCaller({
+    $transaction: async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+  });
+  await assert.rejects(caller.leases.retryRentGeneration({ id: 9 }), { code: "NOT_FOUND" });
+});
+
 test("lease activity is read only within the active organization", async () => {
   const prisma = {
     lease: {
