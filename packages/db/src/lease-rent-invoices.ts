@@ -1,7 +1,6 @@
-import type { Prisma } from "@parcelis/db";
+import type { Prisma } from "@prisma/client";
 import { formatInvoiceChargeDescription, type MonthlyRentChargePlan } from "@parcelis/schemas";
 
-// Input type for creating lease rent invoices.
 type CreateLeaseRentInvoicesInput = {
   organizationId: number;
   leaseId: number;

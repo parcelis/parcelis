@@ -5,13 +5,14 @@ import {
   formatInvoiceChargeDescription,
   leaseTenantBillingStepSchema,
   planLeaseRentCharges,
+  planLeaseRentExtension,
   type LeaseAmendmentInput,
   type MonthlyRentChargePlan,
 } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { requirePermission } from "../modules/permissions";
 import { hasRecordedLeaseEnd } from "./lease-activity";
-import { createLeaseRentInvoices } from "./lease-rent-invoices";
+import { createLeaseRentInvoices } from "@parcelis/db";
 import { requireLeaseLocation, requireLeaseResidents } from "./lease-eligibility";
 import { findManuallyEditedInvoice, isProtectedRentInvoice } from "./rent-invoice-protection";
 
@@ -170,7 +171,7 @@ export async function planLeaseAmendment(
   const lease = await tx.lease.findFirst({
     where: { id: input.leaseId, organizationId },
     include: {
-      organization: { select: { currencyCode: true } },
+      organization: { select: { currencyCode: true, rentScheduleMonths: true } },
       property: { select: { status: true } },
       unit: { select: { archivedAt: true } },
       tenants: { where: leaseRosterWhere(today), orderBy: { tenantId: "asc" } },
@@ -300,8 +301,37 @@ export async function planLeaseAmendment(
   }
 
   let schedule: MonthlyRentChargePlan[];
+  let generatedThrough = lease.rentGeneratedThrough;
   try {
-    schedule = planLeaseRentCharges({ ...after, startsOn: endsOn ? startsOn : input.effectiveOn });
+    const continues = !endsOn || lease.continueMonthToMonthAfterEnd;
+    if (continues && generatedThrough) {
+      const nextMonth = new Date(Date.UTC(generatedThrough.getUTCFullYear(), generatedThrough.getUTCMonth() + 1, 1));
+      if (input.effectiveOn > dateOnly(nextMonth)) {
+        badRequest("Generate rent through the month before this amendment takes effect, then try again.");
+      }
+    }
+    if (continues && generatedThrough) {
+      const start = input.effectiveOn;
+      const effective = calendarDate(input.effectiveOn);
+      const rentScheduleMonths = lease.organization.rentScheduleMonths ?? 12;
+      const rentScheduleEnd = new Date(
+        Date.UTC(effective.getUTCFullYear(), effective.getUTCMonth() + rentScheduleMonths, 0),
+      );
+      const end = [dateOnly(generatedThrough), dateOnly(rentScheduleEnd), input.endsOn ?? ""].sort().at(-1)!;
+      schedule = planLeaseRentExtension({ ...after, startsOn: start, endsOn: end });
+      generatedThrough = calendarDate(end);
+    } else {
+      schedule = planLeaseRentCharges({
+        ...after,
+        startsOn: endsOn ? startsOn : input.effectiveOn,
+        rentScheduleMonths: lease.organization.rentScheduleMonths ?? 12,
+      });
+      generatedThrough = generatedThrough
+        ? schedule.length
+          ? calendarDate(schedule[schedule.length - 1]!.periodEndsOn)
+          : null
+        : null;
+    }
   } catch (error) {
     badRequest(error instanceof Error ? error.message : "Invalid rent schedule.");
   }
@@ -380,6 +410,7 @@ export async function planLeaseAmendment(
     endsOn,
     effectiveOn: calendarDate(input.effectiveOn),
     revision: lease.revision + 1,
+    generatedThrough,
     rentCharge,
     changes,
   };
@@ -423,6 +454,7 @@ export async function applyLeaseAmendment(
       monthlyRentCents: after.monthlyRentCents,
       rentDueDay: after.rentDueDay,
       billingResponsibility: after.billingResponsibility,
+      rentGeneratedThrough: plan.generatedThrough,
     },
   });
   if (updated.count !== 1) throw new TRPCError({ code: "CONFLICT", message: "This lease changed. Preview it again." });

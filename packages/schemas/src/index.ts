@@ -366,7 +366,15 @@ export const updateRolePermissionsInputSchema = z
   });
 
 export const organizationMemberRoleSchema = z.enum(["owner", "administrator", "member"]);
-export const updateOrganizationLeasingSettingsInputSchema = z.object({ allowPartialPayments: z.boolean() }).strict();
+export const updateOrganizationLeasingSettingsInputSchema = z
+  .object({
+    allowPartialPayments: z.boolean().optional(),
+    rentScheduleMonths: z.number().int().min(1).max(24).optional(),
+  })
+  .strict()
+  .refine((value) => value.allowPartialPayments !== undefined || value.rentScheduleMonths !== undefined, {
+    message: "Provide at least one leasing setting.",
+  });
 export const switchOrganizationInputSchema = z.object({ organizationId: idSchema });
 export const organizationAddressSchema = z.object({
   line1: z.string().trim().max(255).optional(),

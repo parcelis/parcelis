@@ -13,7 +13,7 @@ import { TRPCError } from "@trpc/server";
 
 import { recordInvoiceActivity } from "../modules/activity-events";
 
-import { createLeaseDepositInvoices, createLeaseRentInvoices, getLeaseRentInvoiceSummary } from "./lease-rent-invoices";
+import { createLeaseDepositInvoices, createLeaseRentInvoices, getLeaseRentInvoiceSummary } from "@parcelis/db";
 
 import { markInvoiceReceiptReconciliation } from "./partial-payments";
 

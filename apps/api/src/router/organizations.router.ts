@@ -76,6 +76,7 @@ export const organizationsRouter = router({
     slug: ctx.organization.organization.slug,
     timeZone: ctx.organization.organization.timeZone,
     allowPartialPayments: ctx.organization.organization.allowPartialPayments,
+    rentScheduleMonths: ctx.organization.organization.rentScheduleMonths,
     avatarObjectKey: ctx.organization.organization.avatarObjectKey,
     avatarUrl: await createPropertyImageDownloadUrl(ctx.organization.organization.avatarObjectKey),
     darkAvatarObjectKey: ctx.organization.organization.darkAvatarObjectKey,
@@ -162,8 +163,11 @@ export const organizationsRouter = router({
       requireOrganizationAdministrator(ctx.organization.role);
       return ctx.prisma.organization.update({
         where: { id: ctx.organization.organizationId },
-        data: { allowPartialPayments: input.allowPartialPayments },
-        select: { allowPartialPayments: true },
+        data: {
+          ...(input.allowPartialPayments === undefined ? {} : { allowPartialPayments: input.allowPartialPayments }),
+          ...(input.rentScheduleMonths === undefined ? {} : { rentScheduleMonths: input.rentScheduleMonths }),
+        },
+        select: { allowPartialPayments: true, rentScheduleMonths: true },
       });
     }),
   emailSettings: organizationProcedure.query(async ({ ctx }) => {

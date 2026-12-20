@@ -38,7 +38,7 @@ export type MonthlyRentChargePlan = {
 
 // Input for calculating the combined lease rent plan, which includes both the schedule and billing information.
 export type LeaseRentPlanInput = Omit<MonthlyRentScheduleInput, "endsOn"> &
-  MonthlyRentBillingInput & { endsOn: string | null };
+  MonthlyRentBillingInput & { endsOn: string | null; rentScheduleMonths?: number };
 
 // Helper function to determine the number of days in a given
 // month of a specific year.
@@ -74,6 +74,13 @@ export function calculateMonthlyRentSchedule({
   startsOn,
   endsOn,
 }: MonthlyRentScheduleInput) {
+  return calculateRentPeriods({ monthlyRentCents, rentDueDay, startsOn, endsOn }, false);
+}
+
+function calculateRentPeriods(
+  { monthlyRentCents, rentDueDay, startsOn, endsOn }: MonthlyRentScheduleInput,
+  allowSingleMonth: boolean,
+) {
   if (!Number.isSafeInteger(monthlyRentCents) || monthlyRentCents <= 0) {
     throw new Error("Monthly rent must be a positive number of cents.");
   }
@@ -84,7 +91,7 @@ export function calculateMonthlyRentSchedule({
   const start = parseCalendarDate(startsOn);
   const end = parseCalendarDate(endsOn);
   if (startsOn > endsOn) throw new Error("Lease end date must be on or after its start date.");
-  if (start.year === end.year && start.month === end.month) {
+  if (!allowSingleMonth && start.year === end.year && start.month === end.month) {
     throw new Error("Lease start and end dates must be in different calendar months.");
   }
 
@@ -131,6 +138,16 @@ export function calculateMonthlyRentSchedule({
   }
 
   return schedule;
+}
+
+export function planLeaseRentExtension(
+  input: Omit<LeaseRentPlanInput, "startsOn" | "endsOn"> & { startsOn: string; endsOn: string },
+): MonthlyRentChargePlan[] {
+  const start = parseCalendarDate(input.startsOn);
+  const end = parseCalendarDate(input.endsOn);
+  const periodCount = (end.year - start.year) * 12 + end.month - start.month + 1;
+  if (periodCount > 120) throw new Error("Lease rent schedule cannot exceed 120 months.");
+  return calculateRentPeriods(input, true).flatMap((period) => planMonthlyRentCharges(period, input));
 }
 
 // Plans the monthly rent charges for a given rent
@@ -218,7 +235,11 @@ export function planLeaseRentCharges(input: LeaseRentPlanInput): MonthlyRentChar
   const start = parseCalendarDate(input.startsOn);
   let endsOn = input.endsOn;
   if (endsOn === null) {
-    const finalMonthIndex = start.year * 12 + start.month - 1 + 11;
+    const rentScheduleMonths = input.rentScheduleMonths ?? 12;
+    if (!Number.isInteger(rentScheduleMonths) || rentScheduleMonths < 1 || rentScheduleMonths > 24) {
+      throw new Error("Rent schedule length must be between 1 and 24 months.");
+    }
+    const finalMonthIndex = start.year * 12 + start.month - 1 + rentScheduleMonths - 1;
     const year = Math.floor(finalMonthIndex / 12);
     const month = (finalMonthIndex % 12) + 1;
     endsOn = formatCalendarDate(year, month, daysInMonth(year, month));
@@ -227,5 +248,7 @@ export function planLeaseRentCharges(input: LeaseRentPlanInput): MonthlyRentChar
     const periodCount = (end.year - start.year) * 12 + end.month - start.month + 1;
     if (periodCount > 120) throw new Error("Lease rent schedule cannot exceed 120 months.");
   }
-  return calculateMonthlyRentSchedule({ ...input, endsOn }).flatMap((period) => planMonthlyRentCharges(period, input));
+  return calculateRentPeriods({ ...input, endsOn }, input.endsOn === null).flatMap((period) =>
+    planMonthlyRentCharges(period, input),
+  );
 }

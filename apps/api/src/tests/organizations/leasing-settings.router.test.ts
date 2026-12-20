@@ -35,4 +35,41 @@ test("only organization owners and administrators can change their organization'
   assert.equal(settings.get(8), true);
   await caller("administrator").organizations.updateLeasingSettings({ allowPartialPayments: true });
   assert.equal(settings.get(7), true);
+  await assert.rejects(
+    caller("owner").organizations.updateLeasingSettings({ allowPartialPayments: true, rentScheduleMonths: 25 }),
+    { code: "BAD_REQUEST" },
+  );
+  assert.deepEqual(
+    await caller("owner").organizations.updateLeasingSettings({
+      allowPartialPayments: true,
+      rentScheduleMonths: 6,
+    }),
+    { allowPartialPayments: true, rentScheduleMonths: 6 },
+  );
+  await assert.rejects(
+    caller("member").organizations.updateLeasingSettings({ allowPartialPayments: true, rentScheduleMonths: 6 }),
+    { code: "FORBIDDEN" },
+  );
+});
+
+test("rent schedule updates do not overwrite partial payment settings", async () => {
+  let settings = { allowPartialPayments: false, rentScheduleMonths: 12 };
+  const prisma = {
+    organization: {
+      update: async ({ data }: { data: Partial<typeof settings> }) => {
+        settings = { ...settings, ...data };
+        return settings;
+      },
+    },
+  };
+  const caller = appRouter.createCaller({
+    prisma,
+    session: { user: { id: 11, role: "property_manager" } },
+    organization: { organizationId: 7, role: "owner" },
+  } as unknown as Context);
+  assert.deepEqual(await caller.organizations.updateLeasingSettings({ rentScheduleMonths: 6 }), {
+    allowPartialPayments: false,
+    rentScheduleMonths: 6,
+  });
+  await assert.rejects(caller.organizations.updateLeasingSettings({}), { code: "BAD_REQUEST" });
 });
