@@ -1,0 +1,26 @@
+apps/api/src/leases/lease-amendments.ts
+  h_a5ff85794783c2 324-328
+apps/api/src/tests/leases/lease-finalization.integration.test.ts
+  h_a5ff85794783c2 973-991
+apps/web/app/(authenticated)/leases/new/page.tsx
+  h_a5ff85794783c2 1913
+apps/web/app/(authenticated)/settings/leasing/general/page.tsx
+  h_a5ff85794783c2 91,98
+apps/worker/src/tests/rent-schedule-progress.test.ts
+  h_a5ff85794783c2 35,43,59-62,75-78,84
+apps/worker/src/tests/rent-schedule.integration.ts
+  h_a5ff85794783c2 187
+packages/db/prisma/migrations/20261220050000_enforce_organization_rent_schedule_months/migration.sql
+  h_a5ff85794783c2 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7ba5f53278c4cb2809866a169684ba3d95ff1625",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
