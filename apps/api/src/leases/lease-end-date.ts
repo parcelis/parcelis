@@ -6,7 +6,7 @@ import { getRolePermissions, requirePermission } from "../modules/permissions";
 import { hasRecordedLeaseEnd, leaseEndRecordedAction, recordLeaseActivity } from "./lease-activity";
 import { leaseOverlapWhere, leaseRosterWhere } from "./lease-amendments";
 import { isLeaseWriteConflict } from "./lease-eligibility";
-import { createLeaseRentInvoices } from "./lease-rent-invoices";
+import { createLeaseRentInvoices } from "@parcelis/db";
 import { findManuallyEditedInvoice, isProtectedRentInvoice } from "./rent-invoice-protection";
 
 // Helper function to create a TRPCError for stale lease end date conflicts.
