@@ -1,0 +1,21 @@
+ARCHITECTURE.md
+  s_d1d4b132ada269::t_85d91e62506aac 116
+  s_d1d4b132ada269::t_459bd73c37faf9 74
+  s_d1d4b132ada269::t_52fd75e9c562aa 117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9a2a81ec44171be9f062a8dc34fc8ff97e4e523d",
+  "prompts": {},
+  "sessions": {
+    "s_d1d4b132ada269": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2917e-beff-7cb1-8e2d-4bd19dde5614",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
