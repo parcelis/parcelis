@@ -1,0 +1,20 @@
+packages/jobs/src/notification-jobs.test.ts
+  s_d1d4b132ada269::t_6098fae0b0b3d5 129-133,137-139
+  s_d1d4b132ada269::t_0e21022a99b167 134-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f3759c7f0adcf8f1576f66d673b8754bb042bc34",
+  "prompts": {},
+  "sessions": {
+    "s_d1d4b132ada269": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2917e-beff-7cb1-8e2d-4bd19dde5614",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
