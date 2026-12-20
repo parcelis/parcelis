@@ -1,0 +1,25 @@
+apps/api/src/tests/leases/lease-rent-schedule.test.ts
+  s_d1d4b132ada269::t_c30267b3e51a02 3-8,29-38
+  s_d1d4b132ada269::t_39ea5b2431d2b7 65
+  s_d1d4b132ada269::t_ac3054fe673fac 73
+  s_d1d4b132ada269::t_44586be3b46547 59
+  s_d1d4b132ada269::t_d3e142bddb9223 60-64,66-72
+  s_d1d4b132ada269::t_2874b06bc4919d 10-28,39-41,74
+  s_d1d4b132ada269::t_42212c8d51808a 9,75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "34e02e714240f53d51d85d5b6c87e720f2265f21",
+  "prompts": {},
+  "sessions": {
+    "s_d1d4b132ada269": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2917e-beff-7cb1-8e2d-4bd19dde5614",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
