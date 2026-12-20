@@ -184,6 +184,7 @@ test("rent extension is atomic, catches up, and preserves existing invoices", { 
     });
     await assert.rejects(
       extendLeaseRentSchedule(prisma, organization.id, rollback.id, new Date("2028-05-15T12:00:00Z")),
+      (error: unknown) => (error as { code?: string }).code === "P2002" && /sourceKey/.test((error as Error).message),
     );
     assert.equal(await prisma.invoice.count({ where: { leaseId: rollback.id, sourceKey: "rent:2029-03:joint" } }), 0);
     assert.equal(

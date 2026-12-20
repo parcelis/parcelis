@@ -1910,7 +1910,7 @@ function LeaseReviewPropertyAndUnit({
   });
   const rentPreview = (() => {
     if (termType === "month_to_month" && rentScheduleMonths === undefined) {
-      return { error: "Rent projection is unavailable until organization settings load." } as const;
+      return { error: "Rent projection is unavailable because organization settings are not loaded." } as const;
     }
     if (monthlyRentCents === null || !startsOn || (termType === "fixed" && !endsOn) || tenantIds.length === 0) {
       return { error: "Complete the lease terms and residents to preview rent invoices." } as const;

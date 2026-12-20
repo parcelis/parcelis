@@ -970,6 +970,25 @@ test(
         await caller.leases.applyAmendment({ ...change, previewToken: preview.previewToken });
         assert.equal((await prisma!.lease.findUniqueOrThrow({ where: { id: source.id } })).rentGeneratedThrough, null);
       });
+      await t.test("continuing amendments use the organization schedule for legacy progress", async () => {
+        await prisma!.organization.update({ where: { id: organization.id }, data: { rentScheduleMonths: 1 } });
+        try {
+          const source = await createDraft("Legacy horizon progress");
+          await caller.leases.finalizeDraft({ leaseId: source.id, expectedRevision: 4 });
+          await prisma!.lease.update({
+            where: { id: source.id },
+            data: { termType: "month_to_month", endsOn: null, rentGeneratedThrough: null },
+          });
+          const preview = await caller.leases.previewAmendment({ ...rollingEdit, leaseId: source.id });
+          assert.equal(preview.changes.length, 1);
+          assert.equal(preview.changes[0]?.periodStartsOn, effectiveOn);
+        } finally {
+          await prisma!.organization.update({
+            where: { id: organization.id },
+            data: { rentScheduleMonths: 12 },
+          });
+        }
+      });
       await t.test("continuing fixed leases plan from the amendment date even after a long history", async () => {
         const source = await createDraft("Long fixed continuation");
         await caller.leases.finalizeDraft({ leaseId: source.id, expectedRevision: 4 });

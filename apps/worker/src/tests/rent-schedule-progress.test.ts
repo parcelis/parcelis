@@ -32,7 +32,7 @@ test("infers progress only from complete contiguous calendar periods", () => {
 test("does not infer progress through a missing or partial period", () => {
   assert.throws(
     () => inferRentGeneratedThrough({ ...base, invoices: [base.invoices[0]!, base.invoices[2]!] }),
-    /review/,
+    /Rent schedule has missing or conflicting invoices and needs review\.$/,
   );
   assert.throws(
     () =>
@@ -40,7 +40,7 @@ test("does not infer progress through a missing or partial period", () => {
         ...base,
         invoices: [...base.invoices.slice(0, 2), invoice("2028-02", "2028-02-01", "2028-02-15")],
       }),
-    /review/,
+    /Rent schedule has a partial or conflicting period and needs review\.$/,
   );
 });
 
@@ -56,7 +56,10 @@ test("requires a complete set of individual invoice identities", () => {
     ],
   };
   assert.deepEqual(inferRentGeneratedThrough(input), date("2028-02-29"));
-  assert.throws(() => inferRentGeneratedThrough({ ...input, invoices: input.invoices.slice(0, 1) }), /review/);
+  assert.throws(
+    () => inferRentGeneratedThrough({ ...input, invoices: input.invoices.slice(0, 1) }),
+    /Rent schedule has missing or conflicting invoices and needs review\.$/,
+  );
 });
 
 test("reconstructs billing identities across recorded amendments", () => {
@@ -69,13 +72,16 @@ test("reconstructs billing identities across recorded amendments", () => {
     invoices: [base.invoices[0]!, base.invoices[1]!, invoice("2028-02", "2028-02-01", "2028-02-29", "tenant:2")],
   };
   assert.deepEqual(inferRentGeneratedThrough(amended), date("2028-02-29"));
-  assert.throws(() => inferRentGeneratedThrough({ ...amended, tenantIds: [3] }), /review/);
+  assert.throws(
+    () => inferRentGeneratedThrough({ ...amended, tenantIds: [3] }),
+    /Rent schedule history needs review before automatic generation\.$/,
+  );
 });
 
 test("requires review for unidentified history", () => {
   assert.throws(
     () => inferRentGeneratedThrough({ ...base, invoices: [{ ...base.invoices[0]!, sourceKey: null }] }),
-    /review/,
+    /Rent schedule has missing or conflicting invoices and needs review\.$/,
   );
 });
 

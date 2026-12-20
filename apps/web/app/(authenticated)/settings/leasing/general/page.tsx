@@ -88,13 +88,14 @@ export default function LeasingGeneralSettingsPage() {
                     </div>
                     <div className="flex flex-col gap-2 border-t border-parcelis-border pt-4">
                       <Label htmlFor="rent-schedule-months">Month-to-month rent schedule (months)</Label>
-                      <p className="text-sm text-parcelis-gray">
+                      <p id="rent-schedule-months-help" className="text-sm text-parcelis-gray">
                         Choose how many months ahead to create rent invoices (1–24; default: 12). Changing this won’t
                         delete existing invoices.
                       </p>
                       <div className="flex items-center gap-3">
                         <Input
                           id="rent-schedule-months"
+                          aria-describedby="rent-schedule-months-help"
                           className="w-24"
                           type="number"
                           min={1}

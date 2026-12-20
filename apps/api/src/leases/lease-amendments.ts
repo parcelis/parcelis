@@ -321,7 +321,11 @@ export async function planLeaseAmendment(
       schedule = planLeaseRentExtension({ ...after, startsOn: start, endsOn: end });
       generatedThrough = calendarDate(end);
     } else {
-      schedule = planLeaseRentCharges({ ...after, startsOn: endsOn ? startsOn : input.effectiveOn });
+      schedule = planLeaseRentCharges({
+        ...after,
+        startsOn: endsOn ? startsOn : input.effectiveOn,
+        rentScheduleMonths: lease.organization.rentScheduleMonths ?? 12,
+      });
       generatedThrough = generatedThrough
         ? schedule.length
           ? calendarDate(schedule[schedule.length - 1]!.periodEndsOn)
