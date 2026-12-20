@@ -1,6 +1,44 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateMonthlyRentSchedule, planLeaseRentCharges, planMonthlyRentCharges } from "@parcelis/schemas";
+import {
+  calculateMonthlyRentSchedule,
+  planLeaseRentCharges,
+  planLeaseRentExtension,
+  planMonthlyRentCharges,
+} from "@parcelis/schemas";
+
+test("an extension can plan a single calendar month with stable rent identities", () => {
+  const charges = planLeaseRentExtension({
+    monthlyRentCents: 120_000,
+    rentDueDay: 31,
+    startsOn: "2028-02-01",
+    endsOn: "2028-02-29",
+    billingResponsibility: "joint",
+    tenantIds: [11],
+    tenantAllocations: [],
+  });
+
+  assert.equal(charges.length, 1);
+  assert.equal(charges[0]?.sourceKey, "rent:2028-02:joint");
+  assert.equal(charges[0]?.dueOn, "2028-02-29");
+  assert.equal(charges[0]?.amountCents, 120_000);
+});
+
+test("an extension rejects ranges longer than 120 calendar months", () => {
+  assert.throws(
+    () =>
+      planLeaseRentExtension({
+        monthlyRentCents: 120_000,
+        rentDueDay: 1,
+        startsOn: "2027-01-01",
+        endsOn: "2037-01-31",
+        billingResponsibility: "joint",
+        tenantIds: [11],
+        tenantAllocations: [],
+      }),
+    /cannot exceed 120 months/,
+  );
+});
 
 test("an open-ended lease plans twelve initial calendar months", () => {
   const charges = planLeaseRentCharges({
@@ -16,6 +54,23 @@ test("an open-ended lease plans twelve initial calendar months", () => {
   assert.equal(charges.length, 12);
   assert.equal(charges[0]?.periodStartsOn, "2027-04-16");
   assert.equal(charges.at(-1)?.periodEndsOn, "2028-03-31");
+});
+
+test("an open-ended lease respects a one-month rent schedule", () => {
+  const charges = planLeaseRentCharges({
+    monthlyRentCents: 120_000,
+    rentDueDay: 1,
+    startsOn: "2028-02-16",
+    endsOn: null,
+    rentScheduleMonths: 1,
+    billingResponsibility: "joint",
+    tenantIds: [11],
+    tenantAllocations: [],
+  });
+  assert.equal(charges.length, 1);
+  assert.equal(charges[0]?.periodEndsOn, "2028-02-29");
+  assert.equal(charges[0]?.dueOn, "2028-02-16");
+  assert.equal(charges[0]?.amountCents, Math.round((120_000 * 14) / 29));
 });
 
 test("a fixed lease longer than 120 calendar months is rejected", () => {
