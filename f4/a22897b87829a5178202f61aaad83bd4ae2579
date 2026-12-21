@@ -1,0 +1,23 @@
+apps/api/src/leases/lease-activity.ts
+  s_7dc076c3687417::t_d63130e793dea0 142-180
+apps/api/src/properties/portfolio-rent-roll.ts
+  s_7dc076c3687417::t_d63130e793dea0 5,93-106,114-121,123-129,131-141
+apps/api/src/tests/properties/portfolio-rent-roll.test.ts
+  s_7dc076c3687417::t_d63130e793dea0 143-190
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f4a22897b87829a5178202f61aaad83bd4ae2579",
+  "prompts": {},
+  "sessions": {
+    "s_7dc076c3687417": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296da-547a-73a2-ae3c-da0fdea75357",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
