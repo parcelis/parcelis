@@ -1,0 +1,16 @@
+.gitleaks.toml
+  h_a5ff85794783c2 20-26
+.gitleaksignore
+  h_a5ff85794783c2 28-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8a516e4c163bcc0cc5abd65b9a4945e4773b7794",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
