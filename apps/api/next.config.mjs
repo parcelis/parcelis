@@ -13,6 +13,7 @@ config({ path: resolve(repositoryRoot, ".env") });
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  distDir: process.env.PARCELIS_NEXT_DIST_DIR ?? ".next",
   skipTrailingSlashRedirect: true,
   serverExternalPackages: ["argon2", "@react-pdf/renderer", "@bull-board/api", "@bull-board/hono"],
   outputFileTracingRoot: repositoryRoot,
