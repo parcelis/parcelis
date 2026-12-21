@@ -1,0 +1,19 @@
+apps/web/app/(authenticated)/income/page.tsx
+  s_7dc076c3687417::t_c1f309b9c620d0 106-115,160-166,209,238-242,323,329-331,443-452,576,585-589
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "648a02a247977f412424a4d04e3028c232c092cb",
+  "prompts": {},
+  "sessions": {
+    "s_7dc076c3687417": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296da-547a-73a2-ae3c-da0fdea75357",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
