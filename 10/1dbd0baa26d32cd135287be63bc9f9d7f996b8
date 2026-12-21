@@ -1,0 +1,32 @@
+apps/api/src/properties/portfolio-rent-roll.ts
+  s_7dc076c3687417::t_bf95666c65ab09 14-27,53-56,70,73-88,92-94
+  s_7dc076c3687417::t_e7fb670734817b 3-13,95-101,105-128
+apps/api/src/leases/lease-schedules.ts
+  s_7dc076c3687417::t_acc749f433a405 46-50
+apps/api/src/router/leases.router.ts
+  s_7dc076c3687417::t_75a7e836ea70f7 52,66-67,75,91,979,1356
+apps/api/src/router/tenants.router.ts
+  s_7dc076c3687417::t_512faa36d6b6d0 29-34,505,531
+apps/api/src/tests/leases/leases.router.test.ts
+  s_7dc076c3687417::t_20caaae0145f63 344-348,350,725-757
+apps/api/src/tests/properties/portfolio-rent-roll.test.ts
+  s_7dc076c3687417::t_2dfccc5004a37b 8-18,20-23,43,46,85,96-142
+packages/db/prisma/seed.mjs
+  s_7dc076c3687417::t_ae527f0b3562cb 194,197-217,220,231-241,243-263,268,270-274,506-507,516-519,529-532,542-545,555-558
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "101dbd0baa26d32cd135287be63bc9f9d7f996b8",
+  "prompts": {},
+  "sessions": {
+    "s_7dc076c3687417": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296da-547a-73a2-ae3c-da0fdea75357",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
