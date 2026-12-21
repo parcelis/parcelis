@@ -26,7 +26,12 @@ import {
 } from "../modules/object-storage.config";
 import { getPrincipalPermissions, requirePermission } from "../modules/permissions";
 import { router } from "./trpc";
-import { isFutureLeaseStart, planCompleteLeaseRentCharges, writeLeaseRentSchedule } from "../leases/lease-schedules";
+import {
+  getGeneratedRentThrough,
+  isFutureLeaseStart,
+  planCompleteLeaseRentCharges,
+  writeLeaseRentSchedule,
+} from "../leases/lease-schedules";
 import { recordActivityEvent } from "../modules/activity-events";
 import { verifyImageUpload } from "../modules/image-upload";
 import { principalPermissionProcedure, permissionProcedure } from "./procedures";
@@ -497,6 +502,7 @@ export const tenantsRouter = router({
                 : planCompleteLeaseRentCharges({
                     monthlyRentCents: input.monthlyRentCents,
                     rentDueDay: input.rentDueDay,
+                    rentScheduleMonths: ctx.organization.organization.rentScheduleMonths,
                     startsOn: input.startsOn,
                     endsOn: input.endsOn,
                     billingResponsibility: input.billingResponsibility,
@@ -522,6 +528,7 @@ export const tenantsRouter = router({
                 rentDueDay: input.rentDueDay,
                 continueMonthToMonthAfterEnd: input.continueMonthToMonthAfterEnd,
                 monthlyRentCents: input.monthlyRentCents,
+                rentGeneratedThrough: getGeneratedRentThrough(rentCharges),
                 startsOn: input.startsOn,
                 endsOn: input.endsOn,
                 termType: input.termType,

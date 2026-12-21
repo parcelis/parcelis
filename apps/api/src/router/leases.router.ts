@@ -49,6 +49,7 @@ import {
   requireUnbilledRenewalPeriods,
 } from "../leases/lease-renewals";
 import {
+  getGeneratedRentThrough,
   isFutureLeaseStart,
   planCompleteLeaseRentCharges,
   writeLeaseDepositSchedule,
@@ -62,8 +63,8 @@ export const leasesRouter = router({
     const { organization, organizationId } = ctx.organizationScope;
     if (organization.leaseExpirationReminderDays === null) return null;
     const today = new Date(getCalendarDate(new Date(), organization.timeZone));
-    const through = new Date(today);
-    through.setUTCDate(through.getUTCDate() + organization.leaseExpirationReminderDays);
+    const endExclusive = new Date(today);
+    endExclusive.setUTCDate(endExclusive.getUTCDate() + organization.leaseExpirationReminderDays + 1);
     const leases = await ctx.prisma.lease.findMany({
       where: {
         organizationId,
@@ -71,7 +72,7 @@ export const leasesRouter = router({
         property: { status: { not: "archived" } },
         status: { in: ["active", "notice"] },
         AND: [
-          { OR: [{ endsOn: { gte: today, lte: through } }, { amendmentEffectiveOn: { gt: today } }] },
+          { OR: [{ endsOn: { gte: today, lt: endExclusive } }, { amendmentEffectiveOn: { gt: today } }] },
           { OR: [{ renewal: null }, { renewal: { archivedAt: { not: null } } }, { renewal: { status: "draft" } }] },
         ],
       },
@@ -87,7 +88,7 @@ export const leasesRouter = router({
       .flatMap(({ id, endsOn, property }) => {
         const pending = pendingTerms.get(id);
         const effectiveEnd = pending ? (pending.endsOn ? new Date(pending.endsOn) : null) : endsOn;
-        return effectiveEnd && effectiveEnd >= today && effectiveEnd <= through
+        return effectiveEnd && effectiveEnd >= today && effectiveEnd < endExclusive
           ? [{ id, endsOn: effectiveEnd, property }]
           : [];
       })
@@ -975,9 +976,7 @@ export const leasesRouter = router({
                 data: {
                   status,
                   revision: { increment: 1 },
-                  rentGeneratedThrough: rentCharges.length
-                    ? new Date(`${rentCharges[rentCharges.length - 1]!.periodEndsOn}T00:00:00.000Z`)
-                    : null,
+                  rentGeneratedThrough: getGeneratedRentThrough(rentCharges),
                   currencyCode: sourceLease ? currencyCode : undefined,
                   rentChargeId: rentChargeId ?? undefined,
                   depositTerms: [],
@@ -1354,9 +1353,7 @@ export const leasesRouter = router({
                   propertyId,
                   unitId,
                   ...leaseData,
-                  rentGeneratedThrough: rentCharges?.length
-                    ? new Date(`${rentCharges[rentCharges.length - 1]!.periodEndsOn}T00:00:00.000Z`)
-                    : null,
+                  rentGeneratedThrough: getGeneratedRentThrough(rentCharges),
                   allowPartialPayments:
                     ctx.organization.organization.allowPartialPayments && leaseData.allowPartialPayments,
                   rentChargeId:
