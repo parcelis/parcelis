@@ -1,8 +1,14 @@
 "use client";
 
 import * as React from "react";
-import type { NoteSubjectInput as NoteSubject } from "@parcelis/schemas";
+import {
+  createNoteInputSchema,
+  noteBodySchema,
+  updateNoteInputSchema,
+  type NoteSubjectInput as NoteSubject,
+} from "@parcelis/schemas";
 import { usePathname } from "next/navigation";
+import { z } from "zod";
 import {
   Building2,
   CircleArrowUp,
@@ -37,13 +43,31 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  FormControl,
+  FormError,
+  FormField,
+  FormLabel,
   Textarea,
 } from "@parcelis/ui";
 import { apiClient, queryKeys } from "./api-client";
+import { FormAlert, useParcelisForm } from "./forms";
 import { LoadingState } from "./loading-state";
 import { NoteTimeZoneStatus } from "./note-time-zone-status";
 import { hasPermission } from "./property-access";
 import { formatDateTimeInTimeZone } from "../lib/date";
+import { isStaleRequest, mapServerError } from "../lib/form-validation";
+
+const noteComposerSchema = z.object({
+  body: noteBodySchema,
+});
+
+const noteComposerMetadata = {
+  body: { required: true },
+} as const;
+
+const noteEditMetadata = {
+  body: { required: true },
+} as const;
 
 type NotesTab = "notes" | "files";
 
@@ -79,6 +103,85 @@ type NotesDrawerProps = {
   subjectLabel: string;
 };
 
+type NoteEditFormProps = {
+  note: { id: number; body: string };
+  isPending: boolean;
+  onCancel: () => void;
+  onSubmit: (values: { id: number; body: string }) => void;
+  serverError: string | null;
+  onClearServerError: () => void;
+};
+
+function NoteEditForm({
+  note,
+  isPending,
+  onCancel,
+  onSubmit,
+  serverError,
+  onClearServerError,
+}: NoteEditFormProps) {
+  const editForm = useParcelisForm<{ body: string }, typeof updateNoteInputSchema, "edit", null>({
+    schema: updateNoteInputSchema,
+    defaultValues: { body: note.body },
+    action: "edit",
+    context: null,
+    metadata: noteEditMetadata,
+    adaptValues: (values) => ({ id: note.id, body: values.body }),
+    fieldOrder: ["body"],
+  });
+
+  const bodyRegistration = editForm.register("body", {
+    onChange: () => {
+      if (serverError) {
+        onClearServerError();
+      }
+    },
+  });
+  const bodyError = editForm.getFieldError("body");
+
+  return (
+    <form
+      noValidate
+      onSubmit={editForm.createSubmitHandler(
+        (data) => {
+          onSubmit(data);
+        },
+        { isPending },
+      )}
+    >
+      <FormField error={bodyError} required>
+        <FormControl>
+          <Textarea
+            aria-label="Edit note"
+            disabled={isPending}
+            {...bodyRegistration}
+            ref={(element) => {
+              bodyRegistration.ref(element);
+              editForm.registerFocusTarget("body")(element);
+            }}
+          />
+        </FormControl>
+        <FormError />
+      </FormField>
+      {serverError ? <FormAlert className="mt-2" message={serverError} ref={editForm.formAlertRef} /> : null}
+      <div className="mt-3 flex justify-end gap-2">
+        <Button
+          disabled={isPending}
+          onClick={onCancel}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Cancel
+        </Button>
+        <Button disabled={isPending} size="sm" type="submit">
+          Save
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export function NotesDrawer({
   onOpenChange,
   open,
@@ -90,16 +193,23 @@ export function NotesDrawer({
   unitSummary,
 }: NotesDrawerProps) {
   const [activeTab, setActiveTab] = React.useState<NotesTab>("notes");
-  const [draft, setDraft] = React.useState("");
   const [editingNoteId, setEditingNoteId] = React.useState<number | null>(null);
-  const [editDraft, setEditDraft] = React.useState("");
   const [notePendingDeletion, setNotePendingDeletion] = React.useState<number | null>(null);
   const tabRefs = React.useRef<Record<NotesTab, HTMLButtonElement | null>>({ notes: null, files: null });
   const drawerSession = React.useRef(0);
   const wasOpen = React.useRef(open);
   const needsReset = React.useRef(false);
+  const composerFormId = React.useId();
   const queryClient = useQueryClient();
   const pathname = usePathname();
+  const composerForm = useParcelisForm<{ body: string }, typeof noteComposerSchema, "create", null>({
+    schema: noteComposerSchema,
+    defaultValues: { body: "" },
+    action: "create",
+    context: null,
+    metadata: noteComposerMetadata,
+    fieldOrder: ["body"],
+  });
   const organizationQuery = useQuery({
     queryKey: [...queryKeys.organizations.active, pathname],
     queryFn: () => apiClient.organizations.active.query(),
@@ -160,10 +270,15 @@ export function NotesDrawer({
   }, [canViewNotes, notesQueryKey, queryClient]);
 
   const createNote = useMutation({
-    mutationFn: ({ body }: { body: string; session: number }) => apiClient.notes.create.mutate({ ...subject, body }),
+    mutationFn: ({ payload }: { payload: ReturnType<typeof createNoteInputSchema.parse>; rawBody: string; session: number }) =>
+      apiClient.notes.create.mutate(payload),
     onSuccess: async (_note, variables) => {
-      if (variables.session === drawerSession.current) {
-        setDraft((currentDraft) => (currentDraft === variables.body ? "" : currentDraft));
+      if (!isStaleRequest(variables.session, drawerSession.current)) {
+        if (composerForm.getValues("body") === variables.rawBody) {
+          composerForm.resetForm({ body: "" });
+        } else {
+          composerForm.setFormError(null);
+        }
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.notes.list(subject) }),
@@ -172,14 +287,18 @@ export function NotesDrawer({
           : []),
       ]);
     },
+    onError: (error, variables) => {
+      if (!isStaleRequest(variables.session, drawerSession.current)) {
+        composerForm.setFormError(mapServerError(error).formError ?? null);
+      }
+    },
   });
   const updateNote = useMutation({
     mutationFn: ({ id, body }: { id: number; body: string; session: number }) =>
       apiClient.notes.update.mutate({ id, body }),
     onSuccess: async (_note, variables) => {
-      if (variables.session === drawerSession.current) {
+      if (!isStaleRequest(variables.session, drawerSession.current)) {
         setEditingNoteId((currentNoteId) => (currentNoteId === variables.id ? null : currentNoteId));
-        setEditDraft((currentDraft) => (currentDraft === variables.body ? "" : currentDraft));
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.notes.list(subject) }),
@@ -192,7 +311,7 @@ export function NotesDrawer({
   const deleteNote = useMutation({
     mutationFn: ({ id }: { id: number; session: number }) => apiClient.notes.delete.mutate({ id }),
     onSuccess: async (_note, variables) => {
-      if (variables.session === drawerSession.current) {
+      if (!isStaleRequest(variables.session, drawerSession.current)) {
         setNotePendingDeletion((currentNoteId) => (currentNoteId === variables.id ? null : currentNoteId));
       }
       await Promise.all([
@@ -206,18 +325,18 @@ export function NotesDrawer({
   const { reset: resetCreateNote } = createNote;
   const { reset: resetUpdateNote } = updateNote;
   const { reset: resetDeleteNote } = deleteNote;
+  const { resetForm: resetComposerForm } = composerForm;
   const isMutationPending = createNote.isPending || updateNote.isPending || deleteNote.isPending;
 
   const resetTransientState = React.useCallback(() => {
     setActiveTab("notes");
-    setDraft("");
+    resetComposerForm({ body: "" });
     setEditingNoteId(null);
-    setEditDraft("");
     setNotePendingDeletion(null);
     resetCreateNote();
     resetUpdateNote();
     resetDeleteNote();
-  }, [resetCreateNote, resetDeleteNote, resetUpdateNote]);
+  }, [resetComposerForm, resetCreateNote, resetDeleteNote, resetUpdateNote]);
 
   React.useEffect(() => {
     if (!open && wasOpen.current) {
@@ -230,6 +349,16 @@ export function NotesDrawer({
     }
     wasOpen.current = open;
   }, [isMutationPending, open, resetTransientState]);
+
+  const subjectKey = JSON.stringify(subject);
+  const previousSubjectKey = React.useRef(subjectKey);
+  React.useEffect(() => {
+    if (previousSubjectKey.current !== subjectKey) {
+      previousSubjectKey.current = subjectKey;
+      drawerSession.current += 1;
+      resetTransientState();
+    }
+  }, [resetTransientState, subjectKey]);
 
   const handleOpenChange = React.useCallback(
     (nextOpen: boolean) => {
@@ -255,14 +384,28 @@ export function NotesDrawer({
   function startEdit(note: { id: number; body: string }) {
     updateNote.reset();
     setEditingNoteId(note.id);
-    setEditDraft(note.body);
   }
 
   function cancelEdit() {
     updateNote.reset();
     setEditingNoteId(null);
-    setEditDraft("");
   }
+
+  const composerBodyRegistration = composerForm.register("body", {
+    onChange: () => {
+      if (composerForm.formError) {
+        composerForm.setFormError(null);
+      }
+    },
+  });
+  const composerBodyError = composerForm.getFieldError("body");
+  const handleComposerSubmit = composerForm.createSubmitHandler(
+    (data, rawValues) => {
+      const payload = createNoteInputSchema.parse({ ...subject, body: data.body });
+      createNote.mutate({ payload, rawBody: rawValues.body, session: drawerSession.current });
+    },
+    { isPending: isMutationPending },
+  );
 
   function handleTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
     const currentIndex = tabs.findIndex((tab) => tab.value === activeTab);
@@ -447,37 +590,41 @@ export function NotesDrawer({
           <div aria-labelledby="notes-tab" hidden={activeTab !== "notes"} id="notes-panel" role="tabpanel" tabIndex={0}>
             <div className="space-y-5">
               {canCreateNotes ? (
-                <div className="relative">
-                  <label className="text-sm font-semibold text-parcelis-charcoal" htmlFor="note-body">
-                    New note
-                  </label>
-                  <Textarea
-                    className="mt-2 pr-12"
-                    disabled={isMutationPending}
-                    id="note-body"
-                    onChange={(event) => setDraft(event.target.value)}
-                    placeholder="Add internal context, reminders, or instructions..."
-                    value={draft}
-                  />
-                  <button
-                    aria-label="Add note"
-                    className="absolute bottom-2 right-2 inline-grid h-8 w-8 place-items-center rounded-full text-parcelis-green transition hover:bg-parcelis-green/10 disabled:cursor-not-allowed disabled:text-parcelis-gray disabled:hover:bg-transparent"
-                    disabled={!draft.trim() || isMutationPending}
-                    onClick={() => createNote.mutate({ body: draft, session: drawerSession.current })}
-                    type="button"
-                  >
-                    {createNote.isPending ? (
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                    ) : (
-                      <CircleArrowUp className="h-5 w-5" />
-                    )}
-                  </button>
-                </div>
-              ) : null}
-              {createNote.error ? (
-                <p className="text-sm text-red-700" role="alert">
-                  {createNote.error.message}
-                </p>
+                <form id={composerFormId} noValidate onSubmit={handleComposerSubmit}>
+                  <FormField error={composerBodyError} required>
+                    <FormLabel>New note</FormLabel>
+                    <div className="relative">
+                      <FormControl>
+                        <Textarea
+                          className="pr-12"
+                          disabled={isMutationPending}
+                          placeholder="Add internal context, reminders, or instructions..."
+                          {...composerBodyRegistration}
+                          ref={(element) => {
+                            composerBodyRegistration.ref(element);
+                            composerForm.registerFocusTarget("body")(element);
+                          }}
+                        />
+                      </FormControl>
+                      <button
+                        aria-label="Add note"
+                        className="absolute bottom-2 right-2 inline-grid h-8 w-8 place-items-center rounded-full text-parcelis-green transition hover:bg-parcelis-green/10 disabled:cursor-not-allowed disabled:text-parcelis-gray disabled:hover:bg-transparent"
+                        disabled={isMutationPending}
+                        type="submit"
+                      >
+                        {createNote.isPending ? (
+                          <Loader2 className="h-5 w-5 animate-spin" />
+                        ) : (
+                          <CircleArrowUp className="h-5 w-5" />
+                        )}
+                      </button>
+                    </div>
+                    <FormError />
+                  </FormField>
+                  {composerForm.formError ? (
+                    <FormAlert className="mt-3" message={composerForm.formError} ref={composerForm.formAlertRef} />
+                  ) : null}
+                </form>
               ) : null}
               {canViewNotes ? (
                 notesQuery.isLoading ? (
@@ -498,40 +645,16 @@ export function NotesDrawer({
                         key={note.id}
                       >
                         {editingNoteId === note.id ? (
-                          <div>
-                            <Textarea
-                              aria-label="Edit note"
-                              disabled={isMutationPending}
-                              onChange={(event) => setEditDraft(event.target.value)}
-                              value={editDraft}
-                            />
-                            <div className="mt-3 flex justify-end gap-2">
-                              {updateNote.error ? (
-                                <p className="mr-auto self-center text-sm text-red-700" role="alert">
-                                  {updateNote.error.message}
-                                </p>
-                              ) : null}
-                              <Button
-                                disabled={isMutationPending}
-                                onClick={cancelEdit}
-                                size="sm"
-                                type="button"
-                                variant="secondary"
-                              >
-                                Cancel
-                              </Button>
-                              <Button
-                                disabled={!editDraft.trim() || isMutationPending}
-                                onClick={() =>
-                                  updateNote.mutate({ id: note.id, body: editDraft, session: drawerSession.current })
-                                }
-                                size="sm"
-                                type="button"
-                              >
-                                Save
-                              </Button>
-                            </div>
-                          </div>
+                          <NoteEditForm
+                            isPending={isMutationPending}
+                            note={note}
+                            onCancel={cancelEdit}
+                            onClearServerError={() => updateNote.reset()}
+                            onSubmit={(values) =>
+                              updateNote.mutate({ ...values, session: drawerSession.current })
+                            }
+                            serverError={updateNote.error ? mapServerError(updateNote.error).formError ?? null : null}
+                          />
                         ) : (
                           <>
                             <div className="flex items-start justify-between gap-3">
@@ -616,9 +739,9 @@ export function NotesDrawer({
             </Button>
             <Button
               className="min-w-40"
-              disabled={!draft.trim() || isMutationPending}
-              onClick={() => createNote.mutate({ body: draft, session: drawerSession.current })}
-              type="button"
+              disabled={isMutationPending}
+              form={composerFormId}
+              type="submit"
             >
               Add note
             </Button>

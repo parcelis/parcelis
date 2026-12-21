@@ -311,11 +311,11 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
       <TenantDrawer
         drawerTitle="Edit Tenant"
         error={updateTenantMutation.error}
-        form={tenantForm}
         imageFile={tenantImageFile}
         imageUrl={tenant?.imageUrl}
+        initialAssessment={initialAssessment}
+        initialValues={tenantForm}
         isPending={updateTenantMutation.isPending}
-        onFormChange={setTenantForm}
         onImageChange={setTenantImageFile}
         onOpenChange={(nextOpen) => {
           setIsEditDrawerOpen(nextOpen);
@@ -330,6 +330,7 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
         open={isEditDrawerOpen && canEditTenant}
         showRentAgain={canEditTenant}
         submitLabel="Save Changes"
+        tenantId={tenantId}
       />
       <InvoiceRecordDrawer
         invoiceId={selectedInvoiceId}
