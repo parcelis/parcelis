@@ -1,0 +1,19 @@
+packages/db/prisma/seed.mjs
+  s_7dc076c3687417::t_8cde0368af4a79 3-4,196,202-203,220-229,231-232,236-268,270-276,296-299,503-507,515,524,571,573-574,577,579-580,583,585-586,589,591-592,595
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d73fe40363523a596956c36638a60d851d4c495b",
+  "prompts": {},
+  "sessions": {
+    "s_7dc076c3687417": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296da-547a-73a2-ae3c-da0fdea75357",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
