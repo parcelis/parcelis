@@ -1,0 +1,21 @@
+apps/api/src/tests/organizations/leasing-settings.router.test.ts
+  s_7dc076c3687417::t_ff3c90d7799c31 55-60,77-82
+apps/api/src/router/organizations.router.ts
+  s_7dc076c3687417::t_ff3c90d7799c31 169-171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96ae722aea747ca874e63cad829804c07aedbaba",
+  "prompts": {},
+  "sessions": {
+    "s_7dc076c3687417": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296da-547a-73a2-ae3c-da0fdea75357",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
