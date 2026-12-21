@@ -38,7 +38,7 @@ Parcelis (PAR-suhl-iss) is an open-source property management platform for landl
 
 PostgreSQL 18 is the database target for development and deployment. Existing PostgreSQL 16 data must be migrated before starting the updated Compose stack; follow the [PostgreSQL upgrade guide](https://github.com/parcelis/parcelis-docs/blob/main/docusaurus-site/docs/Deployment/upgrade-postgresql.md). The migration retains the original database volume and restores into a separate PostgreSQL 18 volume.
 
-For coordinated backups of the database and uploads, see the [backup and recovery runbook](https://github.com/parcelis/parcelis-docs/blob/main/docusaurus-site/docs/Deployment/backup-and-recovery.md). Run the disposable exercise with `node --test scripts/recovery.integration.mjs` after installing workspace dependencies.
+For coordinated backups of the database and uploads, see the [backup and recovery runbook](https://github.com/parcelis/parcelis-docs/blob/69b498fb2e5af634bb76663b819c863956bf10a9/docusaurus-site/docs/Deployment/backup-and-recovery.md). Run the disposable exercise with `node --test scripts/recovery.integration.mjs` after installing workspace dependencies.
 
 ## <p align="center"> We are currently under active development. While we have produced a demo website and pre-released versions, this software is not production ready. We will update once we have a basic MVP to pilot.</p>
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { setTimeout } from "node:timers/promises";
 import test from "node:test";
@@ -15,6 +15,42 @@ test("restore a coordinated PostgreSQL and S3 backup into empty services", async
   const network = `${prefix}-net`;
   const containers = [];
   const verifyBrowser = process.env.PARCELIS_RECOVERY_BROWSER === "1";
+  if (verifyBrowser) {
+    const lockRoot = new URL("../.parcelis/", import.meta.url);
+    const lock = new URL("recovery-browser.lock/", lockRoot);
+    mkdirSync(lockRoot, { recursive: true });
+    try {
+      mkdirSync(lock);
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      throw new Error(
+        "This checkout already has a browser rehearsal lock at .parcelis/recovery-browser.lock. " +
+          "For an interrupted rehearsal, stop its servers, restore any next-env.d.ts files that reference " +
+          ".next/recovery-* from the corresponding backups in the lock directory, then remove the lock directory.",
+        { cause: error },
+      );
+    }
+
+    try {
+      for (const app of ["api", "web"]) {
+        const types = readFileSync(new URL(`../apps/${app}/next-env.d.ts`, import.meta.url), "utf8");
+        if (types.includes("./.next/recovery-")) {
+          throw new Error(`Regenerate apps/${app}/next-env.d.ts with Next.js typegen before running the rehearsal.`);
+        }
+        writeFileSync(new URL(`${app}.next-env.d.ts`, lock), types);
+      }
+    } catch (error) {
+      rmSync(lock, { recursive: true });
+      throw error;
+    }
+    t.after(() => {
+      for (const app of ["api", "web"]) {
+        const types = readFileSync(new URL(`../apps/${app}/next-env.d.ts`, import.meta.url), "utf8");
+        if (types.includes("./.next/recovery-")) return;
+      }
+      rmSync(lock, { recursive: true });
+    });
+  }
   docker(["network", "create", network]);
   t.after(() => {
     for (const container of containers.reverse()) docker(["rm", "-fv", container]);
