@@ -1,0 +1,24 @@
+RELEASE_READINESS.md
+  s_31963753740613::t_59eef115310698 223-224,226-228
+  s_31963753740613::t_738572fce62b05 221-222
+  s_31963753740613::t_b0ae7f43a1793f 229-235
+  s_31963753740613::t_6cb4ce97678dc9 209-220,225
+README.md
+  s_31963753740613::t_6cb4ce97678dc9 41-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "810cb327628f4cb44114e03c4c9417b6ab7f1f49",
+  "prompts": {},
+  "sessions": {
+    "s_31963753740613": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29403-8eea-7e32-8795-664df700862b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
