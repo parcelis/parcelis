@@ -161,8 +161,8 @@ function MaintenancePageContent() {
     queryFn: () => apiClient.maintenance.filterOptions.query(),
   });
   const ticketsQuery = useQuery({
-    queryKey: ["maintenance", "list"],
-    queryFn: () => apiClient.maintenance.list.query(),
+    queryKey: queryKeys.maintenance.list(organizationSlug ? `/o/${organizationSlug}` : ""),
+    queryFn: () => createApiClient(organizationSlug).maintenance.list.query(),
   });
   const activityEventsQuery = useQuery({
     queryKey: ["activityEvents", "list", { limit: 50 }],
