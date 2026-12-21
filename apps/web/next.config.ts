@@ -8,6 +8,7 @@ const { documentationRedirects } = createRequire(resolve(__dirname, "next.config
 config({ path: resolve(__dirname, "../../.env") });
 
 const nextConfig: NextConfig = {
+  distDir: process.env.PARCELIS_NEXT_DIST_DIR ?? ".next",
   skipTrailingSlashRedirect: true,
   experimental: { proxyClientMaxBodySize: "17mb" },
   transpilePackages: ["@parcelis/ui", "@parcelis/schemas"],
