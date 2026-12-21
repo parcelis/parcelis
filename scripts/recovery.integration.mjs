@@ -1,19 +1,24 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { setTimeout } from "node:timers/promises";
 import test from "node:test";
 
-const docker = (args, input) =>
-  execFileSync("docker", args, { input, stdio: ["pipe", "pipe", "pipe"], timeout: 120_000 });
+const docker = (args, input, env = process.env) =>
+  execFileSync("docker", args, { input, env, stdio: ["pipe", "pipe", "pipe"], timeout: 120_000 });
 
 test("restore a coordinated PostgreSQL and S3 backup into empty services", async (t) => {
   const prefix = `parcelis-recovery-${randomUUID()}`;
   const network = `${prefix}-net`;
   const containers = [];
+  const credentials = {
+    postgres: randomBytes(24).toString("hex"),
+    storage: randomBytes(24).toString("hex"),
+    admin: randomBytes(24).toString("hex"),
+  };
   const verifyBrowser = process.env.PARCELIS_RECOVERY_BROWSER === "1";
   if (verifyBrowser) {
     const lockRoot = new URL("../.parcelis/", import.meta.url);
@@ -57,9 +62,12 @@ test("restore a coordinated PostgreSQL and S3 backup into empty services", async
     docker(["network", "rm", network]);
   });
 
-  function start(name, args) {
+  function start(name, args, environment) {
     const container = `${prefix}-${name}`;
-    docker(["run", "-d", "--name", container, "--network", network, "--network-alias", name, ...args]);
+    docker(["run", "-d", "--name", container, "--network", network, "--network-alias", name, ...args], undefined, {
+      ...process.env,
+      ...environment,
+    });
     containers.push(container);
     return container;
   }
@@ -84,26 +92,26 @@ test("restore a coordinated PostgreSQL and S3 backup into empty services", async
     pg(container, ["psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-U", "parcelis", "-c", command]).toString().trim();
 
   const database = (name) =>
-    start(name, [
-      "-p",
-      "127.0.0.1::5432",
-      "-e",
-      "POSTGRES_USER=parcelis",
-      "-e",
-      "POSTGRES_PASSWORD=disposable-password",
-      "postgres:18-alpine",
-    ]);
+    start(
+      name,
+      ["-p", "127.0.0.1::5432", "-e", "POSTGRES_USER=parcelis", "-e", "POSTGRES_PASSWORD", "postgres:18-alpine"],
+      { POSTGRES_PASSWORD: credentials.postgres },
+    );
   const storage = (name) =>
-    start(name, [
-      "-e",
-      "MINIO_ROOT_USER=recovery",
-      "-e",
-      "MINIO_ROOT_PASSWORD=disposable-password",
-      ...(verifyBrowser ? ["-p", "127.0.0.1::9000"] : []),
-      "minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e",
-      "server",
-      "/data",
-    ]);
+    start(
+      name,
+      [
+        "-e",
+        "MINIO_ROOT_USER=recovery",
+        "-e",
+        "MINIO_ROOT_PASSWORD",
+        ...(verifyBrowser ? ["-p", "127.0.0.1::9000"] : []),
+        "minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e",
+        "server",
+        "/data",
+      ],
+      { MINIO_ROOT_PASSWORD: credentials.storage },
+    );
 
   const source = database("source-db");
   storage("source-s3");
@@ -119,11 +127,12 @@ test("restore a coordinated PostgreSQL and S3 backup into empty services", async
         "--network",
         network,
         "-e",
-        `MC_HOST_store=http://recovery:disposable-password@${server}:9000`,
+        "MC_HOST_store",
         "minio/mc@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727",
         ...args,
       ],
       input,
+      { ...process.env, MC_HOST_store: `http://recovery:${credentials.storage}@${server}:9000` },
     );
   }
 
@@ -141,10 +150,10 @@ test("restore a coordinated PostgreSQL and S3 backup into empty services", async
       cwd: new URL("../packages/db/", import.meta.url),
       env: {
         ...process.env,
-        DATABASE_URL: `postgresql://parcelis:disposable-password@${address}/parcelis?schema=public`,
+        DATABASE_URL: `postgresql://parcelis:${credentials.postgres}@${address}/parcelis?schema=public`,
         ENVIRONMENT: "test",
         SEED_ADMIN_EMAIL: "recovery@example.test",
-        SEED_ADMIN_PASSWORD: "disposable-recovery-password",
+        SEED_ADMIN_PASSWORD: credentials.admin,
         SEED_ORGANIZATION_NAME: "Recovery drill",
       },
       timeout: 120_000,
@@ -186,7 +195,7 @@ test("restore a coordinated PostgreSQL and S3 backup into empty services", async
     "After restore",
   );
   if (verifyBrowser) {
-    await checkBrowser(destination, `${prefix}-restore-s3`, propertyId, file);
+    await checkBrowser(destination, `${prefix}-restore-s3`, propertyId, file, credentials);
   }
 });
 
@@ -201,7 +210,7 @@ async function freePort() {
   return port;
 }
 
-async function checkBrowser(database, storage, propertyId, file) {
+async function checkBrowser(database, storage, propertyId, file, credentials) {
   const { chromium, expect } = await import("@playwright/test");
   const apiPort = await freePort();
   const webPort = await freePort();
@@ -211,19 +220,19 @@ async function checkBrowser(database, storage, propertyId, file) {
     ...process.env,
     ENVIRONMENT: "development",
     PARCELIS_NEXT_DIST_DIR: `.next/recovery-${randomUUID()}`,
-    DATABASE_URL: `postgresql://parcelis:disposable-password@${docker(["port", database, "5432"]).toString().trim()}/parcelis?schema=public`,
+    DATABASE_URL: `postgresql://parcelis:${credentials.postgres}@${docker(["port", database, "5432"]).toString().trim()}/parcelis?schema=public`,
     S3_ENDPOINT: `http://${docker(["port", storage, "9000"]).toString().trim()}`,
     S3_PUBLIC_ENDPOINT: `http://${docker(["port", storage, "9000"]).toString().trim()}`,
     S3_BUCKET: "uploads",
     S3_ACCESS_KEY_ID: "recovery",
-    S3_SECRET_ACCESS_KEY: "disposable-password",
+    S3_SECRET_ACCESS_KEY: credentials.storage,
     NEXTAUTH_URL: web,
     NEXTAUTH_SECRET: randomUUID(),
     WEB_ORIGIN: web,
     NEXT_PUBLIC_API_URL: api,
     API_INTERNAL_URL: api,
     API_HOSTNAME: "127.0.0.1",
-    REDIS_URL: "redis://:disposable@127.0.0.1:1",
+    REDIS_URL: `redis://:${randomBytes(24).toString("hex")}@127.0.0.1:1`,
     SMTP_HOST: "127.0.0.1",
     SMTP_PORT: "1",
     API_PORT: String(apiPort),
@@ -260,7 +269,7 @@ async function checkBrowser(database, storage, propertyId, file) {
     const page = await browser.newPage();
     await page.goto(`${web}/login`);
     await page.getByRole("textbox", { name: "Email address" }).fill("recovery@example.test");
-    await page.getByRole("textbox", { name: "Password" }).fill("disposable-recovery-password");
+    await page.getByRole("textbox", { name: "Password" }).fill(credentials.admin);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page).not.toHaveURL(/\/login/, { timeout: 60_000 });
     await page.goto(`${web}/properties/${propertyId}`);
