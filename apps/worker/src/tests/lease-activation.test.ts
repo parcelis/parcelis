@@ -444,3 +444,52 @@ test("worker startup schedules recurring reconciliation and scans PostgreSQL", a
   assert.deepEqual(calls, [{ id: leaseReconciliationJobName, every: 60_000, name: leaseReconciliationJobName }]);
   assert.deepEqual(current(), { status: "active", occupiedUnits: 1 });
 });
+
+test("lifecycle reconciliation backfills due reminders after an empty scheduled-lease batch", async () => {
+  const organization = { id: 7, timeZone: "UTC", leaseStartReminderDays: 7, leaseExpirationReminderDays: 30 };
+  const lease = {
+    id: 42,
+    organizationId: 7,
+    status: "scheduled",
+    termType: "fixed",
+    startsOn: new Date("2026-10-10T00:00:00Z"),
+    endsOn: new Date("2027-10-09T00:00:00Z"),
+    continueMonthToMonthAfterEnd: false,
+    archivedAt: null,
+    renewal: null,
+    organization,
+  };
+  const created: Array<{ payload: unknown; idempotencyKey: string; availableAt: Date }> = [];
+  let reminderScans = 0;
+  const prisma = {
+    organization: { findUnique: async () => organization },
+    lease: {
+      findMany: async ({ where }: { where: { OR?: unknown } }) => {
+        if (!where.OR) return [];
+        reminderScans++;
+        return [lease];
+      },
+      findFirst: async () => lease,
+    },
+    outboxEvent: {
+      findMany: async () => [],
+      deleteMany: async () => {},
+      createMany: async ({ data }: { data: typeof created }) => {
+        created.push(...data);
+      },
+      updateMany: async () => {},
+    },
+  } as unknown as PrismaClient;
+  await reconcileLeaseLifecycle(prisma, new Date("2026-10-03T12:00:00Z"));
+  assert.equal(reminderScans, 1);
+  assert.equal(created.length, 1);
+  assert.deepEqual(created[0]?.payload, {
+    organizationId: 7,
+    leaseId: 42,
+    kind: "start",
+    targetDate: "2026-10-10",
+    remindOn: "2026-10-03",
+  });
+  assert.equal(created[0]?.idempotencyKey, "lease:42:reminder:start:2026-10-10:2026-10-03");
+  assert.equal(created[0]?.availableAt.toISOString(), "2026-10-03T12:00:00.000Z");
+});

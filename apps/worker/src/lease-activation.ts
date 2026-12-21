@@ -317,7 +317,7 @@ export async function reconcileLeaseLifecycle(prisma: PrismaClient, now = new Da
         );
       }
     }
-    if (leases.length < batchSize) return;
+    if (leases.length < batchSize) break;
   }
   await reconcileLeaseReminders(prisma, now);
 }
