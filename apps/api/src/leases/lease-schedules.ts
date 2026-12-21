@@ -43,6 +43,11 @@ export function planCompleteLeaseRentCharges(
   }
 }
 
+export function getGeneratedRentThrough(charges: ReturnType<typeof planLeaseRentCharges> | null | undefined) {
+  const lastCharge = charges?.at(-1);
+  return lastCharge ? new Date(`${lastCharge.periodEndsOn}T00:00:00.000Z`) : null;
+}
+
 export async function writeLeaseRentSchedule(
   tx: Prisma.TransactionClient,
   input: {

@@ -26,10 +26,15 @@ import {
 } from "../modules/object-storage.config";
 import { getPrincipalPermissions, requirePermission } from "../modules/permissions";
 import { router } from "./trpc";
-import { isFutureLeaseStart, planCompleteLeaseRentCharges, writeLeaseRentSchedule } from "../leases/lease-schedules";
+import {
+  getGeneratedRentThrough,
+  isFutureLeaseStart,
+  planCompleteLeaseRentCharges,
+  writeLeaseRentSchedule,
+} from "../leases/lease-schedules";
 import { recordActivityEvent } from "../modules/activity-events";
 import { verifyImageUpload } from "../modules/image-upload";
-import { apiPermissionProcedure, permissionProcedure } from "./procedures";
+import { principalPermissionProcedure, permissionProcedure } from "./procedures";
 
 function getTenantStatus(
   tenant: {
@@ -206,7 +211,7 @@ export const tenantsRouter = router({
       };
     }),
   /** Creates a short-lived URL for uploading a tenant image to MinIO. */
-  createImageUploadUrl: apiPermissionProcedure("tenants", "edit")
+  createImageUploadUrl: principalPermissionProcedure("tenants", "edit")
     .input(tenantImageUploadInputSchema)
     .mutation(async ({ ctx, input }) => {
       await ctx.prisma.tenant.findFirstOrThrow({
@@ -215,7 +220,7 @@ export const tenantsRouter = router({
       return createTenantImageUploadUrl(input.contentType, ctx.organizationScope.organizationId, input.id);
     }),
   /** Records a successfully uploaded tenant image and removes the previous object. */
-  completeImageUpload: apiPermissionProcedure("tenants", "edit")
+  completeImageUpload: principalPermissionProcedure("tenants", "edit")
     .input(tenantImageUploadCompleteInputSchema)
     .output(tenantImageResultSchema)
     .mutation(async ({ ctx, input }) => {
@@ -241,7 +246,7 @@ export const tenantsRouter = router({
       return tenant;
     }),
   /** Removes the current tenant image reference and its MinIO object. */
-  deleteImage: apiPermissionProcedure("tenants", "edit")
+  deleteImage: principalPermissionProcedure("tenants", "edit")
     .input(tenantByIdInputSchema)
     .output(tenantImageResultSchema)
     .mutation(async ({ ctx, input }) => {
@@ -497,6 +502,7 @@ export const tenantsRouter = router({
                 : planCompleteLeaseRentCharges({
                     monthlyRentCents: input.monthlyRentCents,
                     rentDueDay: input.rentDueDay,
+                    rentScheduleMonths: ctx.organization.organization.rentScheduleMonths,
                     startsOn: input.startsOn,
                     endsOn: input.endsOn,
                     billingResponsibility: input.billingResponsibility,
@@ -522,6 +528,7 @@ export const tenantsRouter = router({
                 rentDueDay: input.rentDueDay,
                 continueMonthToMonthAfterEnd: input.continueMonthToMonthAfterEnd,
                 monthlyRentCents: input.monthlyRentCents,
+                rentGeneratedThrough: getGeneratedRentThrough(rentCharges),
                 startsOn: input.startsOn,
                 endsOn: input.endsOn,
                 termType: input.termType,

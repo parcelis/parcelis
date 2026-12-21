@@ -89,6 +89,9 @@ export const queryKeys = {
   unitOptions: {
     list: ["unitOptions", "list"] as const,
   },
+  maintenance: {
+    list: (organizationPath: string) => ["maintenance", "list", organizationPath] as const,
+  },
   maintenanceCategories: {
     list: ["maintenanceCategories", "list"] as const,
   },

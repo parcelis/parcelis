@@ -22,20 +22,32 @@ export default function LeasingGeneralSettingsPage() {
   });
   const organization = organizationQuery.data;
   const [rentScheduleMonths, setRentScheduleMonths] = React.useState("12");
+  const [leaseExpirationReminderDays, setLeaseExpirationReminderDays] = React.useState("30");
+  const savedLeaseExpirationReminderDays = organization?.leaseExpirationReminderDays;
   const organizationId = organization?.id;
   const savedRentScheduleMonths = organization?.rentScheduleMonths;
   React.useEffect(() => {
     if (savedRentScheduleMonths !== undefined) setRentScheduleMonths(String(savedRentScheduleMonths));
   }, [organizationId, savedRentScheduleMonths]);
+  React.useEffect(() => {
+    if (savedLeaseExpirationReminderDays !== undefined)
+      setLeaseExpirationReminderDays(
+        savedLeaseExpirationReminderDays === null ? "" : String(savedLeaseExpirationReminderDays),
+      );
+  }, [organizationId, savedLeaseExpirationReminderDays]);
   const canManage = organization?.role === "owner" || organization?.role === "administrator";
   const updateSettings = useMutation({
-    mutationFn: (settings: { allowPartialPayments?: boolean; rentScheduleMonths?: number }) =>
-      apiClient.organizations.updateLeasingSettings.mutate(settings),
+    mutationFn: (settings: {
+      allowPartialPayments?: boolean;
+      rentScheduleMonths?: number;
+      leaseExpirationReminderDays?: number | null;
+    }) => apiClient.organizations.updateLeasingSettings.mutate(settings),
     onSuccess: async (settings) => {
       queryClient.setQueryData<typeof organization>(organizationKey, (current) =>
         current ? { ...current, ...settings } : current,
       );
       await queryClient.invalidateQueries({ queryKey: queryKeys.organizations.active });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.leases.all });
       toast.success("Leasing settings saved.");
     },
   });
@@ -92,7 +104,7 @@ export default function LeasingGeneralSettingsPage() {
                         Choose how many months ahead to create rent invoices (1–24; default: 12). Changing this won’t
                         delete existing invoices.
                       </p>
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-3">
                         <Input
                           id="rent-schedule-months"
                           aria-describedby="rent-schedule-months-help"
@@ -122,6 +134,51 @@ export default function LeasingGeneralSettingsPage() {
                         >
                           Save
                         </Button>
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-2 border-t border-parcelis-border pt-4">
+                      <Label htmlFor="renewal-notice-days">Lease renewal window (days)</Label>
+                      <p id="renewal-notice-days-help" className="text-sm text-parcelis-gray">
+                        Show leases approaching their end date in the Portfolio Priority Queue (1–365; default: 30).
+                        Disable to hide renewal reminders from the queue.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Input
+                          id="renewal-notice-days"
+                          aria-describedby="renewal-notice-days-help"
+                          className="w-24"
+                          type="number"
+                          min={1}
+                          max={365}
+                          step={1}
+                          value={leaseExpirationReminderDays}
+                          disabled={!canManage || updateSettings.isPending}
+                          onChange={(event) => setLeaseExpirationReminderDays(event.target.value)}
+                        />
+                        <Button
+                          disabled={
+                            !canManage ||
+                            updateSettings.isPending ||
+                            !Number.isInteger(Number(leaseExpirationReminderDays)) ||
+                            Number(leaseExpirationReminderDays) < 1 ||
+                            Number(leaseExpirationReminderDays) > 365 ||
+                            Number(leaseExpirationReminderDays) === organization.leaseExpirationReminderDays
+                          }
+                          onClick={() =>
+                            updateSettings.mutate({ leaseExpirationReminderDays: Number(leaseExpirationReminderDays) })
+                          }
+                        >
+                          Save
+                        </Button>
+                        {organization.leaseExpirationReminderDays !== null && (
+                          <Button
+                            variant="secondary"
+                            disabled={!canManage || updateSettings.isPending}
+                            onClick={() => updateSettings.mutate({ leaseExpirationReminderDays: null })}
+                          >
+                            Disable
+                          </Button>
+                        )}
                       </div>
                     </div>
                     {!canManage && (

@@ -341,9 +341,13 @@ for (const route of ["tenants", "leases"] as const) {
         rentTotalCents: expectedAmounts.reduce((sum, amount) => sum + amount, 0),
       });
 
-      const tenants = (leaseData as { tenants: { create: unknown[] } }).tenants.create;
+      const { tenants, rentGeneratedThrough } = leaseData as {
+        tenants: { create: unknown[] };
+        rentGeneratedThrough: Date;
+      };
+      assert.deepEqual(rentGeneratedThrough, input.endsOn);
       assert.deepEqual(
-        tenants,
+        tenants.create,
         input.tenantIds.map((tenantId, index) => ({
           tenantId,
           rentShareCents: input.tenantAllocations[index]?.rentShareCents,
@@ -717,4 +721,37 @@ test("archiving hides leases from property collections while preserving history 
       [1, 2],
     );
   }
+});
+
+test("renewal queue includes leases ending late on the final day of the window", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-21T18:00:00Z") });
+  const caller = appRouter.createCaller({
+    prisma: {
+      lease: {
+        findMany: async ({ where }: Prisma.LeaseFindManyArgs) => {
+          assert.deepEqual(where?.AND, [
+            {
+              OR: [
+                { endsOn: { gte: new Date("2026-12-21"), lt: new Date("2027-01-21") } },
+                { amendmentEffectiveOn: { gt: new Date("2026-12-21") } },
+              ],
+            },
+            { OR: [{ renewal: null }, { renewal: { archivedAt: { not: null } } }, { renewal: { status: "draft" } }] },
+          ]);
+          return [
+            { id: 1, endsOn: new Date("2027-01-20T23:59:59Z"), property: null },
+            { id: 2, endsOn: new Date("2027-01-21T00:00:00Z"), property: null },
+          ];
+        },
+      },
+    },
+    session: { user: { id: 1, role: "administrator" } },
+    organization: {
+      organizationId: 7,
+      organization: { timeZone: "UTC", leaseExpirationReminderDays: 30 },
+    },
+  } as unknown as Context);
+  assert.deepEqual(await caller.leases.renewalQueue(), [
+    { id: 1, endsOn: new Date("2027-01-20T23:59:59Z"), property: null },
+  ]);
 });

@@ -212,6 +212,8 @@ model Organization {
   slug                  String                   @unique
   timeZone              String                   @default("UTC")
   allowPartialPayments  Boolean                  @default(true)
+  leaseStartReminderDays Int?                  @default(7)
+  leaseExpirationReminderDays Int?             @default(30)
   rentScheduleMonths Int                   @default(12) @map("rentScheduleHorizonMonths")
   currencyCode          String                   @default("USD")
   currencyLockedAt      DateTime?

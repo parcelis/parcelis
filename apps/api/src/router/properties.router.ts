@@ -20,6 +20,7 @@ import {
   deletePropertyImageObject,
 } from "../modules/object-storage.config";
 import { getPrincipalPermissions, requirePrincipalPermission } from "../modules/permissions";
+import { getPortfolioRentRoll } from "../properties/portfolio-rent-roll";
 import { router } from "./trpc";
 import { synchronizeOverdueInvoices } from "../invoices/invoice-status";
 import { loadPendingLeaseTerms } from "../leases/lease-activity";
@@ -37,7 +38,7 @@ import {
   serializeUnit,
   validateUnitOptionIds,
 } from "../units/unit-serialization";
-import { apiPermissionProcedure } from "./procedures";
+import { principalPermissionProcedure } from "./procedures";
 
 const unitStatuses: Array<"vacant" | LeaseStatus> = ["vacant", ...Object.values(LeaseStatus)];
 
@@ -52,8 +53,16 @@ function getUnitsWithDrafts(
 }
 
 export const propertiesRouter = router({
+  rentRoll: principalPermissionProcedure("properties", "view").query(async ({ ctx }) => {
+    const permissions = await getPrincipalPermissions(ctx);
+    if (!permissions.leases.view || !permissions.invoices.view) {
+      throw new TRPCError({ code: "FORBIDDEN" });
+    }
+    return getPortfolioRentRoll(ctx.prisma, ctx.organizationScope.organization, permissions.units.view === true);
+  }),
+
   /** Lists properties with units, lease metrics, and maintenance metrics. */
-  list: apiPermissionProcedure("properties", "view").query(async ({ ctx }) => {
+  list: principalPermissionProcedure("properties", "view").query(async ({ ctx }) => {
     const permissions = await getPrincipalPermissions(ctx);
     const billingDate = getCalendarDate(new Date(), ctx.organizationScope.organization.timeZone);
     const rosterDate = new Date(billingDate);
@@ -243,7 +252,7 @@ export const propertiesRouter = router({
     );
   }),
   /** Returns one property with its units, leases, and maintenance tickets. */
-  byId: apiPermissionProcedure("properties", "view")
+  byId: principalPermissionProcedure("properties", "view")
     .input(propertyByIdInputSchema)
     .query(async ({ ctx, input }) => {
       const permissions = await getPrincipalPermissions(ctx);
@@ -391,7 +400,7 @@ export const propertiesRouter = router({
       };
     }),
   /** Creates a short-lived URL for uploading a property image to MinIO. */
-  createImageUploadUrl: apiPermissionProcedure("properties", "edit")
+  createImageUploadUrl: principalPermissionProcedure("properties", "edit")
     .input(propertyImageUploadInputSchema)
     .mutation(async ({ ctx, input }) => {
       await ctx.prisma.property.findFirstOrThrow({
@@ -400,7 +409,7 @@ export const propertiesRouter = router({
       return createPropertyImageUploadUrl(input.contentType, ctx.organizationScope.organizationId, input.id);
     }),
   /** Records a successfully uploaded image and removes the previous object. */
-  completeImageUpload: apiPermissionProcedure("properties", "edit")
+  completeImageUpload: principalPermissionProcedure("properties", "edit")
     .input(propertyImageUploadCompleteInputSchema)
     .mutation(async ({ ctx, input }) => {
       const expectedObjectKeyPrefix = `organizations/${ctx.organizationScope.organizationId}/properties/${input.id}/images/`;
@@ -426,7 +435,7 @@ export const propertiesRouter = router({
       return withPropertyNotes(property);
     }),
   /** Removes the current image reference and its MinIO object. */
-  deleteImage: apiPermissionProcedure("properties", "edit")
+  deleteImage: principalPermissionProcedure("properties", "edit")
     .input(propertyByIdInputSchema)
     .mutation(async ({ ctx, input }) => {
       const currentProperty = await ctx.prisma.property.findFirstOrThrow({
@@ -446,7 +455,7 @@ export const propertiesRouter = router({
       return withPropertyNotes(property);
     }),
   /** Creates a property and its initial units. */
-  create: apiPermissionProcedure("properties", "create")
+  create: principalPermissionProcedure("properties", "create")
     .input(createPropertyInputSchema)
     .mutation(async ({ ctx, input }) => {
       if (input.units.length > 0) {
@@ -521,7 +530,7 @@ export const propertiesRouter = router({
       });
     }),
   /** Updates a property and synchronizes its units. */
-  update: apiPermissionProcedure("properties", "edit")
+  update: principalPermissionProcedure("properties", "edit")
     .input(updatePropertyInputSchema)
     .mutation(async ({ ctx, input }) => {
       if (input.notes !== undefined) {
@@ -673,7 +682,7 @@ export const propertiesRouter = router({
       return withPropertyNotes(property);
     }),
   /** Archives a property while preserving existing leases and receivables. */
-  archive: apiPermissionProcedure("properties", "archive")
+  archive: principalPermissionProcedure("properties", "archive")
     .input(propertyByIdInputSchema)
     .mutation(async ({ ctx, input }) => {
       await ctx.prisma.property.findFirstOrThrow({
@@ -688,7 +697,7 @@ export const propertiesRouter = router({
         .then(withPropertyNotes);
     }),
   /** Marks a property as inactive. */
-  inactivate: apiPermissionProcedure("properties", "archive")
+  inactivate: principalPermissionProcedure("properties", "archive")
     .input(propertyStatusInputSchema)
     .mutation(async ({ ctx, input }) => {
       await ctx.prisma.property.findFirstOrThrow({
@@ -703,7 +712,7 @@ export const propertiesRouter = router({
         .then(withPropertyNotes);
     }),
   /** Restores an archived property to active status. */
-  reactivate: apiPermissionProcedure("properties", "archive")
+  reactivate: principalPermissionProcedure("properties", "archive")
     .input(propertyStatusInputSchema)
     .mutation(async ({ ctx, input }) => {
       await ctx.prisma.property.findFirstOrThrow({
@@ -718,7 +727,7 @@ export const propertiesRouter = router({
         .then(withPropertyNotes);
     }),
   /** Permanently deletes a property without financial history and its related operational records. */
-  delete: apiPermissionProcedure("properties", "delete")
+  delete: principalPermissionProcedure("properties", "delete")
     .input(propertyByIdInputSchema)
     .mutation(async ({ ctx, input }) => {
       await requirePrincipalPermission(ctx, "units", "delete");
@@ -769,7 +778,7 @@ export const propertiesRouter = router({
       }
     }),
   /** Updates the notes stored on a property. */
-  updateNotes: apiPermissionProcedure("property_notes", "edit")
+  updateNotes: principalPermissionProcedure("property_notes", "edit")
     .input(propertyNotesInputSchema)
     .mutation(async ({ ctx, input }) => {
       await requirePrincipalPermission(ctx, "properties", "view");

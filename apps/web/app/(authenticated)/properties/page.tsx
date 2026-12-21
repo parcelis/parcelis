@@ -321,6 +321,18 @@ export default function PropertiesPage() {
     queryKey: queryKeys.auth.me,
     queryFn: () => apiClient.auth.me.query(),
   });
+  const canViewLeases = hasPermission(currentUserQuery.data?.permissions, "leases", "view");
+  const canViewInvoices = hasPermission(currentUserQuery.data?.permissions, "invoices", "view");
+  function financialSummary(value: number | null, needsInvoices: boolean) {
+    if (currentUserQuery.isPending) return "Loading permissions…";
+    if (currentUserQuery.isError) return "Unable to load permissions.";
+    if (!canViewLeases || (needsInvoices && !canViewInvoices)) {
+      return needsInvoices ? "Requires Leases and Invoices View" : "Requires Leases View";
+    }
+    if (propertiesQuery.isPending) return "Loading…";
+    if (propertiesQuery.isError || value === null) return "Unable to load balance.";
+    return formatCurrency(value);
+  }
   const canViewUnits = hasPermission(currentUserQuery.data?.permissions, "units", "view");
   const canEditProperty =
     hasPermission(currentUserQuery.data?.permissions, "properties", "edit") &&
@@ -736,11 +748,11 @@ export default function PropertiesPage() {
                 Occupancy
               </div>
               <div className="min-w-0 flex-1 break-words rounded-md bg-white/10 p-3">
-                <div className="text-2xl font-bold text-white">{formatCurrency(monthlyRentCents)}</div>
+                <div className="text-2xl font-bold text-white">{financialSummary(monthlyRentCents, false)}</div>
                 Rent Roll
               </div>
               <div className="min-w-0 flex-1 break-words rounded-md bg-white/10 p-3">
-                <div className="text-2xl font-bold text-white">{formatCurrency(overdueCents)}</div>
+                <div className="text-2xl font-bold text-white">{financialSummary(overdueCents, true)}</div>
                 Overdue
               </div>
             </div>

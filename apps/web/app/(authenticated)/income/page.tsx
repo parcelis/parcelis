@@ -103,10 +103,18 @@ export default function IncomePage() {
 
 function IncomePageContent() {
   const [expandedUnitIds, setExpandedUnitIds] = React.useState<Set<string>>(new Set());
-  const [groupByUnit, setGroupByUnit] = React.useState(true);
+  const searchParams = useSearchParams();
+  const requestedRentMonth = searchParams.get("rentMonth");
+  const rentMonth =
+    requestedRentMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedRentMonth) ? requestedRentMonth : null;
+  const requestedInvoiceStatus = searchParams.get("invoiceStatus");
+  const invoiceFilter =
+    requestedInvoiceStatus && ["outstanding", "paid", "all", "void"].includes(requestedInvoiceStatus)
+      ? requestedInvoiceStatus
+      : "active";
+  const [groupByUnit, setGroupByUnit] = React.useState(rentMonth === null);
   const [search, setSearch] = React.useState("");
   const [leaseHistoryFilter, setLeaseHistoryFilter] = React.useState("all");
-  const [invoiceFilter, setInvoiceFilter] = React.useState("active");
   const [draftLeaseHistoryFilter, setDraftLeaseHistoryFilter] = React.useState("all");
   const [draftInvoiceFilter, setDraftInvoiceFilter] = React.useState("active");
   const [isInvoiceDrawerOpen, setIsInvoiceDrawerOpen] = React.useState(false);
@@ -114,7 +122,6 @@ function IncomePageContent() {
   const [draftPropertyId, setDraftPropertyId] = React.useState("all");
   const [draftUnitId, setDraftUnitId] = React.useState("all");
   const router = useRouter();
-  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const tenantId = Number(searchParams.get("tenantId"));
   const selectedTenantId = Number.isInteger(tenantId) && tenantId > 0 ? tenantId : null;
@@ -150,6 +157,13 @@ function IncomePageContent() {
   });
   const invoicesByLease = new Map<number, NonNullable<typeof invoicesQuery.data>>();
   for (const invoice of invoicesQuery.data ?? []) {
+    if (
+      rentMonth &&
+      (invoice.isSecurityDeposit ||
+        !invoice.sourceKey?.startsWith("rent:") ||
+        !getInvoiceCalendarDate(invoice.periodStartsOn).startsWith(rentMonth))
+    )
+      continue;
     const invoices = invoicesByLease.get(invoice.leaseId) ?? [];
     invoices.push(invoice);
     invoicesByLease.set(invoice.leaseId, invoices);
@@ -192,7 +206,7 @@ function IncomePageContent() {
       (historyFilter === "historical"
         ? lease.archivedAt !== null || lease.status === "ended"
         : lease.archivedAt === null && lease.status !== "ended")) &&
-    (filter === "active" ||
+    ((!rentMonth && filter === "active") ||
       (invoicesByLease.get(lease.id) ?? []).some((invoice) => matchesInvoiceFilter(invoice, filter)));
   const isSummaryLease = (lease: (typeof properties)[number]["leases"][number]) =>
     lease.archivedAt === null &&
@@ -221,7 +235,11 @@ function IncomePageContent() {
     draftUnitId === "all" ||
     unitFilterOptions.some((property) => property.units.some((unit) => unit.id === parseEntityId(draftUnitId)));
   const incomeProperties = properties
-    .filter((property) => selectedPropertyId === null || property.id === selectedPropertyId)
+    .filter(
+      (property) =>
+        (!rentMonth || property.status !== "archived") &&
+        (selectedPropertyId === null || property.id === selectedPropertyId),
+    )
     .map((property) => {
       const incomeLeases = property.leases.filter(
         (lease) => isEligibleIncomeLease(lease) && (selectedUnitId === null || lease.unitId === selectedUnitId),
@@ -302,12 +320,15 @@ function IncomePageContent() {
     }));
   });
 
-  function setIncomeFilters(propertyId: number | null, unitId: number | null) {
+  function setIncomeFilters(propertyId: number | null, unitId: number | null, status: string, clearRentMonth = false) {
     const params = new URLSearchParams(searchParams.toString());
     if (propertyId === null) params.delete("propertyId");
     else params.set("propertyId", String(propertyId));
     if (unitId === null) params.delete("unitId");
     else params.set("unitId", String(unitId));
+    if (status === "active") params.delete("invoiceStatus");
+    else params.set("invoiceStatus", status);
+    if (clearRentMonth) params.delete("rentMonth");
     const query = params.toString();
     router.replace(query ? `/income?${query}` : "/income", { scroll: false });
     setIsFilterOpen(false);
@@ -418,6 +439,16 @@ function IncomePageContent() {
               restriction.
             </p>
           ) : null}
+
+          {rentMonth && (
+            <p className="mb-4 rounded-md border border-parcelis-border bg-white p-4 text-sm text-parcelis-gray dark:bg-parcelis-slate">
+              Scheduled rent for{" "}
+              {new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(
+                new Date(`${rentMonth}-01`),
+              )}
+              .
+            </p>
+          )}
 
           <Card>
             <CardHeader>
@@ -542,8 +573,7 @@ function IncomePageContent() {
                         className="text-sm font-semibold text-red-600 hover:underline"
                         onClick={() => {
                           setLeaseHistoryFilter("all");
-                          setInvoiceFilter("active");
-                          setIncomeFilters(null, null);
+                          setIncomeFilters(null, null, "active", true);
                         }}
                         type="button"
                       >
@@ -552,8 +582,11 @@ function IncomePageContent() {
                       <Button
                         onClick={() => {
                           setLeaseHistoryFilter(draftLeaseHistoryFilter);
-                          setInvoiceFilter(draftInvoiceFilter);
-                          setIncomeFilters(parseEntityId(draftPropertyId), parseEntityId(draftUnitId));
+                          setIncomeFilters(
+                            parseEntityId(draftPropertyId),
+                            parseEntityId(draftUnitId),
+                            draftInvoiceFilter,
+                          );
                         }}
                         type="button"
                       >
