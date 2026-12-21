@@ -166,7 +166,9 @@ export const organizationsRouter = router({
         where: { id: ctx.organization.organizationId },
         data: {
           ...(input.allowPartialPayments === undefined ? {} : { allowPartialPayments: input.allowPartialPayments }),
-          leaseExpirationReminderDays: input.leaseExpirationReminderDays,
+          ...(input.leaseExpirationReminderDays === undefined
+            ? {}
+            : { leaseExpirationReminderDays: input.leaseExpirationReminderDays }),
           ...(input.rentScheduleMonths === undefined ? {} : { rentScheduleMonths: input.rentScheduleMonths }),
         },
         select: { allowPartialPayments: true, rentScheduleMonths: true, leaseExpirationReminderDays: true },
