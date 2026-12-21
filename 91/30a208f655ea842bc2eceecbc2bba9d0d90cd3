@@ -1,0 +1,19 @@
+scripts/recovery.integration.mjs
+  s_31963753740613::t_3d8b366f0d0292 3,10-11,17-21,65,67-70,95-99,101-114,130,135,153,156,198,213,223,228,235,272
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9130a208f655ea842bc2eceecbc2bba9d0d90cd3",
+  "prompts": {},
+  "sessions": {
+    "s_31963753740613": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29403-8eea-7e32-8795-664df700862b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
