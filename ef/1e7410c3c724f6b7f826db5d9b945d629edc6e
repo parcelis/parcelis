@@ -1,0 +1,33 @@
+apps/web/app/(authenticated)/settings/leasing/general/page.tsx
+  s_7dc076c3687417::t_eeadbb2c34fb56 107,143,145
+  s_7dc076c3687417::t_dbea335f5ec674 32,50,139-142,144,146-153,155,157-159
+  s_7dc076c3687417::t_1221784d263134 25-26,37,43,154,156,162-165,173-181
+  s_7dc076c3687417::t_4a6597cdf0dc09 40-42,44,160-161
+  s_7dc076c3687417::t_7053bc3416f30a 33-36,166-169
+  s_7dc076c3687417::t_92e1ac138b26a3 170-172,182-183
+packages/db/prisma/migrations/20261215000000_add_organization_lease_reminders/migration.sql
+  s_7dc076c3687417::t_1221784d263134 1-4
+apps/api/src/router/organizations.router.ts
+  s_7dc076c3687417::t_1221784d263134 80,169,172
+packages/db/prisma/schema.prisma
+  s_7dc076c3687417::t_1221784d263134 215-216
+packages/schemas/src/index.ts
+  s_7dc076c3687417::t_1221784d263134 373,380
+  s_7dc076c3687417::t_4a6597cdf0dc09 376-379,381-384
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef1e7410c3c724f6b7f826db5d9b945d629edc6e",
+  "prompts": {},
+  "sessions": {
+    "s_7dc076c3687417": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296da-547a-73a2-ae3c-da0fdea75357",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
