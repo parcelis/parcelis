@@ -15,11 +15,11 @@ import {
   serializeUnit,
   validateUnitOptionIds,
 } from "../units/unit-serialization";
-import { apiPermissionProcedure } from "./procedures";
+import { principalPermissionProcedure } from "./procedures";
 
 export const unitsRouter = router({
   /** Lists units, optionally filtered to a property. */
-  list: apiPermissionProcedure("units", "view")
+  list: principalPermissionProcedure("units", "view")
     .input(listUnitsInputSchema)
     .query(async ({ ctx, input }) => {
       const units = await ctx.prisma.unit.findMany({
@@ -42,7 +42,7 @@ export const unitsRouter = router({
       return units.map(serializeUnit);
     }),
   /** Returns a unit by its ID. */
-  byId: apiPermissionProcedure("units", "view")
+  byId: principalPermissionProcedure("units", "view")
     .input(unitByIdInputSchema)
     .query(async ({ ctx, input }) => {
       const unit = await ctx.prisma.unit.findFirst({
@@ -61,7 +61,7 @@ export const unitsRouter = router({
       return unit ? serializeUnit(unit) : null;
     }),
   /** Creates a unit for a property. */
-  create: apiPermissionProcedure("units", "create")
+  create: principalPermissionProcedure("units", "create")
     .input(createUnitInputSchema)
     .mutation(async ({ ctx, input }) => {
       await requirePrincipalPermission(ctx, "properties", "view");
@@ -86,7 +86,7 @@ export const unitsRouter = router({
         .then(serializeUnit);
     }),
   /** Updates a unit by its ID. */
-  update: apiPermissionProcedure("units", "edit")
+  update: principalPermissionProcedure("units", "edit")
     .input(updateUnitInputSchema)
     .mutation(async ({ ctx, input }) => {
       await ctx.prisma.unit.findFirstOrThrow({
@@ -114,19 +114,19 @@ export const unitsRouter = router({
       return serializeUnit(unit);
     }),
   /** Archives a unit while preserving all existing obligations and history. */
-  archive: apiPermissionProcedure("units", "archive")
+  archive: principalPermissionProcedure("units", "archive")
     .input(unitByIdInputSchema)
     .mutation(async ({ ctx, input }) =>
       serializeUnit(await changeUnitArchiveState(ctx.prisma, ctx.organizationScope.organizationId, input.id, true)),
     ),
   /** Restores a unit to operational views and new lease selectors. */
-  reactivate: apiPermissionProcedure("units", "archive")
+  reactivate: principalPermissionProcedure("units", "archive")
     .input(unitByIdInputSchema)
     .mutation(async ({ ctx, input }) =>
       serializeUnit(await changeUnitArchiveState(ctx.prisma, ctx.organizationScope.organizationId, input.id, false)),
     ),
   /** Deletes a unit without lease, maintenance, or note history. */
-  delete: apiPermissionProcedure("units", "delete")
+  delete: principalPermissionProcedure("units", "delete")
     .input(unitByIdInputSchema)
     .mutation(async ({ ctx, input }) => {
       try {

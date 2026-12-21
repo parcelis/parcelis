@@ -11,7 +11,7 @@ export function permissionProcedure(resource: PermissionResource, action: Permis
   });
 }
 
-export function apiPermissionProcedure(resource: PermissionResource, action: PermissionAction) {
+export function principalPermissionProcedure(resource: PermissionResource, action: PermissionAction) {
   return organizationApiProcedure.use(async ({ ctx, next }) => {
     await requirePrincipalPermission(ctx, resource, action);
     return next({ ctx });

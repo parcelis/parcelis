@@ -55,9 +55,45 @@ import {
   writeLeaseRentSchedule,
 } from "../leases/lease-schedules";
 import { recordActivityEvent } from "../modules/activity-events";
-import { permissionProcedure } from "./procedures";
+import { principalPermissionProcedure, permissionProcedure } from "./procedures";
 
 export const leasesRouter = router({
+  renewalQueue: principalPermissionProcedure("leases", "view").query(async ({ ctx }) => {
+    const { organization, organizationId } = ctx.organizationScope;
+    if (organization.leaseExpirationReminderDays === null) return null;
+    const today = new Date(getCalendarDate(new Date(), organization.timeZone));
+    const through = new Date(today);
+    through.setUTCDate(through.getUTCDate() + organization.leaseExpirationReminderDays);
+    const leases = await ctx.prisma.lease.findMany({
+      where: {
+        organizationId,
+        archivedAt: null,
+        property: { status: { not: "archived" } },
+        status: { in: ["active", "notice"] },
+        AND: [
+          { OR: [{ endsOn: { gte: today, lte: through } }, { amendmentEffectiveOn: { gt: today } }] },
+          { OR: [{ renewal: null }, { renewal: { archivedAt: { not: null } } }, { renewal: { status: "draft" } }] },
+        ],
+      },
+      select: {
+        id: true,
+        endsOn: true,
+        amendmentEffectiveOn: true,
+        property: { select: { name: true } },
+      },
+    });
+    const pendingTerms = await loadPendingLeaseTerms(ctx.prisma, organizationId, today, leases);
+    return leases
+      .flatMap(({ id, endsOn, property }) => {
+        const pending = pendingTerms.get(id);
+        const effectiveEnd = pending ? (pending.endsOn ? new Date(pending.endsOn) : null) : endsOn;
+        return effectiveEnd && effectiveEnd >= today && effectiveEnd <= through
+          ? [{ id, endsOn: effectiveEnd, property }]
+          : [];
+      })
+      .sort((left, right) => left.endsOn.getTime() - right.endsOn.getTime() || left.id - right.id);
+  }),
+
   drafts: permissionProcedure("leases", "view").query(({ ctx }) =>
     ctx.prisma.lease.findMany({
       where: { organizationId: ctx.organization.organizationId, status: LeaseStatus.draft, archivedAt: null },
