@@ -77,6 +77,7 @@ export const organizationsRouter = router({
     timeZone: ctx.organization.organization.timeZone,
     allowPartialPayments: ctx.organization.organization.allowPartialPayments,
     rentScheduleMonths: ctx.organization.organization.rentScheduleMonths,
+    leaseExpirationReminderDays: ctx.organization.organization.leaseExpirationReminderDays,
     avatarObjectKey: ctx.organization.organization.avatarObjectKey,
     avatarUrl: await createPropertyImageDownloadUrl(ctx.organization.organization.avatarObjectKey),
     darkAvatarObjectKey: ctx.organization.organization.darkAvatarObjectKey,
@@ -165,9 +166,10 @@ export const organizationsRouter = router({
         where: { id: ctx.organization.organizationId },
         data: {
           ...(input.allowPartialPayments === undefined ? {} : { allowPartialPayments: input.allowPartialPayments }),
+          leaseExpirationReminderDays: input.leaseExpirationReminderDays,
           ...(input.rentScheduleMonths === undefined ? {} : { rentScheduleMonths: input.rentScheduleMonths }),
         },
-        select: { allowPartialPayments: true, rentScheduleMonths: true },
+        select: { allowPartialPayments: true, rentScheduleMonths: true, leaseExpirationReminderDays: true },
       });
     }),
   emailSettings: organizationProcedure.query(async ({ ctx }) => {
