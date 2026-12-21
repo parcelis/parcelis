@@ -255,7 +255,15 @@ export default function TenantDetailPage() {
     today && canViewInvoices && canViewLeases && invoicesQuery.isSuccess
       ? summarizeInvoiceBalances(tenantInvoices, today)
       : null;
-  const isBalanceLoading = currentUserQuery.isLoading || organizationQuery.isLoading || invoicesQuery.isLoading;
+  const financeMessage = currentUserQuery.isPending
+    ? "Loading permissions…"
+    : currentUserQuery.isError
+      ? "Unable to load permissions."
+      : !canViewInvoices || !canViewLeases
+        ? "Requires Leases and Invoices View"
+        : organizationQuery.isPending || invoicesQuery.isPending
+          ? "Loading balance…"
+          : "Unable to load balance.";
   const currentLease = tenant?.leases.find((lease) => lease.status === "active" || lease.status === "notice");
   const currentInvoice =
     today === null
@@ -798,9 +806,7 @@ export default function TenantDetailPage() {
                   value={currentLease ? formatCurrency(currentLease.monthlyRentCents) : "—"}
                   detail={
                     !balances
-                      ? isBalanceLoading
-                        ? "Loading balance..."
-                        : "Balance unavailable"
+                      ? financeMessage
                       : overdueCents !== null && overdueCents > 0
                         ? `${formatCurrency(overdueCents)} overdue`
                         : "No balance overdue"
@@ -835,9 +841,7 @@ export default function TenantDetailPage() {
                           <div>
                             <p className="text-sm font-medium text-parcelis-gray">Current Invoices</p>
                             {overdueCents === null ? (
-                              <p className="mt-1 text-base font-bold text-parcelis-charcoal">
-                                {isBalanceLoading ? "Loading balance..." : "Balance unavailable."}
-                              </p>
+                              <p className="mt-1 text-base font-bold text-parcelis-charcoal">{financeMessage}</p>
                             ) : currentInvoiceId ? (
                               <Link
                                 className="mt-1 inline-block text-base font-bold text-parcelis-green hover:underline"
@@ -852,9 +856,7 @@ export default function TenantDetailPage() {
                           <div>
                             <p className="text-sm font-medium text-parcelis-gray">Past Due Invoices</p>
                             {overdueCents === null ? (
-                              <p className="mt-1 text-base font-bold text-parcelis-charcoal">
-                                {isBalanceLoading ? "Loading balance..." : "Balance unavailable."}
-                              </p>
+                              <p className="mt-1 text-base font-bold text-parcelis-charcoal">{financeMessage}</p>
                             ) : overdueCents > 0 && pastDueInvoiceId ? (
                               <Link
                                 className="mt-1 inline-block text-base font-bold text-parcelis-green hover:underline"
@@ -871,33 +873,15 @@ export default function TenantDetailPage() {
                       <div className="space-y-6">
                         <CollectionMetric
                           label="Net payments recorded (all dates, shared obligations)"
-                          value={
-                            balances
-                              ? formatCurrency(balances.recordedPaymentCents)
-                              : isBalanceLoading
-                                ? "Loading..."
-                                : "Unavailable"
-                          }
+                          value={balances ? formatCurrency(balances.recordedPaymentCents) : financeMessage}
                         />
                         <CollectionMetric
                           label="Outstanding balance"
-                          value={
-                            balances
-                              ? formatCurrency(balances.outstandingCents)
-                              : isBalanceLoading
-                                ? "Loading..."
-                                : "Unavailable"
-                          }
+                          value={balances ? formatCurrency(balances.outstandingCents) : financeMessage}
                         />
                         <CollectionMetric
                           label="Overdue balance"
-                          value={
-                            balances
-                              ? formatCurrency(balances.overdueCents)
-                              : isBalanceLoading
-                                ? "Loading..."
-                                : "Unavailable"
-                          }
+                          value={balances ? formatCurrency(balances.overdueCents) : financeMessage}
                         />
                       </div>
                     </div>

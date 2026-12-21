@@ -1,12 +1,8 @@
 import Link from "next/link";
-import { LayoutDashboard, LayoutTemplate, Send } from "lucide-react";
+import { LayoutDashboard } from "lucide-react";
 import { NavigationRail } from "./navigation-rail";
 
-const items = [
-  { href: "/applications", icon: LayoutDashboard, key: "applications", label: "Applications" },
-  { href: "/applications/templates", icon: LayoutTemplate, key: "templates", label: "Templates" },
-  { href: "/applications/request-sent", icon: Send, key: "request-sent", label: "Request sent" },
-] as const;
+const items = [{ href: "/applications", icon: LayoutDashboard, key: "applications", label: "Applications" }] as const;
 
 export type ApplicationsRailActive = (typeof items)[number]["key"];
 

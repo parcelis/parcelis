@@ -67,7 +67,7 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
   const [tenantImageFile, setTenantImageFile] = useState<File | null>(null);
   const queryClient = useQueryClient();
   const currentUserQuery = useQuery({
-    queryKey: ["auth", "me"],
+    queryKey: queryKeys.auth.me,
     queryFn: () => apiClient.auth.me.query(),
     enabled: open,
   });
@@ -107,8 +107,16 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
   const tenant = tenantQuery.data;
   const currentLease = tenant?.leases.find((lease) => lease.status === "active" || lease.status === "notice");
   const invoices = currentLease?.invoices ?? [];
-  const latePayments =
-    tenant?.leases.flatMap((lease) => lease.invoices).filter((invoice) => invoice.status === "overdue") ?? [];
+  const hasFinancialAccess =
+    hasPermission(currentUserQuery.data?.permissions, "leases", "view") &&
+    hasPermission(currentUserQuery.data?.permissions, "invoices", "view");
+  const financialStatus = currentUserQuery.isPending
+    ? "Loading permissions…"
+    : currentUserQuery.isError
+      ? "Unable to load permissions."
+      : !hasFinancialAccess
+        ? "Requires Leases and Invoices View"
+        : null;
   const totalAmountPaid =
     tenant?.leases
       .flatMap((lease) => lease.invoices)
@@ -226,8 +234,7 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
                 </section>
 
                 <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <RecordMetric label="Late Payments" value={String(latePayments.length)} />
-                  <RecordMetric label="Total Amount Paid" value={formatCurrency(totalAmountPaid)} />
+                  <RecordMetric label="Total Amount Paid" value={financialStatus ?? formatCurrency(totalAmountPaid)} />
                   <RecordMetric label="Tenant Since" value={formatDate(tenant.createdAt)} />
                 </section>
 
@@ -266,7 +273,9 @@ export function TenantRecordDrawer({ onOpenChange, open, leaseId, tenantId }: Te
 
                 <section className="border-t border-parcelis-border pt-6">
                   <h3 className="text-xl font-bold text-parcelis-charcoal">Invoices</h3>
-                  {invoices.length ? (
+                  {financialStatus ? (
+                    <p className="mt-3 text-sm text-parcelis-gray">{financialStatus}</p>
+                  ) : invoices.length ? (
                     <div className="mt-4 overflow-x-auto rounded-md border border-parcelis-border">
                       <Table className="min-w-[560px]">
                         <TableHeader className="bg-parcelis-porcelain text-xs uppercase text-parcelis-gray">
