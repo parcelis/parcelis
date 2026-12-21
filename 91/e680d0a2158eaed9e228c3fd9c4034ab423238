@@ -1,0 +1,47 @@
+apps/api/src/properties/portfolio-rent-roll.ts
+  s_7dc076c3687417::t_3f54dc4b8171ac 44
+  s_7dc076c3687417::t_fc3b317e48533d 30,57-65,78-79
+  s_7dc076c3687417::t_7053bc3416f30a 9-12
+  s_7dc076c3687417::t_a545da0137294c 77,80
+  s_7dc076c3687417::t_f14cf219b30b9d 6-8
+  s_7dc076c3687417::t_6fb6c0c1c643f0 13-15,27-29
+  s_7dc076c3687417::t_0f33c31c6f13e4 31-33,41-43
+  s_7dc076c3687417::t_31f433212baa50 45-47,54-56
+  s_7dc076c3687417::t_8dae6ff263a85e 66-68,74-76
+  s_7dc076c3687417::t_54a1da365d4310 81-82
+apps/api/src/router/properties.router.ts
+  s_7dc076c3687417::t_1f4b89cd63a552 41,56-63,65,255,403,412,438,458,533,685,700,715,730,781
+  s_7dc076c3687417::t_a9c01816f82ecf 23
+apps/api/src/tests/properties/portfolio-rent-roll.test.ts
+  s_7dc076c3687417::t_fc3b317e48533d 12,38,60
+  s_7dc076c3687417::t_7053bc3416f30a 1-11,13-37,39-59,61-80
+apps/api/src/router/procedures.ts
+  s_7dc076c3687417::t_1f4b89cd63a552 14
+apps/api/src/router/units.router.ts
+  s_7dc076c3687417::t_1f4b89cd63a552 18,22,45,64,89,117,123,129
+apps/api/src/router/tenants.router.ts
+  s_7dc076c3687417::t_1f4b89cd63a552 32,209,218,244
+apps/api/src/tests/permissions/nested-permissions.router.test.ts
+  s_7dc076c3687417::t_7053bc3416f30a 387-406
+apps/api/src/router/leases.router.ts
+  s_7dc076c3687417::t_1f4b89cd63a552 58,61
+  s_7dc076c3687417::t_1221784d263134 66
+  s_7dc076c3687417::t_3f54dc4b8171ac 63
+  s_7dc076c3687417::t_e2edec8b392a62 62,64-65,67-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "91e680d0a2158eaed9e228c3fd9c4034ab423238",
+  "prompts": {},
+  "sessions": {
+    "s_7dc076c3687417": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296da-547a-73a2-ae3c-da0fdea75357",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
