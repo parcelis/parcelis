@@ -1,0 +1,35 @@
+scripts/recovery.integration.mjs
+  s_31963753740613::t_6b34480ca29709 1,3,7-16,18-47,49-50,60-65,68-86,88-101,124,126,130-134,142-143,155
+  s_31963753740613::t_8793f3441936ac 2,6,17,66,122-123,152-154,156-176,178-188,193-203,206-222,224-238,252-253
+  s_31963753740613::t_cc1974133c2a39 51-59,102-121,125,127-129,135-141,144-151
+  s_31963753740613::t_34d3b32c49e0d8 4-5,204-205,239-251
+  s_31963753740613::t_0618d83db5398a 67,87
+  s_31963753740613::t_c86cca5d09526c 48
+  s_31963753740613::t_56243feb0e1def 189
+  s_31963753740613::t_d83e305cd8dd23 177,190-192,223
+apps/api/next.config.mjs
+  s_31963753740613::t_051ae0327a4dbd 16
+apps/web/next.config.ts
+  s_31963753740613::t_214edd6f5e2a33 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c93b8bef72d31aa84d8fe89d01dbc6386cdfc5fc",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_31963753740613": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29403-8eea-7e32-8795-664df700862b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
