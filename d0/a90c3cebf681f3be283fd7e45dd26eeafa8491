@@ -1,0 +1,27 @@
+docs/design/issue-323-dashboard-release-cleanup.md
+  s_7dc076c3687417::t_0d69f1fc88bb92 15-17,19-20,47
+  s_7dc076c3687417::t_363eaa343e118a 1-4,6,8,14,37,43,45,50
+  s_7dc076c3687417::t_3f54dc4b8171ac 9,31,42
+  s_7dc076c3687417::t_8a6ba2d59ba627 27-30,32-33,35
+  s_7dc076c3687417::t_b1fc3dc32d26b8 34
+  s_7dc076c3687417::t_fc3b317e48533d 7,18
+  s_7dc076c3687417::t_8eee8994ddc493 38
+  s_7dc076c3687417::t_0e0b863aa58364 5,10-13,36,39-41,44,46,48,51
+  s_7dc076c3687417::t_ac4c0621a028db 21-26,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d0a90c3cebf681f3be283fd7e45dd26eeafa8491",
+  "prompts": {},
+  "sessions": {
+    "s_7dc076c3687417": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296da-547a-73a2-ae3c-da0fdea75357",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
