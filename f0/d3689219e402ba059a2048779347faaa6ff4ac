@@ -1,0 +1,35 @@
+apps/web/components/tenant-record-drawer.tsx
+  s_7dc076c3687417::t_dbea335f5ec674 70,110-119,237
+  s_7dc076c3687417::t_4a6597cdf0dc09 276-278
+apps/web/components/notes-drawer.tsx
+  s_7dc076c3687417::t_4a6597cdf0dc09 381-426,428-447,449-465,467-495,497-502,504-514,516-524
+  s_7dc076c3687417::t_dbea335f5ec674 527
+apps/web/app/(authenticated)/applications/request-sent/page.tsx
+  s_7dc076c3687417::t_dbea335f5ec674 1,3-4
+apps/web/components/applications-rail.tsx
+  s_7dc076c3687417::t_4a6597cdf0dc09 5
+  s_7dc076c3687417::t_dbea335f5ec674 2
+apps/web/app/(authenticated)/applications/templates/page.tsx
+  s_7dc076c3687417::t_dbea335f5ec674 1,3-4
+apps/web/app/(authenticated)/tenants/[id]/page.tsx
+  s_7dc076c3687417::t_4a6597cdf0dc09 844,859,876,880,884
+  s_7dc076c3687417::t_dbea335f5ec674 258-266,809
+apps/web/app/(authenticated)/properties/page.tsx
+  s_7dc076c3687417::t_4aa8602e9d8590 324-335,751,755
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0d3689219e402ba059a2048779347faaa6ff4ac",
+  "prompts": {},
+  "sessions": {
+    "s_7dc076c3687417": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296da-547a-73a2-ae3c-da0fdea75357",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
