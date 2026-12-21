@@ -1,0 +1,19 @@
+README.md
+  s_31963753740613::t_d1ff002f44bda2 39,41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a42243d1e441a405a2a96bb032cf80fcc964555",
+  "prompts": {},
+  "sessions": {
+    "s_31963753740613": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29403-8eea-7e32-8795-664df700862b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
