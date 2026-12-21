@@ -140,3 +140,51 @@ test("saved rent coverage may span both a fixed term and its continuation", asyn
   const result = await getPortfolioRentRoll(prisma, organization, true, new Date("2026-12-21T18:00:00Z"));
   assert.equal(result.incomplete, false);
 });
+
+test("splitting the lines of a saved rent charge keeps its period complete", async () => {
+  const prisma = {
+    invoice: { findMany: async () => [{ ...invoice(1, 1, 1000), _count: { items: 2 } }] },
+    lease: { findMany: async () => [coveredLease] },
+  } as unknown as PrismaClient;
+  const result = await getPortfolioRentRoll(prisma, organization, true, new Date("2026-12-21T18:00:00Z"));
+  assert.equal(result.incomplete, false);
+  assert.equal(result.totals[0]?.cents, 1000);
+});
+
+for (const originalBilling of ["joint", "individual"] as const) {
+  test(`protected final rent keeps the original ${originalBilling} billing identity`, async () => {
+    const tenantIds = [11, 12];
+    const currentBilling = originalBilling === "joint" ? "individual" : "joint";
+    const prisma = {
+      invoice: {
+        findMany: async () =>
+          originalBilling === "joint"
+            ? [invoice(1, 1, 1000)]
+            : [{ ...invoice(1, 1, 500), sourceKey: "rent:2026-12:tenant:11" }],
+      },
+      lease: {
+        findMany: async () => [
+          {
+            ...coveredLease,
+            endsOn: new Date("2026-12-20"),
+            amendmentEffectiveOn: new Date("2026-11-01"),
+            billingResponsibility: currentBilling,
+            tenants: tenantIds.map((tenantId) => ({ tenantId, assignedOn: null, removedOn: null })),
+          },
+        ],
+      },
+      activityEvent: {
+        findMany: async () => [
+          { subjectId: 1, action: "lease.termination_recorded", metadata: { endsOn: "2026-12-20" } },
+          {
+            subjectId: 1,
+            action: "lease.amended",
+            metadata: { before: { billingResponsibility: originalBilling, tenantIds } },
+          },
+        ],
+      },
+    } as unknown as PrismaClient;
+    const result = await getPortfolioRentRoll(prisma, organization, true, new Date("2026-12-21T18:00:00Z"));
+    assert.equal(result.incomplete, originalBilling === "individual");
+  });
+}

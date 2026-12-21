@@ -139,6 +139,45 @@ export async function loadPendingLeaseTerms(
   return snapshots;
 }
 
+export async function loadProtectedFinalPeriodBilling(
+  prisma: Pick<PrismaClient, "activityEvent">,
+  organizationId: number,
+  month: string,
+  leaseIds: number[],
+) {
+  const billingSchema = leaseAmendmentTermsSchema.pick({ billingResponsibility: true, tenantIds: true });
+  const billing = new Map<number, ReturnType<typeof billingSchema.parse> | null>();
+  if (!leaseIds.length) return billing;
+
+  const endsRecorded = new Set<number>();
+  const events = await prisma.activityEvent.findMany({
+    where: {
+      organizationId,
+      subjectType: ActivitySubjectType.lease,
+      subjectId: { in: leaseIds },
+      action: { in: [leaseEndRecordedAction, "lease.amended"] },
+    },
+    orderBy: { id: "asc" },
+    select: { subjectId: true, action: true, metadata: true },
+  });
+  for (const { subjectId, action, metadata } of events) {
+    const details = metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata : null;
+    if (action === leaseEndRecordedAction) {
+      if (typeof details?.endsOn === "string" && details.endsOn.slice(0, 7) === month) {
+        endsRecorded.add(subjectId);
+      } else {
+        endsRecorded.delete(subjectId);
+        billing.delete(subjectId);
+      }
+    } else if (endsRecorded.has(subjectId) && !billing.has(subjectId)) {
+      // Amendments after the end was recorded leave the final month's billing identity in place.
+      const before = billingSchema.safeParse(details?.before);
+      billing.set(subjectId, before.success ? before.data : null);
+    }
+  }
+  return billing;
+}
+
 export function redactLeaseEventInvoices<T extends { action: string; metadata: Prisma.JsonValue }>(event: T): T {
   const metadata = event.metadata;
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return event;

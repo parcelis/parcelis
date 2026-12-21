@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient } from "@parcelis/db";
 import { getCalendarDate } from "@parcelis/jobs";
 import { getInvoiceCalendarDate } from "@parcelis/schemas";
 import { isOnLeaseRoster, leaseRosterPeriodSelect } from "../leases/lease-amendments";
-import { loadPendingLeaseTerms } from "../leases/lease-activity";
+import { loadPendingLeaseTerms, loadProtectedFinalPeriodBilling } from "../leases/lease-activity";
 
 type RentPeriod = { sourceKey: string | null; periodStartsOn: Date; periodEndsOn: Date };
 
@@ -57,7 +57,6 @@ export async function getPortfolioRentRoll(
         currencyCode: true,
         amountCents: true,
         balanceCents: true,
-        _count: { select: { items: true } },
         lease: { select: { unitId: true } },
         payments: { where: { reversedAt: null, amountCents: { gt: 0 } }, select: { id: true }, take: 1 },
       },
@@ -91,7 +90,20 @@ export async function getPortfolioRentRoll(
   ]);
   const monthStart = getInvoiceCalendarDate(start);
   const monthEnd = getInvoiceCalendarDate(new Date(next.getTime() - 86_400_000));
-  const pendingTerms = await loadPendingLeaseTerms(prisma, organization.id, new Date(monthEnd), coveredLeases);
+  const [pendingTerms, finalPeriodBilling] = await Promise.all([
+    loadPendingLeaseTerms(prisma, organization.id, new Date(monthEnd), coveredLeases),
+    loadProtectedFinalPeriodBilling(
+      prisma,
+      organization.id,
+      month,
+      coveredLeases
+        .filter(
+          (lease) =>
+            lease.amendmentEffectiveOn && lease.endsOn && getInvoiceCalendarDate(lease.endsOn).slice(0, 7) === month,
+        )
+        .map(({ id }) => id),
+    ),
+  ]);
   const invoicesByLease = new Map<number, RentPeriod[]>();
   for (const invoice of invoices) {
     const schedule = invoicesByLease.get(invoice.leaseId) ?? [];
@@ -99,34 +111,34 @@ export async function getPortfolioRentRoll(
     invoicesByLease.set(invoice.leaseId, schedule);
   }
   // A generation cursor can outlive a deleted invoice. Verify this month's saved charges directly.
-  const incomplete =
-    invoices.some((invoice) => invoice._count.items !== 1) ||
-    coveredLeases.some((lease) => {
-      if (!lease.startsOn) return true;
-      const leaseStart = getInvoiceCalendarDate(lease.startsOn);
-      const periodStart = leaseStart > monthStart ? leaseStart : monthStart;
-      const pending = pendingTerms.get(lease.id);
-      const leaseEnd = pending ? pending.endsOn : lease.endsOn && getInvoiceCalendarDate(lease.endsOn);
-      const periodEnd = leaseEnd && leaseEnd < monthEnd && !lease.continueMonthToMonthAfterEnd ? leaseEnd : monthEnd;
-      if (periodEnd < periodStart) return false;
+  const incomplete = coveredLeases.some((lease) => {
+    if (!lease.startsOn) return true;
+    const leaseStart = getInvoiceCalendarDate(lease.startsOn);
+    const periodStart = leaseStart > monthStart ? leaseStart : monthStart;
+    const pending = pendingTerms.get(lease.id);
+    const leaseEnd = pending ? pending.endsOn : lease.endsOn && getInvoiceCalendarDate(lease.endsOn);
+    const periodEnd = leaseEnd && leaseEnd < monthEnd && !lease.continueMonthToMonthAfterEnd ? leaseEnd : monthEnd;
+    if (periodEnd < periodStart) return false;
 
-      const identity = pending?.billingResponsibility ?? lease.billingResponsibility;
-      const schedule = invoicesByLease.get(lease.id) ?? [];
-      if (identity === "joint") return !coversRentPeriod(schedule, `rent:${month}:joint`, periodStart, periodEnd);
-      if (identity !== "individual") return true;
+    const finalBilling = finalPeriodBilling.get(lease.id);
+    if (finalBilling === null) return true;
+    const identity =
+      finalBilling?.billingResponsibility ?? pending?.billingResponsibility ?? lease.billingResponsibility;
+    const schedule = invoicesByLease.get(lease.id) ?? [];
+    if (identity === "joint") return !coversRentPeriod(schedule, `rent:${month}:joint`, periodStart, periodEnd);
+    if (identity !== "individual") return true;
 
-      const tenantIds =
-        pending?.tenantIds ??
-        lease.tenants
-          .filter((tenant) => isOnLeaseRoster(tenant, new Date(periodStart)))
-          .map(({ tenantId }) => tenantId);
-      return (
-        tenantIds.length === 0 ||
-        tenantIds.some(
-          (tenantId) => !coversRentPeriod(schedule, `rent:${month}:tenant:${tenantId}`, periodStart, periodEnd),
-        )
-      );
-    });
+    const tenantIds =
+      finalBilling?.tenantIds ??
+      pending?.tenantIds ??
+      lease.tenants.filter((tenant) => isOnLeaseRoster(tenant, new Date(periodStart))).map(({ tenantId }) => tenantId);
+    return (
+      tenantIds.length === 0 ||
+      tenantIds.some(
+        (tenantId) => !coversRentPeriod(schedule, `rent:${month}:tenant:${tenantId}`, periodStart, periodEnd),
+      )
+    );
+  });
   const totals = new Map<string, { currency: string; cents: number; collectedCents: number }>();
   const scheduledUnits = new Set<number>();
   const paidUnits = new Set<number>();
