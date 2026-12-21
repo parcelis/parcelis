@@ -6,6 +6,7 @@ export * from "./installation.ts";
 export * from "./organization-bootstrap.ts";
 export * from "./organization-demo.ts";
 export * from "./seed-provisioning.ts";
+export * from "./lease-rent-invoices.ts";
 export {
   ActivitySubjectType,
   LeaseStatus,

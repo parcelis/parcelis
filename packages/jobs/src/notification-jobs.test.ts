@@ -127,6 +127,17 @@ test("lease expiration outbox contract routes to the leasing worker", () => {
   });
 });
 
+test("rent extension retry uses a versioned leasing job", () => {
+  const contract = getOutboxEventContract(outboxEventTypes.leaseRentExtension, 1);
+  assert.equal(contract.queueName, queueNames.leasingNotifications);
+  assert.equal(contract.jobName, "lease.rent.extend.v1");
+  assert.deepEqual(contract.jobSchema.parse({ organizationId: 7, leaseId: 9, outboxEventId: 4 }), {
+    organizationId: 7,
+    leaseId: 9,
+    outboxEventId: 4,
+  });
+});
+
 test("notification.email outbox payload parser validates payload shape", () => {
   const payload = {
     organizationId: 7,

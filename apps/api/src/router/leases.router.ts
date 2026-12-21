@@ -25,7 +25,7 @@ import {
   planLeaseAmendment,
   summarizeLeaseAmendment,
 } from "../leases/lease-amendments";
-import { getLeaseRentInvoiceSummary } from "../leases/lease-rent-invoices";
+import { getLeaseRentInvoiceSummary } from "@parcelis/db";
 import { TRPCError } from "@trpc/server";
 import { getRolePermissions, requirePermission } from "../modules/permissions";
 import { router } from "./trpc";
@@ -221,6 +221,7 @@ export const leasesRouter = router({
         today: getCalendarDate(new Date(), organization.timeZone),
         canViewInvoices: permissions.invoices.view === true,
         organizationCurrencyCode: organization.currencyCode,
+        rentScheduleMonths: organization.rentScheduleMonths ?? 12,
       });
     }),
   /** Retrieves a lease and its identifying property, unit, and tenant context. */
@@ -249,6 +250,8 @@ export const leasesRouter = router({
           monthlyRentCents: true,
           rentChargeId: true,
           rentDueDay: true,
+          rentGeneratedThrough: true,
+          rentGenerationFailure: true,
           billingResponsibility: true,
           securityDepositCents: true,
           amendmentEffectiveOn: true,
@@ -741,7 +744,7 @@ export const leasesRouter = router({
               const rentChargeId = lease.rentChargeId;
               const organization = await tx.organization.findUniqueOrThrow({
                 where: { id: organizationId },
-                select: { timeZone: true, currencyCode: true },
+                select: { timeZone: true, currencyCode: true, rentScheduleMonths: true },
               });
               const today = getCalendarDate(new Date(), organization.timeZone);
               const status =
@@ -893,6 +896,7 @@ export const leasesRouter = router({
                 rentDueDay: completeLease.rentDueDay,
                 startsOn: completeLease.startsOn,
                 endsOn: completeLease.endsOn,
+                rentScheduleMonths: organization.rentScheduleMonths ?? 12,
                 billingResponsibility: completeLease.billingResponsibility,
                 tenantIds: completeLease.tenantIds,
                 tenantAllocations: completeLease.tenantAllocations.map(({ tenantId, rentShareCents }) => ({
@@ -936,6 +940,9 @@ export const leasesRouter = router({
                 data: {
                   status,
                   revision: { increment: 1 },
+                  rentGeneratedThrough: rentCharges.length
+                    ? new Date(`${rentCharges[rentCharges.length - 1]!.periodEndsOn}T00:00:00.000Z`)
+                    : null,
                   currencyCode: sourceLease ? currencyCode : undefined,
                   rentChargeId: rentChargeId ?? undefined,
                   depositTerms: [],
@@ -1117,6 +1124,55 @@ export const leasesRouter = router({
         return { id: event.id, status: event.status };
       });
     }),
+  retryRentGeneration: permissionProcedure("leases", "edit")
+    .input(leaseByIdInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      await requirePermission(ctx.prisma, ctx.user.role, "invoices", "create");
+      const organizationId = ctx.organization.organizationId;
+      return ctx.prisma.$transaction(async (tx) => {
+        const lease = await tx.lease.findFirst({ where: { id: input.id, organizationId } });
+        if (!lease) throw new TRPCError({ code: "NOT_FOUND", message: "Lease not found." });
+        if (
+          !lease.rentGenerationFailure ||
+          lease.status === LeaseStatus.draft ||
+          lease.status === LeaseStatus.ended ||
+          !(
+            (lease.termType === "month_to_month" && !lease.endsOn) ||
+            (lease.termType === "fixed" && lease.continueMonthToMonthAfterEnd)
+          )
+        ) {
+          throw new TRPCError({ code: "CONFLICT", message: "This lease has no rent generation failure to retry." });
+        }
+        const retryMinute = Math.floor(Date.now() / 60_000);
+        const event = await recordOutboxEvent(tx, {
+          organizationId,
+          eventType: outboxEventTypes.leaseRentExtension,
+          schemaVersion: 1,
+          payload: { organizationId, leaseId: lease.id },
+          idempotencyKey: `lease:${lease.id}:rent:retry:${retryMinute}`,
+        });
+        if (event.status === "failed") {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "This rent generation retry failed. Ask an administrator to replay the failed event.",
+          });
+        }
+        await recordActivityEvent(
+          tx,
+          {
+            organizationId,
+            subjectType: ActivitySubjectType.lease,
+            subjectId: lease.id,
+            subjectLabel: `Lease #${lease.id}`,
+            propertyId: lease.propertyId,
+            action: "lease.rent_generation_retry_requested",
+            metadata: { outboxEventId: event.id },
+          },
+          ctx.user,
+        );
+        return { id: event.id, status: event.status };
+      });
+    }),
   /** Archives a lease without changing its contractual status. */
   archive: permissionProcedure("leases", "archive")
     .input(leaseByIdInputSchema)
@@ -1253,6 +1309,7 @@ export const leasesRouter = router({
                       rentDueDay: leaseData.rentDueDay,
                       startsOn: leaseData.startsOn,
                       endsOn: leaseData.endsOn,
+                      rentScheduleMonths: ctx.organization.organization.rentScheduleMonths ?? 12,
                       billingResponsibility: leaseData.billingResponsibility,
                       tenantIds,
                       tenantAllocations: tenantAllocations.map(({ tenantId, rentShareCents }) => ({
@@ -1278,6 +1335,9 @@ export const leasesRouter = router({
                   propertyId,
                   unitId,
                   ...leaseData,
+                  rentGeneratedThrough: rentCharges?.length
+                    ? new Date(`${rentCharges[rentCharges.length - 1]!.periodEndsOn}T00:00:00.000Z`)
+                    : null,
                   allowPartialPayments:
                     ctx.organization.organization.allowPartialPayments && leaseData.allowPartialPayments,
                   rentChargeId:

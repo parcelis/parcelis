@@ -17,3 +17,10 @@ condition = "AND"
 regexTarget = "match"
 paths = ['''^apps/api/src/tests/api-tokens/api-tokens(\.router)?\.(test|integration)\.ts$''']
 regexes = ['''^tokenPrefix: "pcls_api_(0123456789|foreign123|uvwxyz0123)"$''']
+
+[[rules.allowlists]]
+description = "Lease draft UUID fixtures identify drafts and are not credentials"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^apps/api/src/tests/leases/lease-draft\.(router|schema)\.test\.ts$''']
+regexes = ['''^(8f7c4b9a-7f50-4c9e-a5d1-3f5d9e3b2a10|76ac61cc-d0ef-408f-ade5-42bf27985329)$''']

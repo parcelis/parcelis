@@ -1,17 +1,158 @@
 import { ActivitySubjectType, LeaseStatus, Prisma, recordOutboxEvent, type PrismaClient } from "@parcelis/db";
 import { getCalendarDate, getStartOfCalendarDate, outboxEventTypes, syncLeaseReminders } from "@parcelis/jobs";
-import { getInvoiceCalendarDate, planLeaseRentCharges, type LeaseTerminateInput } from "@parcelis/schemas";
+import {
+  getInvoiceCalendarDate,
+  planLeaseRentCharges,
+  planLeaseRentExtension,
+  type LeaseTerminateInput,
+} from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { getRolePermissions, requirePermission } from "../modules/permissions";
 import { hasRecordedLeaseEnd, leaseEndRecordedAction, recordLeaseActivity } from "./lease-activity";
 import { leaseOverlapWhere, leaseRosterWhere } from "./lease-amendments";
 import { isLeaseWriteConflict } from "./lease-eligibility";
-import { createLeaseRentInvoices } from "./lease-rent-invoices";
+import { createLeaseRentInvoices } from "@parcelis/db";
 import { findManuallyEditedInvoice, isProtectedRentInvoice } from "./rent-invoice-protection";
 
 // Helper function to create a TRPCError for stale lease end date conflicts.
 function staleEndDate() {
   return new TRPCError({ code: "CONFLICT", message: "The lease or its billing changed. Reload and try again." });
+}
+
+function terminationBillingConflict() {
+  return new TRPCError({
+    code: "BAD_REQUEST",
+    message: "A billing review is required before recording this lease end. Reconcile rent for the added periods.",
+  });
+}
+
+async function extendRentCoverageThroughEnd(
+  tx: Prisma.TransactionClient,
+  lease: Prisma.LeaseGetPayload<{ include: { organization: { select: { currencyCode: true; timeZone: true } } } }>,
+  role: string,
+  today: string,
+  endDay: string,
+  canceled: boolean,
+) {
+  const continuing = lease.termType === "month_to_month" ? lease.endsOn === null : lease.continueMonthToMonthAfterEnd;
+  if (!continuing || canceled) return null;
+  if (lease.propertyId === null || lease.monthlyRentCents === null || !lease.billingResponsibility) return null;
+
+  let coveredThrough = lease.rentGeneratedThrough;
+  if (!coveredThrough) {
+    const lastInvoice = await tx.invoice.findFirst({
+      where: {
+        organizationId: lease.organizationId,
+        leaseId: lease.id,
+        isSecurityDeposit: false,
+        sourceKey: { startsWith: "rent:" },
+        status: { not: "void" },
+      },
+      orderBy: { periodEndsOn: "desc" },
+      select: { periodEndsOn: true },
+    });
+    coveredThrough = lastInvoice?.periodEndsOn ?? null;
+  }
+  if (!coveredThrough) return null;
+  const coveredDay = coveredThrough.toISOString().slice(0, 10);
+  if (coveredDay >= endDay) return null;
+
+  const nextDay = new Date(coveredThrough);
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  const nextDayText = nextDay.toISOString().slice(0, 10);
+  const startDay = lease.startsOn?.toISOString().slice(0, 10) ?? today;
+  const billingDate = today < startDay ? startDay : today;
+  if (lease.amendmentEffectiveOn && nextDayText < lease.amendmentEffectiveOn.toISOString().slice(0, 10)) {
+    throw terminationBillingConflict();
+  }
+
+  const tenants = await tx.leaseTenant.findMany({
+    where: { organizationId: lease.organizationId, leaseId: lease.id, ...leaseRosterWhere(billingDate) },
+    orderBy: { tenantId: "asc" },
+  });
+  let charges: ReturnType<typeof planLeaseRentExtension>;
+  try {
+    charges = planLeaseRentExtension({
+      startsOn: nextDayText,
+      endsOn: endDay,
+      monthlyRentCents: lease.monthlyRentCents,
+      rentDueDay: lease.rentDueDay,
+      billingResponsibility: lease.billingResponsibility,
+      tenantIds: tenants.map(({ tenantId }) => tenantId),
+      tenantAllocations:
+        lease.billingResponsibility === "individual"
+          ? tenants.map(({ tenantId, rentShareCents }) => ({ tenantId, rentShareCents: rentShareCents ?? 0 }))
+          : [],
+    });
+  } catch {
+    throw terminationBillingConflict();
+  }
+  if (!charges.length) return null;
+
+  if (coveredDay.slice(0, 7) === nextDayText.slice(0, 7)) {
+    const period = nextDayText.slice(0, 7);
+    for (const charge of charges) {
+      if (charge.periodStartsOn.slice(0, 7) === period) {
+        charge.sourceKey = charge.sourceKey.replace(`rent:${period}:`, `rent:${period}:continuation:`);
+      }
+    }
+  }
+
+  const rangeStart = new Date(`${nextDayText}T00:00:00.000Z`);
+  const rangeEnd = new Date(`${endDay}T00:00:00.000Z`);
+  const existing = await tx.invoice.findMany({
+    where: {
+      organizationId: lease.organizationId,
+      leaseId: lease.id,
+      isSecurityDeposit: false,
+      periodStartsOn: { lte: rangeEnd },
+      periodEndsOn: { gte: rangeStart },
+    },
+    select: { id: true, sourceKey: true, periodStartsOn: true, periodEndsOn: true, status: true },
+  });
+  const missing: typeof charges = [];
+  for (const charge of charges) {
+    const match = existing.find(({ sourceKey }) => sourceKey === charge.sourceKey);
+    if (match) {
+      if (match.status === "void") throw terminationBillingConflict();
+      continue;
+    }
+    if (
+      existing.some(
+        ({ periodStartsOn, periodEndsOn }) =>
+          periodStartsOn.toISOString().slice(0, 10) <= charge.periodEndsOn &&
+          periodEndsOn.toISOString().slice(0, 10) >= charge.periodStartsOn,
+      )
+    ) {
+      throw terminationBillingConflict();
+    }
+    missing.push(charge);
+  }
+
+  if (missing.length) {
+    await requirePermission(tx, role, "invoices", "create");
+    const rentCharge = await tx.invoiceCharge.findFirst({
+      where: {
+        organizationId: lease.organizationId,
+        ...(lease.rentChargeId ? { id: lease.rentChargeId } : { isDefault: true }),
+      },
+    });
+    if (!rentCharge) throw terminationBillingConflict();
+    await createLeaseRentInvoices(tx, {
+      organizationId: lease.organizationId,
+      leaseId: lease.id,
+      propertyId: lease.propertyId,
+      currencyCode: lease.currencyCode ?? lease.organization.currencyCode ?? "USD",
+      item: rentCharge.name,
+      description: rentCharge.description,
+      billingRevision: lease.revision + 1,
+      today,
+      charges: missing,
+    });
+  }
+
+  const last = charges[charges.length - 1]!;
+  return new Date(`${last.periodEndsOn}T00:00:00.000Z`);
 }
 
 async function reconcileCorrectedEndBilling(
@@ -290,6 +431,7 @@ async function applyLeaseEndDate(
   const endsImmediately = canceled || lastDay < today;
   const status = endsImmediately ? LeaseStatus.ended : scheduled ? LeaseStatus.scheduled : LeaseStatus.notice;
   const outcome = canceled ? "cancellation" : endsImmediately ? "termination" : "notice";
+  const extendedThrough = await extendRentCoverageThroughEnd(tx, lease, actor.role, today, lastDay, canceled);
 
   const futureInvoices = await tx.invoice.findMany({
     where: {
@@ -361,6 +503,7 @@ async function applyLeaseEndDate(
       continueMonthToMonthAfterEnd: false,
       status,
       revision: { increment: 1 },
+      ...(extendedThrough ? { rentGeneratedThrough: extendedThrough } : {}),
     },
   });
   if (updated.count !== 1) throw staleEndDate();

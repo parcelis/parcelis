@@ -393,6 +393,7 @@ export const leaseReminderLeadDaysSchema = z.number().int().min(1).max(365).null
 export const updateOrganizationLeasingSettingsInputSchema = z
   .object({
     allowPartialPayments: z.boolean().optional(),
+    rentScheduleMonths: z.number().int().min(1).max(24).optional(),
     leaseStartReminderDays: leaseReminderLeadDaysSchema.optional(),
     leaseExpirationReminderDays: leaseReminderLeadDaysSchema.optional(),
   })

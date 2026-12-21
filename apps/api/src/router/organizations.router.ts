@@ -77,6 +77,7 @@ export const organizationsRouter = router({
     slug: ctx.organization.organization.slug,
     timeZone: ctx.organization.organization.timeZone,
     allowPartialPayments: ctx.organization.organization.allowPartialPayments,
+    rentScheduleMonths: ctx.organization.organization.rentScheduleMonths,
     avatarObjectKey: ctx.organization.organization.avatarObjectKey,
     avatarUrl: await createPropertyImageDownloadUrl(ctx.organization.organization.avatarObjectKey),
     darkAvatarObjectKey: ctx.organization.organization.darkAvatarObjectKey,
@@ -210,6 +211,7 @@ export const organizationsRouter = router({
           where: { id: ctx.organization.organizationId },
           data: {
             ...(input.allowPartialPayments !== undefined ? { allowPartialPayments: input.allowPartialPayments } : {}),
+            ...(input.rentScheduleMonths !== undefined ? { rentScheduleMonths: input.rentScheduleMonths } : {}),
             ...(input.leaseStartReminderDays !== undefined
               ? { leaseStartReminderDays: input.leaseStartReminderDays }
               : {}),
@@ -217,7 +219,12 @@ export const organizationsRouter = router({
               ? { leaseExpirationReminderDays: input.leaseExpirationReminderDays }
               : {}),
           },
-          select: { allowPartialPayments: true, leaseStartReminderDays: true, leaseExpirationReminderDays: true },
+          select: {
+            allowPartialPayments: true,
+            rentScheduleMonths: true,
+            leaseStartReminderDays: true,
+            leaseExpirationReminderDays: true,
+          },
         });
         if (input.leaseStartReminderDays !== undefined || input.leaseExpirationReminderDays !== undefined) {
           await syncOrganizationLeaseReminders(tx, ctx.organization.organizationId);

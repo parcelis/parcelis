@@ -9,6 +9,9 @@ import {
   leaseReminderJobName,
   leaseReminderJobSchema,
   leaseReconciliationJobName,
+  leaseRentReconciliationJobName,
+  leaseRentExtensionJobName,
+  leaseRentExtensionJobSchema,
   notificationEmailJobName,
   queueNames,
   healthJobName,
@@ -33,6 +36,7 @@ import {
 } from "./lease-activation.js";
 import { startOutboxDispatcher } from "./outbox-dispatcher.js";
 import { processLeaseReminder } from "./lease-reminders.js";
+import { reconcileRentSchedules, startRentScheduleReconciler } from "./rent-schedule-reconciliation.js";
 import { processQueuedNotificationEmail } from "./processors/notification-email.processor.js";
 import { processEmailHealthJob } from "./processors/email-health.processor.js";
 import { processQueuedWebhook } from "./processors/webhook.processor.js";
@@ -73,6 +77,11 @@ const leaseActivationWorker = new Worker(
   queueNames.leasingNotifications,
   async (job) => {
     if (job.name === healthJobName) return { ok: true };
+    if (job.name === leaseRentReconciliationJobName) return reconcileRentSchedules(prisma);
+    if (job.name === leaseRentExtensionJobName) {
+      const { organizationId, leaseId } = leaseRentExtensionJobSchema.parse(job.data);
+      return reconcileRentSchedules(prisma, new Date(), { organizationId, leaseId });
+    }
     if (job.name === leaseReconciliationJobName) {
       const result = await reconcileLeaseLifecycle(prisma);
       const heartbeat = getScheduledRunHeartbeat(job, leaseReconciliationJobName);
@@ -165,6 +174,7 @@ const stopOutboxDispatcher = startOutboxDispatcher(prisma, queueByName, async ()
   await redis.set(outboxHeartbeatKey, Date.now(), { EX: workerHeartbeatTtlSeconds });
 });
 const stopLeaseReconciler = startLeaseReconciler(prisma, queueRegistry.leasingNotifications);
+const stopRentScheduleReconciler = startRentScheduleReconciler(prisma, queueRegistry.leasingNotifications);
 
 let isShuttingDown = false;
 
@@ -185,6 +195,7 @@ async function shutdown(signal: NodeJS.Signals) {
   try {
     await stopOutboxDispatcher();
     await stopLeaseReconciler();
+    await stopRentScheduleReconciler();
     await Promise.all(workers.map((worker) => worker.close()));
     await Promise.allSettled(queues.map((queue) => queue.close()));
     await prisma.$disconnect();

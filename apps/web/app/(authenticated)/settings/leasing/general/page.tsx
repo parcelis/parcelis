@@ -27,6 +27,12 @@ export default function LeasingGeneralSettingsPage() {
     queryFn: () => apiClient.organizations.active.query(),
   });
   const organization = organizationQuery.data;
+  const [rentScheduleMonths, setRentScheduleMonths] = useState("12");
+  const organizationId = organization?.id;
+  const savedRentScheduleMonths = organization?.rentScheduleMonths;
+  useEffect(() => {
+    if (savedRentScheduleMonths !== undefined) setRentScheduleMonths(String(savedRentScheduleMonths));
+  }, [organizationId, savedRentScheduleMonths]);
   const canManage = organization?.role === "owner" || organization?.role === "administrator";
   const [reminders, setReminders] = useState<{ start: string | null; expiration: string | null }>({
     start: String(DEFAULT_LEASE_START_REMINDER_DAYS),
@@ -117,6 +123,44 @@ export default function LeasingGeneralSettingsPage() {
                         disabled={!canManage || updateSettings.isPending}
                         onCheckedChange={(checked) => updateSettings.mutate({ allowPartialPayments: checked })}
                       />
+                    </div>
+                    <div className="flex flex-col gap-2 border-t border-parcelis-border pt-4">
+                      <Label htmlFor="rent-schedule-months">Month-to-month rent schedule (months)</Label>
+                      <p id="rent-schedule-months-help" className="text-sm text-parcelis-gray">
+                        Choose how many months ahead to create rent invoices (1–24; default: 12). Changing this won’t
+                        delete existing invoices.
+                      </p>
+                      <div className="flex items-center gap-3">
+                        <Input
+                          id="rent-schedule-months"
+                          aria-describedby="rent-schedule-months-help"
+                          className="w-24"
+                          type="number"
+                          min={1}
+                          max={24}
+                          step={1}
+                          value={rentScheduleMonths}
+                          disabled={!canManage || updateSettings.isPending}
+                          onChange={(event) => setRentScheduleMonths(event.target.value)}
+                        />
+                        <Button
+                          disabled={
+                            !canManage ||
+                            updateSettings.isPending ||
+                            !Number.isInteger(Number(rentScheduleMonths)) ||
+                            Number(rentScheduleMonths) < 1 ||
+                            Number(rentScheduleMonths) > 24 ||
+                            Number(rentScheduleMonths) === organization.rentScheduleMonths
+                          }
+                          onClick={() =>
+                            updateSettings.mutate({
+                              rentScheduleMonths: Number(rentScheduleMonths),
+                            })
+                          }
+                        >
+                          Save
+                        </Button>
+                      </div>
                     </div>
                     {!canManage && (
                       <p className="text-sm text-parcelis-gray">

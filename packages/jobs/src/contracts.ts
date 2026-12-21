@@ -13,6 +13,7 @@ export const outboxEventTypes = {
   leaseActivation: "lease.activate",
   leaseExpiration: "lease.expire",
   leaseReminder: "lease.remind",
+  leaseRentExtension: "lease.rent.extend",
   notificationEmail: "notification.email",
   webhookDelivery: webhookDeliveryOutboxType,
 } as const;
@@ -35,6 +36,8 @@ export type LeaseActivationOutboxPayload = z.infer<typeof leaseActivationOutboxP
 
 export const leaseActivationJobName = "lease.activate.v1";
 export const leaseReconciliationJobName = "lease.reconcile.v1";
+export const leaseRentReconciliationJobName = "lease.rent.reconcile.v1";
+export const leaseRentExtensionJobName = "lease.rent.extend.v1";
 export const leaseActivationJobSchema = leaseActivationOutboxPayloadSchema.extend({ outboxEventId: idSchema }).strict();
 export type LeaseActivationJob = z.infer<typeof leaseActivationJobSchema>;
 
@@ -44,6 +47,9 @@ export const leaseExpirationOutboxPayloadSchema = leaseActivationOutboxPayloadSc
 });
 export const leaseExpirationJobName = "lease.expire.v1";
 export const leaseExpirationJobSchema = leaseExpirationOutboxPayloadSchema.extend({ outboxEventId: idSchema }).strict();
+export const leaseRentExtensionJobSchema = leaseExpirationOutboxPayloadSchema
+  .extend({ outboxEventId: idSchema })
+  .strict();
 
 export const leaseReminderOutboxPayloadSchema = z
   .object({
@@ -83,6 +89,13 @@ const outboxEventContracts = {
     jobName: leaseReminderJobName,
     payloadSchema: leaseReminderOutboxPayloadSchema,
     jobSchema: leaseReminderJobSchema,
+  },
+  [outboxEventTypes.leaseRentExtension]: {
+    schemaVersion: 1,
+    queueName: queueNames.leasingNotifications,
+    jobName: leaseRentExtensionJobName,
+    payloadSchema: leaseExpirationOutboxPayloadSchema,
+    jobSchema: leaseRentExtensionJobSchema,
   },
   [outboxEventTypes.notificationEmail]: {
     schemaVersion: 1,

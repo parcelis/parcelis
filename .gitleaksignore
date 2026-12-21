@@ -25,6 +25,8 @@ c17b91edb5ef086ff7b98daa3fdcb61723802f5f:apps/docs/content/contributing/architec
 caa8714fe9ed35cd6ceca0ab0c5ca387407cbc03:apps/docs/content/contributing/architecture.mdx:generic-api-key:35
 
 # Lease draft UUID fixtures identify drafts and are not credentials.
+b32783b3a4f83ffcca96d853079f5c60e9b05969:apps/api/src/tests/leases/lease-draft.router.test.ts:generic-api-key:136
+b32783b3a4f83ffcca96d853079f5c60e9b05969:apps/api/src/tests/leases/lease-draft.router.test.ts:generic-api-key:157
 0a8615af20bd11240ffe669b1137ab5453202a4a:apps/api/src/tests/leases/lease-draft.router.test.ts:generic-api-key:39
 0a8615af20bd11240ffe669b1137ab5453202a4a:apps/api/src/tests/leases/lease-draft.router.test.ts:generic-api-key:56
 0a8615af20bd11240ffe669b1137ab5453202a4a:apps/api/src/tests/leases/lease-draft.router.test.ts:generic-api-key:67

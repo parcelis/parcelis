@@ -206,3 +206,30 @@ Issue types, existing repository labels and priorities in issue bodies were appl
 API and web typechecks passed. All 28 focused tests in `invoices.router.test.ts`, `lease-finalization.router.test.ts` and `lease-lifecycle.router.test.ts` passed. These router tests use database doubles; they do not validate database constraints, concurrent transactions or the browser workflow. No production database, demo seed, migration or browser workflow was run as part of the review. Source-proven behavior above should become regression tests when fixes are implemented; concurrency and deployment findings require isolated runtime validation. Full build, lint, remaining suites and end-to-end tests were not run for this source audit.
 
 This document is the review artifact. Product behavior was not changed, so no user-guide, dependency, contributor, README or architecture updates were needed for this audit. The fixes should update their applicable documentation when implemented.
+
+## First Key recovery exercise — December 20, 2026
+
+Validation used disposable services and synthetic data on application revision
+`5195bd69` plus the recovery script.
+
+| Check | Result |
+| --- | --- |
+| PostgreSQL 18 and S3 restore | Passed in 8.7 seconds including setup. Restored 3 properties, 6 tenants, 6 leases, 5 invoices, and exact linked file bytes. Prisma confirmed the restored schema was current and a property update succeeded. |
+| PostgreSQL 16-to-18 Compose upgrade | Passed in 28.4 seconds including setup. The upgrade check verified records, sequences, migration history, and the legacy startup guard. |
+| Worker and notification tests | 34 passed, covering Redis job loss, lease lifecycle reconciliation, SMTP failure and worker restart, and delivery deduplication. |
+| Administrator job and outbox tests | 22 passed, covering authorization, organization-scoped replay, and redaction. |
+| Lease billing, invoice reversal, and monitor tests | 40 passed, covering atomic billing writes, safe retries after concurrent changes, and outage transition logic. |
+| Status monitor webhook drill | A local receiver recorded Redis changing from degraded to down and from down to operational after Redis resumed on the same port. The recovery notification arrived about 5 seconds after the outage notification with accelerated polling. An earlier stop/start drill received the outage but no recovery notification within its observation window. |
+| Restored-stack browser check | Signed in with the restored administrator account. Opened the restored property, rendered its image, and downloaded bytes matching the original. |
+| Documentation site build | Passed after updating the runbook. |
+
+The measured durations are test runtimes. This application revision records invoice
+payments but exposes no provider retry workflow to rehearse. The operator production
+checklist remains open pending deployment evidence.
+
+The supplied deployment files configure PostgreSQL and a private MinIO upload bucket.
+They require a NextAuth secret and pass SMTP and organization email encryption settings
+to the application and worker. The status monitor supports an optional webhook.
+These are source observations. The live backup schedule and retention, secret storage,
+public TLS and session cookie behavior, SMTP delivery, and alert routing have no
+deployment evidence in this exercise.

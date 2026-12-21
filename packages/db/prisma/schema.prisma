@@ -210,12 +210,13 @@ model Organization {
   id                    Int                      @id @default(autoincrement())
   name                  String
   slug                  String                   @unique
-  timeZone                    String                   @default("UTC")
-  allowPartialPayments        Boolean                  @default(true)
-  currencyCode                String                   @default("USD")
-  currencyLockedAt            DateTime?
-  leaseStartReminderDays      Int?                     @default(7)
-  leaseExpirationReminderDays Int?                     @default(30)
+  timeZone              String                   @default("UTC")
+  allowPartialPayments  Boolean                  @default(true)
+  rentScheduleMonths Int                   @default(12) @map("rentScheduleHorizonMonths")
+  currencyCode          String                   @default("USD")
+  currencyLockedAt      DateTime?
+  leaseStartReminderDays Int? @default(7)
+  leaseExpirationReminderDays Int? @default(30)
   seedKey               String?                  @unique
   avatarObjectKey       String?
   darkAvatarObjectKey   String?
@@ -716,6 +717,8 @@ model Lease {
   status                       LeaseStatus                 @default(draft)
   draftStep                    LeaseDraftStep              @default(property)
   revision                     Int                          @default(0)
+  rentGeneratedThrough         DateTime?
+  rentGenerationFailure        String?
   amendmentEffectiveOn         DateTime?
   archivedAt                   DateTime?
   property                     Property?                   @relation("LeaseProperty", fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Restrict)
