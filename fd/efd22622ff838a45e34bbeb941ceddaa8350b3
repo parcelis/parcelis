@@ -1,0 +1,21 @@
+.github/workflows/publish-docker-images.yml
+  s_17a63772171232::t_c0b6f7580af787 40-43,66
+scripts/docker-publish.test.mjs
+  s_17a63772171232::t_66753341a131d2 26-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fdefd22622ff838a45e34bbeb941ceddaa8350b3",
+  "prompts": {},
+  "sessions": {
+    "s_17a63772171232": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "b5c521c4-b798-4b61-883a-1d6b7b685aa4",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
