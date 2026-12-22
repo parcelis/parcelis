@@ -8,6 +8,10 @@ const { documentationRedirects } = createRequire(resolve(__dirname, "next.config
 config({ path: resolve(__dirname, "../../.env") });
 
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_DEMO_LOGIN_EMAIL: process.env.DEMO_LOGIN_EMAIL ?? "",
+    NEXT_PUBLIC_DEMO_LOGIN_PASSWORD: process.env.DEMO_LOGIN_PASSWORD ?? "",
+  },
   distDir: process.env.PARCELIS_NEXT_DIST_DIR ?? ".next",
   skipTrailingSlashRedirect: true,
   experimental: { proxyClientMaxBodySize: "17mb" },

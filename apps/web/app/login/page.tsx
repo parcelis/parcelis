@@ -30,6 +30,8 @@ const benefits = [
 ];
 
 const verificationDestinationKey = "parcelis-verification-destination";
+const demoLoginEmail = process.env.NEXT_PUBLIC_DEMO_LOGIN_EMAIL?.trim();
+const demoLoginPassword = process.env.NEXT_PUBLIC_DEMO_LOGIN_PASSWORD;
 
 function getVerificationDestination() {
   try {
@@ -458,6 +460,29 @@ function LoginForm() {
               </div>
             ) : (
               <form onSubmit={handleSubmit}>
+                {isSignIn && demoLoginEmail && demoLoginPassword ? (
+                  <section
+                    aria-labelledby="demo-login-title"
+                    className="mb-6 rounded-xl border border-parcelis-green/25 bg-parcelis-green/5 px-4 py-3.5 dark:bg-parcelis-green/10"
+                  >
+                    <h3 id="demo-login-title" className="flex items-center gap-2 text-sm font-semibold">
+                      <LockKeyhole aria-hidden="true" className="size-4 shrink-0 text-parcelis-green" />
+                      Demo account
+                    </h3>
+                    <dl className="mt-3 divide-y divide-parcelis-green/20 border-t border-parcelis-green/20 text-sm">
+                      <div className="flex items-baseline gap-3 py-2.5">
+                        <dt className="w-20 shrink-0 font-medium">Email</dt>
+                        <dd className="min-w-0 break-all font-mono text-xs">{demoLoginEmail}</dd>
+                      </div>
+                      <div className="flex items-baseline gap-3 pt-2.5">
+                        <dt className="w-20 shrink-0 font-medium">Password</dt>
+                        <dd className="min-w-0 break-all font-mono text-xs whitespace-pre-wrap">
+                          {demoLoginPassword}
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
+                ) : null}
                 {!isResetPassword ? (
                   <>
                     {isRegistering ? (
