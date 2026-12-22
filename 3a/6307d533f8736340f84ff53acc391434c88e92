@@ -1,0 +1,26 @@
+.github/workflows/publish-docker-images.yml
+  s_cddd2124b1e349::t_9f4cef5ab94b8a 135-140
+  s_cddd2124b1e349::t_b41f1ae6a4bd17 11-21,35-36,41-44,49,51-52,55-111,114-122,126-127,131,133-134,141-142,151-158,160-161,185
+ARCHITECTURE.md
+  s_cddd2124b1e349::t_b41f1ae6a4bd17 349
+scripts/docker-publish.test.mjs
+  s_cddd2124b1e349::t_9f4cef5ab94b8a 2,61-76
+  s_cddd2124b1e349::t_1f9494f451095a 10-11,14,31,39-47,54-60
+  s_cddd2124b1e349::t_46f7d09b3e848e 77-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3a6307d533f8736340f84ff53acc391434c88e92",
+  "prompts": {},
+  "sessions": {
+    "s_cddd2124b1e349": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29f9c-1fef-71e1-8c09-88c55823f3a4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
