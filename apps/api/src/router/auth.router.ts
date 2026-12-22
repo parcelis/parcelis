@@ -411,8 +411,12 @@ export const authRouter = router({
     consumeLoginRateLimit(rateLimitKey);
     const user = await ctx.prisma.user.findUnique({
       where: { id: ctx.user.id },
-      select: { passwordHash: true },
+      select: { email: true, passwordHash: true },
     });
+    const demoLoginEmail = process.env.DEMO_LOGIN_EMAIL?.trim().toLowerCase();
+    if (demoLoginEmail && user?.email.toLowerCase() === demoLoginEmail) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "The public demo account password cannot be changed." });
+    }
     if (!user || !(await verifyPassword(user.passwordHash, input.currentPassword))) {
       throw new TRPCError({ code: "UNAUTHORIZED", message: "Current password is incorrect." });
     }
