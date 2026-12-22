@@ -10,6 +10,9 @@ creates a short-lived, repository-scoped Issues write token from the assignment 
 credentials; `actions/github-script` validates PR metadata and posts the result. See
 [the contributor workflow](CONTRIBUTING.md#documentation-across-repositories) for setup.
 
+The Docker release workflow uses Skopeo to copy OCI archives to Docker Hub by
+digest, including build provenance.
+
 The separate API uses Next.js App Router and React DOM. Its Node.js handlers
 serve tRPC and REST through Fetch adapters. Bull Board uses `@bull-board/hono`
 and `hono`; `@hono/node-server` serves its static assets.
