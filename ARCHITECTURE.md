@@ -346,7 +346,7 @@ Modular HTTP routing lives in `parcelis/proxy`: `/` reaches the web on `app-serv
 
 The `single-image` target continues to bundle the web, API, worker, and nginx into `parcelis/parcelis`; its separate worker container still uses that same image. Its separate Supervisor configuration keeps web and API listeners on loopback, with nginx routing the public port `3000`. The same `API_INTERNAL_PORT` build argument renders its internal API port into nginx and Supervisor. A release workflow publishes `apps`, `worker`, `parcelis`, and `proxy` to Docker Hub when a GitHub release is published.
 
-GitHub Actions builds each release image on native AMD64 and ARM64 runners. Each build pushes by digest. The release workflow updates the multi-platform tags only after every build succeeds.
+GitHub Actions builds each release image on native AMD64 and ARM64 runners and uploads OCI archives as workflow artifacts. After all builds succeed, publish jobs authenticate to Docker Hub, copy the images by digest, and update the multi-platform tags.
 
 ## Design rules
 

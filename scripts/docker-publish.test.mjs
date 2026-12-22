@@ -39,12 +39,15 @@ test("all native builds must succeed before publishing multi-platform tags", () 
   assert.match(workflow, /arch: arm64\n\s+runner: ubuntu-24\.04-arm\n/);
   assert.match(workflow, /platforms: linux\/\$\{\{ matrix\.arch \}\}/);
   assert.doesNotMatch(workflow, /setup-qemu-action/);
-  assert.match(workflow, /push-by-digest=true,name-canonical=true,push=true/);
   const [build, publish] = workflow.split("\n  publish:\n");
+  assert.match(build, /outputs: type=oci,/);
+  assert.doesNotMatch(build, /docker\/login-action|\bsecrets\.|push:\s+true|push-by-digest/);
   assert.doesNotMatch(build, /imagetools create/);
   assert.match(publish, /^\s+needs: build\n/);
   assert.doesNotMatch(publish, /\n {4}if:/);
-  assert.match(workflow, /docker buildx imagetools create .*"\$IMAGE@\$amd64" "\$IMAGE@\$arm64"/);
+  assert.match(publish, /for arch in amd64 arm64/);
+  assert.match(publish, /skopeo copy --all --preserve-digests/);
+  assert.match(publish, /docker buildx imagetools create .*"\$\{image_refs\[@\]\}"/);
 });
 
 test("the API Docker build includes the web package manifest used for the app version", () => {
