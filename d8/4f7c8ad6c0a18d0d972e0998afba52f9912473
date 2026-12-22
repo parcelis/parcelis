@@ -1,0 +1,28 @@
+apps/api/src/tests/auth/password-session.router.test.ts
+  s_939d9f420b6173::t_52eddc4e3a6309 79,117-120
+  s_939d9f420b6173::t_0f118bda6ba107 44-69
+apps/web/next.config.ts
+  s_939d9f420b6173::t_6c99b5168cab6c 10-12,14-23
+apps/api/src/router/auth.router.ts
+  s_939d9f420b6173::t_9767e73256b354 414,416-419
+turbo.json
+  s_939d9f420b6173::t_9767e73256b354 7
+demo/render/README.md
+  s_939d9f420b6173::t_9767e73256b354 39-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d84f7c8ad6c0a18d0d972e0998afba52f9912473",
+  "prompts": {},
+  "sessions": {
+    "s_939d9f420b6173": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29c21-73b1-7ba2-9032-a462d9ab74bd",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
