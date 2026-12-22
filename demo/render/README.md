@@ -36,6 +36,8 @@ To display a public demo account on the sign-in page, set `DEMO_LOGIN_EMAIL` and
 `DEMO_LOGIN_PASSWORD` on the Render web service, then rebuild and deploy.
 Both values must match an existing demo account. They are visible to anyone who visits the page,
 so use credentials dedicated to the public demo. Leave either variable unset to hide the panel.
+The API uses `DEMO_LOGIN_EMAIL` to block password changes for the public demo account.
+If the API runs on a separate service, set the same email on that service.
 
 For a local preview, set the same variables in the repository root `.env` and restart your
 development server or rebuild your local production build.
