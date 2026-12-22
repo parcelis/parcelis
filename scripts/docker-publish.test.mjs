@@ -23,6 +23,9 @@ test("release publishing covers every Parcelis runtime image used by Compose", (
     assert.equal(checked, file === "docker-compose.yml" ? 4 : 3);
   }
   assert.match(workflow, /- image: apps\n\s+file: Dockerfile\.app\n\s+target: app\n/);
+  assert.match(workflow, /docker\/setup-qemu-action@v4\.4\.0/);
+  assert.match(workflow, /docker\/setup-buildx-action@v4\.4\.1/);
+  assert.match(workflow, /platforms:\s+linux\/amd64,linux\/arm64/);
 });
 
 test("the API Docker build includes the web package manifest used for the app version", () => {
