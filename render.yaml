@@ -1,0 +1,222 @@
+databases:
+  - name: parcelis-postgres
+    databaseName: parcelis
+    user: parcelis
+    postgresMajorVersion: "18"
+    plan: 0.1c-256mb
+    region: ohio
+    diskSizeGB: 5
+    ipAllowList: []
+services:
+  - type: pserv
+    name: parcelis-redis
+    runtime: image
+    region: ohio
+    plan: 0.5c-512mb
+    image:
+      url: docker.io/library/redis:8-alpine
+    dockerCommand: >-
+      /bin/sh -c 'exec redis-server
+      --appendonly yes
+      --requirepass "$REDIS_PASSWORD"'
+    envVars:
+      - key: REDIS_PASSWORD
+        generateValue: true
+    disk:
+      name: redis-data
+      mountPath: /data
+      sizeGB: 1
+  - type: web
+    name: parcelis-minio
+    runtime: docker
+    region: ohio
+    plan: 0.5c-512mb
+    dockerfilePath: ./infra/render/Dockerfile.minio
+    dockerContext: .
+    autoDeployTrigger: off
+    healthCheckPath: /minio/health/ready
+
+    envVars:
+      - key: PORT
+        value: "9000"
+
+      - key: MINIO_ROOT_USER
+        value: parcelis-minio
+
+      - key: MINIO_ROOT_PASSWORD
+        generateValue: true
+
+      - key: MINIO_BUCKET
+        value: parcelis-images
+
+      - key: MINIO_ASSETS_BUCKET
+        value: parcelis-assets
+
+      - key: MINIO_BROWSER
+        value: "off"
+        
+      - key: MINIO_API_CORS_ALLOW_ORIGIN
+        fromService:
+          name: parcelis-app
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+    disk:
+      name: minio-data
+      mountPath: /data
+      sizeGB: 10
+  - type: web
+    name: parcelis-app
+    runtime: image
+    region: ohio
+    plan: 1c-2g
+
+    image:
+      url: docker.io/parcelis/parcelis:v0.9.11
+
+    healthCheckPath: /healthz
+
+    preDeployCommand: >-
+      pnpm --filter @parcelis/db exec prisma
+      migrate deploy --schema prisma/schema.prisma
+
+    dockerCommand: >-
+      /bin/sh -ec 'export S3_ENDPOINT="http://$MINIO_HOST:9000";
+      exec supervisord -c /etc/supervisord.conf'
+
+    envVars:
+      - key: PORT
+        value: "3000"
+
+      - key: NODE_ENV
+        value: production
+
+      - key: ENVIRONMENT
+        value: production
+
+      # Database
+      - key: DATABASE_URL
+        fromDatabase:
+          name: parcelis-postgres
+          property: connectionString
+
+      # Application URLs
+      - key: WEB_ORIGIN
+        fromService:
+          name: parcelis-app
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+      - key: NEXTAUTH_URL
+        fromService:
+          name: parcelis-app
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+      # Authentication
+      - key: NEXTAUTH_SECRET
+        generateValue: true
+
+      - key: API_TRUST_PROXY_HOPS
+        value: "0"
+
+      # Redis
+      - key: REDIS_HOST
+        fromService:
+          name: parcelis-redis
+          type: pserv
+          property: host
+
+      - key: REDIS_PORT
+        value: "6379"
+
+      - key: REDIS_PASSWORD
+        fromService:
+          name: parcelis-redis
+          type: pserv
+          envVarKey: REDIS_PASSWORD
+
+      # Object storage
+      - key: MINIO_HOST
+        fromService:
+          name: parcelis-minio
+          type: web
+          property: host
+
+      - key: S3_PUBLIC_ENDPOINT
+        fromService:
+          name: parcelis-minio
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+      - key: S3_REGION
+        value: us-east-1
+
+      - key: S3_BUCKET
+        value: parcelis-images
+
+      - key: S3_ACCESS_KEY_ID
+        fromService:
+          name: parcelis-minio
+          type: web
+          envVarKey: MINIO_ROOT_USER
+
+      - key: S3_SECRET_ACCESS_KEY
+        fromService:
+          name: parcelis-minio
+          type: web
+          envVarKey: MINIO_ROOT_PASSWORD
+
+      # Encryption
+      - key: EMAIL_SETTINGS_ENCRYPTION_KEY
+        generateValue: true
+
+      - key: WEBHOOK_ENDPOINT_ENCRYPTION_KEY
+        generateValue: true
+  - type: worker
+    name: parcelis-worker
+    runtime: image
+    region: ohio
+    plan: 0.5c-512mb
+
+    image:
+      url: docker.io/parcelis/worker:v0.9.11
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      # Database
+      - key: DATABASE_URL
+        fromDatabase:
+          name: parcelis-postgres
+          property: connectionString
+
+      # Redis
+      - key: REDIS_HOST
+        fromService:
+          name: parcelis-redis
+          type: pserv
+          property: host
+
+      - key: REDIS_PORT
+        value: "6379"
+
+      - key: REDIS_PASSWORD
+        fromService:
+          name: parcelis-redis
+          type: pserv
+          envVarKey: REDIS_PASSWORD
+
+      # Shared encryption keys
+      - key: EMAIL_SETTINGS_ENCRYPTION_KEY
+        fromService:
+          name: parcelis-app
+          type: web
+          envVarKey: EMAIL_SETTINGS_ENCRYPTION_KEY
+
+      - key: WEBHOOK_ENDPOINT_ENCRYPTION_KEY
+        fromService:
+          name: parcelis-app
+          type: web
+          envVarKey: WEBHOOK_ENDPOINT_ENCRYPTION_KEY

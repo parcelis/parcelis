@@ -1,0 +1,11 @@
+FROM parcelis/minio-init:final AS client
+
+FROM parcelis/minio:final
+
+COPY --from=client /usr/bin/mc /usr/local/bin/mc
+COPY infra/minio/assets/ /assets/
+COPY --chmod=755 infra/render/minio-entrypoint.sh /usr/local/bin/minio-entrypoint.sh
+
+EXPOSE 9000
+
+ENTRYPOINT ["/bin/sh", "/usr/local/bin/minio-entrypoint.sh"]
