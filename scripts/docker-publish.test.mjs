@@ -35,3 +35,10 @@ test("the API Docker build includes the web package manifest used for the app ve
     /FROM base AS api-build\n[\s\S]*?COPY apps\/web\/package\.json apps\/web\/package\.json\n[\s\S]*?RUN pnpm .*@parcelis\/api build/,
   );
 });
+
+test("multi-platform Docker builds do not run Prisma scripts under emulation", () => {
+  const dockerfile = readFileSync(new URL("../Dockerfile.app", import.meta.url), "utf8");
+  assert.match(dockerfile, /FROM --platform=\$BUILDPLATFORM[\s\S]*?AS prisma-generate/);
+  assert.match(dockerfile, /&& pnpm --filter @parcelis\/db db:generate/);
+  assert.doesNotMatch(dockerfile, /RUN pnpm install(?![^\n]*--ignore-scripts)[^\n]*(?:\n|$)/);
+});

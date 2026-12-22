@@ -28,6 +28,23 @@ RUN apk add --no-cache libc6-compat openssl
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY scripts scripts
 
+# Generate the Prisma client on the build platform instead of in emulated
+# target-platform build stages. This avoids architecture-specific install
+# scripts failing when Buildx builds linux/arm64 on an amd64 runner.
+FROM --platform=$BUILDPLATFORM docker.io/library/node:26.15.1-alpine AS prisma-generate
+WORKDIR /repo
+COPY package.json ./
+RUN apk add --no-cache libc6-compat openssl \
+    && npm install --global "$(node -p 'require("./package.json").packageManager')"
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY scripts scripts
+COPY packages packages
+COPY apps apps
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter @parcelis/db... \
+    && pnpm --filter @parcelis/db db:generate \
+    && mkdir -p /prisma \
+    && cp -a node_modules/.pnpm/@prisma+client@*/node_modules/.prisma /prisma/
+
 # ---------------------------------------------------------------------------
 # API build
 # ---------------------------------------------------------------------------
@@ -37,7 +54,9 @@ FROM base AS api-build
 # their source files.
 COPY packages packages
 COPY apps/api/package.json apps/api/package.json
-RUN pnpm install --frozen-lockfile --filter @parcelis/api...
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter @parcelis/api...
+COPY --from=prisma-generate /prisma/.prisma /tmp/prisma/.prisma
+RUN cp -a /tmp/prisma/.prisma node_modules/.pnpm/@prisma+client@*/node_modules/
 COPY apps/api apps/api
 COPY apps/web/package.json apps/web/package.json
 # Build the api and every workspace it depends on so the runtime can resolve
@@ -54,7 +73,9 @@ FROM base AS worker-build
 # their source files.
 COPY packages packages
 COPY apps/worker/package.json apps/worker/package.json
-RUN pnpm install --frozen-lockfile --filter @parcelis/worker...
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter @parcelis/worker...
+COPY --from=prisma-generate /prisma/.prisma /tmp/prisma/.prisma
+RUN cp -a /tmp/prisma/.prisma node_modules/.pnpm/@prisma+client@*/node_modules/
 COPY apps/worker apps/worker
 # The worker imports `@parcelis/email` and `@parcelis/jobs` via their
 # `dist/index.js` entries, so build them before the worker itself.
@@ -69,7 +90,9 @@ FROM base AS web-build
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages packages
-RUN pnpm install --frozen-lockfile --filter @parcelis/web...
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter @parcelis/web...
+COPY --from=prisma-generate /prisma/.prisma /tmp/prisma/.prisma
+RUN cp -a /tmp/prisma/.prisma node_modules/.pnpm/@prisma+client@*/node_modules/
 # The web imports `type AppRouter from "@parcelis/api/router"`, whose
 # `package.json#exports.router.default` points at `src/router/app.router.ts`.
 # Copy the api source so TypeScript can resolve the router types during the
@@ -95,7 +118,9 @@ COPY --from=worker-build /repo/packages/schemas/src packages/schemas/src
 COPY --from=worker-build /repo/packages/schemas/dist packages/schemas/dist
 COPY --from=worker-build /repo/apps/worker/package.json apps/worker/package.json
 COPY --from=worker-build /repo/apps/worker/dist apps/worker/dist
-RUN pnpm install --frozen-lockfile --prod --filter @parcelis/worker...
+RUN pnpm install --frozen-lockfile --ignore-scripts --prod --filter @parcelis/worker...
+COPY --from=prisma-generate /prisma/.prisma /tmp/prisma/.prisma
+RUN cp -a /tmp/prisma/.prisma node_modules/.pnpm/@prisma+client@*/node_modules/
 CMD ["node", "apps/worker/dist/main.js"]
 
 # ---------------------------------------------------------------------------
@@ -124,7 +149,9 @@ COPY --from=web-build /repo/apps/web/public apps/web/public
 # Modular application image
 # ---------------------------------------------------------------------------
 FROM runtime-base AS app
-RUN pnpm install --frozen-lockfile --prod --filter @parcelis/api... --filter @parcelis/web...
+RUN pnpm install --frozen-lockfile --ignore-scripts --prod --filter @parcelis/api... --filter @parcelis/web...
+COPY --from=prisma-generate /prisma/.prisma /tmp/prisma/.prisma
+RUN cp -a /tmp/prisma/.prisma node_modules/.pnpm/@prisma+client@*/node_modules/
 ARG API_INTERNAL_PORT=4000
 ENV API_PORT=${API_INTERNAL_PORT}
 ENV API_INTERNAL_URL=http://127.0.0.1:${API_INTERNAL_PORT}
@@ -143,7 +170,9 @@ FROM runtime-base AS single-image
 RUN apk add --no-cache nginx
 COPY --from=worker-build /repo/apps/worker/package.json apps/worker/package.json
 COPY --from=worker-build /repo/apps/worker/dist apps/worker/dist
-RUN pnpm install --frozen-lockfile --prod --filter @parcelis/api... --filter @parcelis/web... --filter @parcelis/worker...
+RUN pnpm install --frozen-lockfile --ignore-scripts --prod --filter @parcelis/api... --filter @parcelis/web... --filter @parcelis/worker...
+COPY --from=prisma-generate /prisma/.prisma /tmp/prisma/.prisma
+RUN cp -a /tmp/prisma/.prisma node_modules/.pnpm/@prisma+client@*/node_modules/
 ARG API_INTERNAL_PORT=4000
 ENV API_INTERNAL_URL=http://127.0.0.1:${API_INTERNAL_PORT}
 COPY infra/docker/single-image/nginx.conf /etc/nginx/http.d/default.conf
