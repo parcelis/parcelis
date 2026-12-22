@@ -2,10 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+const workflow = readFileSync(
+  new URL("../.github/workflows/publish-docker-images.yml", import.meta.url),
+  "utf8",
+);
+
 test("release publishing covers every Parcelis runtime image used by Compose", () => {
-  const workflow = readFileSync(new URL("../.github/workflows/publish-docker-images.yml", import.meta.url), "utf8");
-  assert.match(workflow, /images: parcelis\/\$\{\{ matrix\.image \}\}/);
-  const published = new Set(Array.from(workflow.matchAll(/^\s+- image: (\S+)/gm), ([, image]) => `parcelis/${image}`));
+  const images = workflow.match(/image: &images \[([^\]]+)\]/)?.[1];
+  assert.ok(images);
+  assert.match(workflow, /image: \*images/);
+  const published = new Set(images.split(", ").map((image) => `parcelis/${image}`));
   const services = new Set(["app-service", "migrate-service", "worker-service", "proxy-service"]);
   for (const file of ["docker-compose.yml", "docker-compose-single-image.yml"]) {
     const compose = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -23,9 +29,22 @@ test("release publishing covers every Parcelis runtime image used by Compose", (
     assert.equal(checked, file === "docker-compose.yml" ? 4 : 3);
   }
   assert.match(workflow, /- image: apps\n\s+file: Dockerfile\.app\n\s+target: app\n/);
-  assert.match(workflow, /docker\/setup-qemu-action@v4\.4\.0/);
-  assert.match(workflow, /docker\/setup-buildx-action@v4\.4\.1/);
-  assert.match(workflow, /platforms:\s+linux\/amd64,linux\/arm64/);
+});
+
+test("all native builds must succeed before publishing multi-platform tags", () => {
+  assert.match(workflow, /IMAGE: parcelis\/\$\{\{ matrix\.image \}\}/);
+  assert.match(workflow, /runs-on: \$\{\{ matrix\.runner \}\}/);
+  assert.match(workflow, /arch: \[amd64, arm64\]/);
+  assert.match(workflow, /arch: amd64\n\s+runner: ubuntu-24\.04\n/);
+  assert.match(workflow, /arch: arm64\n\s+runner: ubuntu-24\.04-arm\n/);
+  assert.match(workflow, /platforms: linux\/\$\{\{ matrix\.arch \}\}/);
+  assert.doesNotMatch(workflow, /setup-qemu-action/);
+  assert.match(workflow, /push-by-digest=true,name-canonical=true,push=true/);
+  const [build, publish] = workflow.split("\n  publish:\n");
+  assert.doesNotMatch(build, /imagetools create/);
+  assert.match(publish, /^\s+needs: build\n/);
+  assert.doesNotMatch(publish, /\n {4}if:/);
+  assert.match(workflow, /docker buildx imagetools create .*"\$IMAGE@\$amd64" "\$IMAGE@\$arm64"/);
 });
 
 test("the API Docker build includes the web package manifest used for the app version", () => {

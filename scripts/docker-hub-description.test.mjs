@@ -121,7 +121,10 @@ test("description updates and image pushes use the configured Docker Hub PAT", (
   assert.match(workflow, /DOCKERHUB_TOKEN: \$\{\{ secrets\.DOCKERHUB_TOKEN \}\}/);
   assert.match(workflow, /secret: env\.DOCKERHUB_TOKEN/);
   const publish = readFileSync(new URL("../.github/workflows/publish-docker-images.yml", import.meta.url), "utf8");
-  assert.match(publish, /password: \$\{\{ secrets\.DOCKERHUB_TOKEN \}\}/);
+  assert.equal(
+    [...publish.matchAll(/password: \$\{\{ secrets\.DOCKERHUB_TOKEN \}\}/g)].length,
+    2,
+  );
 });
 
 test("README paths reject symlinks outside the project and read canonical internal targets", (t) => {
