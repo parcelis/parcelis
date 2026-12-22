@@ -1,0 +1,25 @@
+demo/render/README.md
+  s_40669d05d5ef03::t_bcc4e2cc72a813 34-38
+  s_40669d05d5ef03::t_d26687ac7e2f82 39-41
+apps/web/next.config.ts
+  s_40669d05d5ef03::t_d26687ac7e2f82 11-14
+apps/web/app/login/page.tsx
+  s_40669d05d5ef03::t_bcc4e2cc72a813 33-34,463,476,482-483,485
+  s_40669d05d5ef03::t_7f3be857477d3c 464-475,477-481,484
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a5b89ba31146799b9a352830ead20f72c1eb1fc",
+  "prompts": {},
+  "sessions": {
+    "s_40669d05d5ef03": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29bf3-4d0e-7d93-bedb-1d5895e5b4dc",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
