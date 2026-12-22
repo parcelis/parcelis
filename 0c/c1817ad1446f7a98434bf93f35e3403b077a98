@@ -1,0 +1,18 @@
+infra/render/Dockerfile.minio
+  h_a5ff85794783c2 1-11
+infra/render/minio-entrypoint.sh
+  h_a5ff85794783c2 1-53
+render.yaml
+  h_a5ff85794783c2 1-222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0cc1817ad1446f7a98434bf93f35e3403b077a98",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
