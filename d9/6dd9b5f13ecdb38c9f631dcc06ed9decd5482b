@@ -1,0 +1,27 @@
+DEPENDENCIES.md
+  s_cddd2124b1e349::t_f497dfeed3713e 13-15
+scripts/docker-publish.test.mjs
+  s_cddd2124b1e349::t_f497dfeed3713e 43-44,48-50
+scripts/docker-hub-description.test.mjs
+  s_cddd2124b1e349::t_f497dfeed3713e 123-126
+ARCHITECTURE.md
+  s_cddd2124b1e349::t_f497dfeed3713e 349
+.github/workflows/publish-docker-images.yml
+  s_cddd2124b1e349::t_f497dfeed3713e 68-69,74-76,82,100-101,104-114,124-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d96dd9b5f13ecdb38c9f631dcc06ed9decd5482b",
+  "prompts": {},
+  "sessions": {
+    "s_cddd2124b1e349": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29f9c-1fef-71e1-8c09-88c55823f3a4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
