@@ -8,41 +8,17 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    runs-on: ${{ matrix.runner }}
-    env:
-      IMAGE: parcelis/${{ matrix.image }}
-    strategy:
-      fail-fast: false
-      matrix:
-        image: &images [apps, worker, parcelis, proxy]
-        arch: [amd64, arm64]
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-          - image: apps
-            file: Dockerfile.app
-            target: app
-            title: Parcelis Apps
-            description: Parcelis application and API service for the Parcelis Docker Compose stack.
-          - image: worker
-            file: Dockerfile.app
-            target: worker
-            title: Parcelis Worker
-            description: Parcelis background job worker for the Parcelis Docker Compose stack.
-          - image: parcelis
-            file: Dockerfile.app
-            target: single-image
-            title: Parcelis Single Image
-            description: Parcelis web app, API, worker, and nginx edge routing in a single image.
-          - image: proxy
-            file: infra/docker/proxy/Dockerfile
-            target: proxy
-            title: Parcelis Proxy
-            description: Nginx reverse proxy for the Parcelis Docker Compose stack.
-    steps:
+  build_apps_amd64:
+    runs-on: ubuntu-24.04
+    env: &apps
+      IMAGE: parcelis/apps
+      DOCKERFILE: Dockerfile.app
+      TARGET: app
+      IMAGE_TITLE: Parcelis Apps
+      IMAGE_DESCRIPTION: Parcelis application and API service for the Parcelis Docker Compose stack.
+    outputs: &artifact_output
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps: &build_steps
       - uses: actions/checkout@v7
 
       - uses: docker/setup-buildx-action@v4.4.1
@@ -56,37 +32,114 @@ jobs:
             type=ref,event=tag,pattern={{version}}
             type=raw,value=latest
           labels: |
-            org.opencontainers.image.title=${{ matrix.title }}
-            org.opencontainers.image.description=${{ matrix.description }}
+            org.opencontainers.image.title=${{ env.IMAGE_TITLE }}
+            org.opencontainers.image.description=${{ env.IMAGE_DESCRIPTION }}
 
       - uses: docker/build-push-action@v7
         with:
           context: .
-          file: ${{ matrix.file }}
-          target: ${{ matrix.target }}
-          platforms: linux/${{ matrix.arch }}
-          outputs: type=oci,dest=${{ runner.temp }}/${{ matrix.arch }}.tar
+          file: ${{ env.DOCKERFILE }}
+          target: ${{ env.TARGET }}
+          platforms: linux/${{ runner.arch == 'ARM64' && 'arm64' || 'amd64' }}
+          outputs: type=oci,dest=${{ runner.temp }}/image.tar
           provenance: mode=min
           labels: ${{ steps.meta.outputs.labels }}
 
       - uses: actions/upload-artifact@v7.0.2
+        id: upload
         with:
-          name: image-${{ matrix.image }}-${{ matrix.arch }}
-          path: ${{ runner.temp }}/${{ matrix.arch }}.tar
+          name: image-${{ github.job }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/image.tar
           compression-level: 0
           if-no-files-found: error
-          overwrite: true
+
+  build_apps_arm64:
+    runs-on: ubuntu-24.04-arm
+    env: *apps
+    outputs: *artifact_output
+    steps: *build_steps
+
+  build_worker_amd64:
+    runs-on: ubuntu-24.04
+    env: &worker
+      IMAGE: parcelis/worker
+      DOCKERFILE: Dockerfile.app
+      TARGET: worker
+      IMAGE_TITLE: Parcelis Worker
+      IMAGE_DESCRIPTION: Parcelis background job worker for the Parcelis Docker Compose stack.
+    outputs: *artifact_output
+    steps: *build_steps
+
+  build_worker_arm64:
+    runs-on: ubuntu-24.04-arm
+    env: *worker
+    outputs: *artifact_output
+    steps: *build_steps
+
+  build_parcelis_amd64:
+    runs-on: ubuntu-24.04
+    env: &parcelis
+      IMAGE: parcelis/parcelis
+      DOCKERFILE: Dockerfile.app
+      TARGET: single-image
+      IMAGE_TITLE: Parcelis Single Image
+      IMAGE_DESCRIPTION: Parcelis web app, API, worker, and nginx edge routing in a single image.
+    outputs: *artifact_output
+    steps: *build_steps
+
+  build_parcelis_arm64:
+    runs-on: ubuntu-24.04-arm
+    env: *parcelis
+    outputs: *artifact_output
+    steps: *build_steps
+
+  build_proxy_amd64:
+    runs-on: ubuntu-24.04
+    env: &proxy
+      IMAGE: parcelis/proxy
+      DOCKERFILE: infra/docker/proxy/Dockerfile
+      TARGET: proxy
+      IMAGE_TITLE: Parcelis Proxy
+      IMAGE_DESCRIPTION: Nginx reverse proxy for the Parcelis Docker Compose stack.
+    outputs: *artifact_output
+    steps: *build_steps
+
+  build_proxy_arm64:
+    runs-on: ubuntu-24.04-arm
+    env: *proxy
+    outputs: *artifact_output
+    steps: *build_steps
 
   publish:
-    needs: build
+    needs:
+      - build_apps_amd64
+      - build_apps_arm64
+      - build_worker_amd64
+      - build_worker_arm64
+      - build_parcelis_amd64
+      - build_parcelis_arm64
+      - build_proxy_amd64
+      - build_proxy_arm64
     runs-on: ubuntu-24.04
     env:
       IMAGE: parcelis/${{ matrix.image }}
+      AMD64_ARTIFACT_ID: ${{ needs[format('build_{0}_amd64', matrix.image)].outputs.artifact_id }}
+      ARM64_ARTIFACT_ID: ${{ needs[format('build_{0}_arm64', matrix.image)].outputs.artifact_id }}
     strategy:
       fail-fast: false
       matrix:
-        image: *images
+        image: [apps, worker, parcelis, proxy]
     steps:
+      - name: Require both build artifact IDs
+        run: |
+          if [[ ! "$AMD64_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ||
+                ! "$ARM64_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ||
+                "$AMD64_ARTIFACT_ID" == "$ARM64_ARTIFACT_ID" ]]; then
+            echo "Expected two distinct build artifact IDs." >&2
+            exit 1
+          fi
+        shell: bash
+
       - uses: docker/setup-buildx-action@v4.4.1
 
       - uses: docker/metadata-action@v6
@@ -95,11 +148,17 @@ jobs:
           images: ${{ env.IMAGE }}
           tags: *release_tags
 
-      - uses: actions/download-artifact@v8.0.2
+      - name: Download AMD64 build
+        uses: actions/download-artifact@v8.0.2
         with:
-          pattern: image-${{ matrix.image }}-*
-          path: ${{ runner.temp }}/images
-          merge-multiple: true
+          artifact-ids: ${{ env.AMD64_ARTIFACT_ID }}
+          path: ${{ runner.temp }}/images/amd64
+
+      - name: Download ARM64 build
+        uses: actions/download-artifact@v8.0.2
+        with:
+          artifact-ids: ${{ env.ARM64_ARTIFACT_ID }}
+          path: ${{ runner.temp }}/images/arm64
 
       - name: Install Skopeo
         run: |
@@ -123,7 +182,7 @@ jobs:
 
           image_refs=()
           for arch in amd64 arm64; do
-            archive="$RUNNER_TEMP/images/$arch.tar"
+            archive="$RUNNER_TEMP/images/$arch/image.tar"
             digest=$(tar -xOf "$archive" index.json |
               jq -er '.manifests | select(length == 1) | .[0].digest | select(test("^sha256:[a-f0-9]{64}$"))')
             skopeo copy --all --preserve-digests \
