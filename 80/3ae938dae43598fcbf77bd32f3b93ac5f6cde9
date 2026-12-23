@@ -1,0 +1,21 @@
+scripts/docker-publish.test.mjs
+  s_17a63772171232::t_a15aaf63f03cf8 16-24,32-33,37
+scripts/docker-hub-description.test.mjs
+  s_17a63772171232::t_137f18095c12de 86-91,99,111-112,114-115,117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "803ae938dae43598fcbf77bd32f3b93ac5f6cde9",
+  "prompts": {},
+  "sessions": {
+    "s_17a63772171232": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "b5c521c4-b798-4b61-883a-1d6b7b685aa4",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
