@@ -53,13 +53,19 @@ bundled_minio=false
 [ "${REDIS_HOST+x}${REDIS_URL+x}" != "" ] || bundled_redis=true
 [ "${S3_ENDPOINT+x}" = x ] || bundled_minio=true
 
-bundled=false
+legacy_import=/data/.parcelis-legacy-import
+if [ "${PARCELIS_REQUIRE_LEGACY_IMPORT:-false}" = true ]; then
+  "$bundled_postgres" && "$bundled_redis" && "$bundled_minio" \
+    || fail "A bundled legacy import requires bundled PostgreSQL, Redis, and MinIO."
+  [ -d "$legacy_import" ] || fail "Complete the legacy volume import before starting Parcelis."
+fi
+
 if "$bundled_postgres" || "$bundled_redis" || "$bundled_minio"; then
-  bundled=true
   awk '$5 == "/data" { found = 1 } END { exit !found }' /proc/self/mountinfo \
     || fail "Mount a persistent volume at /data to use bundled services."
   exec 9>/data/.parcelis.lock
   flock -n 9 || fail "Another Parcelis container is using /data."
+  [ ! -e /data/.parcelis-import-pending ] || fail "The legacy volume import is incomplete."
   mkdir -p /data/secrets
   NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-$(persistent_secret nextauth -base64)}"
   EMAIL_SETTINGS_ENCRYPTION_KEY="${EMAIL_SETTINGS_ENCRYPTION_KEY:-$(persistent_secret email -base64)}"
@@ -71,8 +77,17 @@ if "$bundled_postgres" || "$bundled_redis" || "$bundled_minio"; then
 fi
 
 if "$bundled_postgres"; then
-  postgres_password=$(persistent_secret postgres -hex)
+  postgres_user=parcelis
+  postgres_database=postgres
+  if [ -d "$legacy_import" ]; then
+    postgres_user=$(cat "$legacy_import/postgres-user")
+    postgres_database=$(cat "$legacy_import/postgres-database")
+    postgres_password="${POSTGRES_PASSWORD:?Keep the legacy POSTGRES_PASSWORD for bundled PostgreSQL.}"
+  else
+    postgres_password=$(persistent_secret postgres -hex)
+  fi
   if [ ! -d /data/postgres ]; then
+    [ ! -d "$legacy_import" ] || fail "The imported PostgreSQL directory is missing."
     postgres_init=$(mktemp -d /data/.postgres.XXXXXX)
     chown postgres:postgres "$postgres_init"
     printf '%s\n' "$postgres_password" > /run/parcelis/postgres-password
@@ -83,13 +98,19 @@ if "$bundled_postgres"; then
     mv "$postgres_init" /data/postgres
   fi
   [ "$(cat /data/postgres/PG_VERSION)" = 18 ] || fail "Bundled PostgreSQL requires a PostgreSQL 18 data directory."
-  export DATABASE_URL="postgresql://parcelis:$postgres_password@127.0.0.1:5432/postgres?schema=public"
+  DATABASE_URL=$(PGUSER="$postgres_user" PGDATABASE="$postgres_database" PGPASSWORD="$postgres_password" node -e '
+    const { PGUSER, PGDATABASE, PGPASSWORD } = process.env;
+    const encode = encodeURIComponent;
+    process.stdout.write(`postgresql://${encode(PGUSER)}:${encode(PGPASSWORD)}@127.0.0.1:5432/${encode(PGDATABASE)}?schema=public`);
+  ')
+  export DATABASE_URL
   enable_program postgres
 else
   [ -n "$DATABASE_URL" ] || fail "DATABASE_URL is empty."
 fi
 
 if "$bundled_redis"; then
+  [ ! -d "$legacy_import" ] || [ -d /data/redis ] || fail "The imported Redis directory is missing."
   mkdir -p /data/redis
   chown redis:redis /data/redis
   export REDIS_HOST=127.0.0.1 REDIS_PORT=6379
@@ -108,6 +129,7 @@ else
 fi
 
 if "$bundled_minio"; then
+  [ ! -d "$legacy_import" ] || [ -d /data/minio ] || fail "The imported MinIO directory is missing."
   mkdir -p /data/minio
   chown minio:minio /data/minio
   export MINIO_ROOT_USER=parcelis-minio
@@ -116,8 +138,17 @@ if "$bundled_minio"; then
   export S3_ACCESS_KEY_ID="$MINIO_ROOT_USER" S3_SECRET_ACCESS_KEY="$MINIO_ROOT_PASSWORD"
   export S3_ENDPOINT=http://127.0.0.1:9000
   export S3_PUBLIC_ENDPOINT="${S3_PUBLIC_ENDPOINT:-$WEB_ORIGIN}"
-  export S3_BUCKET="${S3_BUCKET:-parcelis-images}"
-  export MINIO_ASSETS_BUCKET="${MINIO_ASSETS_BUCKET:-parcelis-assets}"
+  if [ -d "$legacy_import" ]; then
+    private_bucket=$(cat "$legacy_import/private-bucket")
+    public_bucket=$(cat "$legacy_import/public-bucket")
+    [ "${S3_BUCKET:-$private_bucket}" = "$private_bucket" ] &&
+      [ "${MINIO_ASSETS_BUCKET:-$public_bucket}" = "$public_bucket" ] \
+      || fail "MinIO bucket settings must match the legacy private and public buckets."
+    export S3_BUCKET="$private_bucket" MINIO_ASSETS_BUCKET="$public_bucket"
+  else
+    export S3_BUCKET="${S3_BUCKET:-parcelis-images}"
+    export MINIO_ASSETS_BUCKET="${MINIO_ASSETS_BUCKET:-parcelis-assets}"
+  fi
   [ "$S3_BUCKET" != "$MINIO_ASSETS_BUCKET" ] || fail "The private and public asset buckets must be different."
   for bucket in "$S3_BUCKET" "$MINIO_ASSETS_BUCKET"; do
     printf '%s\n' "$bucket" | awk 'NR != 1 || !/^parcelis-[a-z0-9-]*[a-z0-9]$/ || length > 63 { exit 1 }' \
@@ -139,7 +170,7 @@ else
   [ -n "$S3_ENDPOINT" ] || fail "S3_ENDPOINT is empty."
 fi
 
-run_worker="${PARCELIS_RUN_WORKER:-$bundled}"
+run_worker="${PARCELIS_RUN_WORKER:-true}"
 case "$run_worker" in
   true) enable_program worker ;;
   false) ;;
@@ -159,20 +190,38 @@ trap 'exit 0' TERM INT
 
 wait_for Supervisor supervisorctl pid
 if "$bundled_postgres"; then
-  wait_for PostgreSQL pg_isready -h 127.0.0.1 -U parcelis
+  wait_for PostgreSQL pg_isready -h 127.0.0.1 -U "$postgres_user" -d "$postgres_database"
+  if [ -d "$legacy_import" ]; then
+    migrated=$(PGPASSWORD="$postgres_password" psql -XAtw -h 127.0.0.1 \
+      -U "$postgres_user" -d "$postgres_database" -c "SELECT to_regclass('public._prisma_migrations') IS NOT NULL") \
+      && [ "$migrated" = t ] || fail "Could not verify the Parcelis schema in the imported PostgreSQL database."
+  fi
 fi
-pnpm --filter @parcelis/db exec prisma migrate deploy --schema prisma/schema.prisma
 if "$bundled_redis"; then
   wait_for Redis env REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping
 fi
 if "$bundled_minio"; then
   wait_for MinIO wget -q -O /dev/null "$S3_ENDPOINT/minio/health/ready"
   export MC_HOST_parcelis="http://$MINIO_ROOT_USER:$MINIO_ROOT_PASSWORD@127.0.0.1:9000"
-  mc mb --ignore-existing "parcelis/$S3_BUCKET" "parcelis/$MINIO_ASSETS_BUCKET"
-  mc anonymous set none "parcelis/$S3_BUCKET"
+  if [ -d "$legacy_import" ]; then
+    private_policy=$(mc --json anonymous get "parcelis/$S3_BUCKET")
+    public_policy=$(mc --json anonymous get "parcelis/$MINIO_ASSETS_BUCKET")
+    node -e '
+      const [privateBucket, publicBucket] = process.argv.slice(1).map((policy) => JSON.parse(policy));
+      if (privateBucket.permission !== "private" || privateBucket.anonymous ||
+          publicBucket.permission !== "download") process.exit(1);
+    ' "$private_policy" "$public_policy" \
+      || fail "The imported MinIO buckets do not have the expected anonymous access policies."
+  else
+    mc mb --ignore-existing "parcelis/$S3_BUCKET" "parcelis/$MINIO_ASSETS_BUCKET"
+    mc anonymous set none "parcelis/$S3_BUCKET"
+    mc anonymous set download "parcelis/$MINIO_ASSETS_BUCKET"
+  fi
   mc cp --recursive /usr/local/share/parcelis/assets/ "parcelis/$MINIO_ASSETS_BUCKET/"
-  mc anonymous set download "parcelis/$MINIO_ASSETS_BUCKET"
   unset MC_HOST_parcelis
+fi
+if "$bundled_postgres"; then
+  pnpm --filter @parcelis/db exec prisma migrate deploy --schema prisma/schema.prisma
 fi
 
 supervisorctl start api web nginx

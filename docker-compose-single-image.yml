@@ -1,19 +1,18 @@
 name: parcelis-single-image
-# Upgrading from the legacy single-image stack with separate postgres18-data,
-# minio-data, and redis-data volumes:
-# 1) copy service data into parcelis-data before first startup, for example:
-#    docker run --rm \
-#      -v postgres18-data:/from-postgres \
-#      -v minio-data:/from-minio \
-#      -v redis-data:/from-redis \
-#      -v parcelis-data:/to \
-#      alpine sh -euxc 'mkdir -p /to/postgres /to/minio /to/redis && cp -a /from-postgres/. /to/postgres/ && cp -a /from-minio/. /to/minio/ && cp -a /from-redis/. /to/redis/'
-# 2) keep NEXTAUTH_SECRET, EMAIL_SETTINGS_ENCRYPTION_KEY, and WEBHOOK_ENDPOINT_ENCRYPTION_KEY
-#    set to their existing values in .env.single-image so existing encrypted
-#    data and sessions remain readable.
-# If you prefer external PostgreSQL/Redis/S3 instead of bundled services, set
-# DATABASE_URL, REDIS_URL (or REDIS_HOST/REDIS_PORT), and S3_ENDPOINT in
-# .env.single-image and keep those external services running.
+# For a legacy bundled cutover, save the old Compose file, take backups, and
+# stop traffic and any writers outside the legacy Compose project.
+# Set PARCELIS_REQUIRE_LEGACY_IMPORT=true in .env.single-image and keep the old
+# POSTGRES_PASSWORD, NEXTAUTH_SECRET, EMAIL_SETTINGS_ENCRYPTION_KEY, and
+# WEBHOOK_ENDPOINT_ENCRYPTION_KEY. Pull or build the new image before importing:
+#   node scripts/import-single-image.mjs --env-file .env.production -f docker-compose-legacy.yml \
+#     -- -f docker-compose-single-image.yml
+# Pass -p or --project-name on each side as used for that deployment. The
+# importer stops the legacy project and resolves and verifies the volume copy.
+# Keep the old stack stopped and verify data and job delivery before restoring traffic.
+#
+# For external PostgreSQL/Redis/S3, configure DATABASE_URL, REDIS_URL (or
+# REDIS_HOST/REDIS_PORT), and S3_ENDPOINT in .env.single-image. Apply Prisma
+# migrations to external PostgreSQL separately. The worker starts by default.
 
 services:
   app-service:
