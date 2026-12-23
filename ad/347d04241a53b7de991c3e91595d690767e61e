@@ -1,0 +1,41 @@
+infra/docker/single-image/entrypoint.sh
+  s_5436b0a8fb6c12::t_9246b23c565869 47,71,103,119,139,178-182,189-190,193
+scripts/import-single-image.mjs
+  s_5436b0a8fb6c12::t_429d6e675f97da 88-90,104-106
+scripts/import-single-image.test.mjs
+  s_5436b0a8fb6c12::t_429d6e675f97da 37,41,68-82
+  s_5436b0a8fb6c12::t_a78d08fcc2d84e 83
+infra/docker/single-image/programs/minio.conf
+  s_5436b0a8fb6c12::t_9246b23c565869 2
+infra/docker/single-image/program-env.py
+  s_5436b0a8fb6c12::t_9246b23c565869 1-32
+Dockerfile.app
+  s_5436b0a8fb6c12::t_9246b23c565869 143-144,156
+infra/docker/single-image/supervisord.conf
+  s_5436b0a8fb6c12::t_9246b23c565869 23,38
+docker-compose-single-image.yml
+  s_5436b0a8fb6c12::t_429d6e675f97da 6-12,17-24,26-31
+.env.single-image.example
+  s_5436b0a8fb6c12::t_429d6e675f97da 10-11,14-19
+  s_5436b0a8fb6c12::t_4ffb91c5dc74e2 20
+infra/docker/single-image/programs/worker.conf
+  s_5436b0a8fb6c12::t_9246b23c565869 2
+ARCHITECTURE.md
+  s_5436b0a8fb6c12::t_dd8205ed317ff1 347
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad347d04241a53b7de991c3e91595d690767e61e",
+  "prompts": {},
+  "sessions": {
+    "s_5436b0a8fb6c12": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a11d-c7fa-70a1-8c0a-5edf006f85c1",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
