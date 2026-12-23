@@ -36,6 +36,8 @@ Parcelis (PAR-suhl-iss) is an open-source property management platform for landl
 
 <br/>
 
+The `parcelis/parcelis` image can run the full stack on port 3000 with a named volume mounted at `/data`. For [single-container Compose](docker-compose-single-image.yml), copy [`.env.single-image.example`](.env.single-image.example) to `.env.single-image` and fill in your public URL and SMTP settings. If you are upgrading from the older single-image stack with separate `postgres18-data` and `minio-data` volumes, follow the migration notes in [docker-compose-single-image.yml](docker-compose-single-image.yml) and keep your existing `NEXTAUTH_SECRET`, `EMAIL_SETTINGS_ENCRYPTION_KEY`, and `WEBHOOK_ENDPOINT_ENCRYPTION_KEY` values. See [Deploy with Single-Container Compose](https://docs.parcelis.dev/docs/deploy-with-docker-compose-single-image) for first-run setup.
+
 PostgreSQL 18 is the database target for development and deployment. Existing PostgreSQL 16 data must be migrated before starting the updated Compose stack; follow the [PostgreSQL upgrade guide](https://github.com/parcelis/parcelis-docs/blob/main/docusaurus-site/docs/Deployment/upgrade-postgresql.md). The migration retains the original database volume and restores into a separate PostgreSQL 18 volume.
 
 For coordinated backups of the database and uploads, see the [backup and recovery runbook](https://github.com/parcelis/parcelis-docs/blob/69b498fb2e5af634bb76663b819c863956bf10a9/docusaurus-site/docs/Deployment/backup-and-recovery.md). Run the disposable exercise with `node --test scripts/recovery.integration.mjs` after installing workspace dependencies.
