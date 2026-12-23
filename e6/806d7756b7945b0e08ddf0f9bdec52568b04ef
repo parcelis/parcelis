@@ -1,0 +1,21 @@
+.env.single-image.example
+  s_17a63772171232::t_e36fac0360bbca 1-22
+docker-compose-single-image.yml
+  s_17a63772171232::t_4a81840a51f0ec 2-16,20-23,26-29,32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e6806d7756b7945b0e08ddf0f9bdec52568b04ef",
+  "prompts": {},
+  "sessions": {
+    "s_17a63772171232": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "b5c521c4-b798-4b61-883a-1d6b7b685aa4",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}

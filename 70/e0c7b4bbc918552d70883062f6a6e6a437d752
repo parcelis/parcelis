@@ -1,0 +1,27 @@
+.github/workflows/publish-docker-images.yml
+  s_81b0819c432d2a::t_d1c927424dad34 86
+.gitignore
+  s_81b0819c432d2a::t_099ff44ce4b631 11
+ARCHITECTURE.md
+  s_81b0819c432d2a::t_e3a7cd71d20c76 343,347
+CONTRIBUTING.md
+  s_81b0819c432d2a::t_23da8a4e17df7d 523,526,566,569-572
+DEPENDENCIES.md
+  s_81b0819c432d2a::t_16ee0c263461bf 62,120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70e0c7b4bbc918552d70883062f6a6e6a437d752",
+  "prompts": {},
+  "sessions": {
+    "s_81b0819c432d2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29fda-d850-7ce3-8c0a-05ff2a77528c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
