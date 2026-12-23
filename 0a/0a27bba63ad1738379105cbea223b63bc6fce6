@@ -1,0 +1,31 @@
+infra/docker/single-image/entrypoint.sh
+  s_17a63772171232::t_c0418e9aa7a504 1-182
+infra/docker/single-image/nginx.conf
+  s_17a63772171232::t_8010b452601ed5 59-60
+infra/docker/single-image/programs/minio.conf
+  s_17a63772171232::t_fd3357bffa77b4 1-12
+infra/docker/single-image/programs/postgres.conf
+  s_17a63772171232::t_093045f472ea85 1-12
+infra/docker/single-image/programs/redis.conf
+  s_17a63772171232::t_54a2b88dd3b6ee 1-12
+infra/docker/single-image/programs/worker.conf
+  s_17a63772171232::t_aab2944b61e1a3 1-12
+infra/docker/single-image/supervisord.conf
+  s_17a63772171232::t_dc936973fa48b7 6-18,20-21,36-37,48-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a0a27bba63ad1738379105cbea223b63bc6fce6",
+  "prompts": {},
+  "sessions": {
+    "s_17a63772171232": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "b5c521c4-b798-4b61-883a-1d6b7b685aa4",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
