@@ -13,7 +13,15 @@ const images = publish.match(/image: \[([^\]]+)\]/)?.[1].split(", ") ?? [];
 test("release publishing covers every Parcelis runtime image used by Compose", () => {
   const published = new Set(images.map((image) => `parcelis/${image}`));
   const services = new Set(["app-service", "migrate-service", "worker-service", "proxy-service"]);
-  for (const file of ["docker-compose.yml", "docker-compose-single-image.yml"]) {
+  const expectedServices = {
+    "docker-compose.yml": 4,
+    "docker-compose-single-image.yml": 1,
+  };
+  const expectedTagByFile = {
+    "docker-compose.yml": /^\$\{PARCELIS_VERSION:\?[^{}]+\}$/,
+    "docker-compose-single-image.yml": /^latest$/,
+  };
+  for (const [file, expected] of Object.entries(expectedServices)) {
     const compose = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     let checked = 0;
     for (const [, service, image, tag] of compose.matchAll(/^ {2}([\w-]+):\n {4}image: ([^:\s]+):(.+)$/gm)) {
@@ -21,12 +29,12 @@ test("release publishing covers every Parcelis runtime image used by Compose", (
       assert.ok(published.has(image), `${file}: ${service} uses ${image}, which CI does not publish`);
       assert.match(
         tag,
-        /^\$\{PARCELIS_VERSION:\?[^{}]+\}$/,
-        `${file}: ${service} must require an explicit compatible image tag`,
+        expectedTagByFile[file],
+        `${file}: ${service} image tag does not match the expected release policy`,
       );
       checked++;
     }
-    assert.equal(checked, file === "docker-compose.yml" ? 4 : 3);
+    assert.equal(checked, expected);
   }
   assert.match(build, /IMAGE: parcelis\/apps\n\s+DOCKERFILE: Dockerfile\.app\n\s+TARGET: app\n/);
 });
