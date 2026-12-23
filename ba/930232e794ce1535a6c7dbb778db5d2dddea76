@@ -1,0 +1,21 @@
+README.md
+  s_17a63772171232::t_1956eb4781e2f2 39-40
+infra/docker/hub/parcelis-single.md
+  s_17a63772171232::t_5fa65b2d89ae9a 9,11-13,15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba930232e794ce1535a6c7dbb778db5d2dddea76",
+  "prompts": {},
+  "sessions": {
+    "s_17a63772171232": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "b5c521c4-b798-4b61-883a-1d6b7b685aa4",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
