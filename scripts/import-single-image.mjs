@@ -85,8 +85,10 @@ export function importVolumes(args, executeDocker = docker) {
     throw new Error("Set POSTGRES_PASSWORD in the new environment to the legacy PostgreSQL password.");
   }
   const bucketPattern = /^parcelis-[a-z0-9-]*[a-z0-9]$/;
+  if (![privateBucket, publicBucket].every((bucket) => bucket && bucket.length <= 63 && bucketPattern.test(bucket))) {
+    throw new Error("Bundled MinIO requires parcelis- bucket names. Migrate legacy buckets before importing.");
+  }
   if (
-    ![privateBucket, publicBucket].every((bucket) => bucket && bucket.length <= 63 && bucketPattern.test(bucket)) ||
     privateBucket === publicBucket ||
     (environment.S3_BUCKET && environment.S3_BUCKET !== privateBucket) ||
     (environment.MINIO_ASSETS_BUCKET && environment.MINIO_ASSETS_BUCKET !== publicBucket)
@@ -98,6 +100,9 @@ export function importVolumes(args, executeDocker = docker) {
     ["DATABASE_URL", "REDIS_URL", "REDIS_HOST", "S3_ENDPOINT"].some((key) => key in environment)
   ) {
     throw new Error("Set PARCELIS_REQUIRE_LEGACY_IMPORT=true and use all three bundled data services.");
+  }
+  if (environment.PARCELIS_RUN_WORKER === "true") {
+    throw new Error("Set PARCELIS_RUN_WORKER=false or leave it unset until you accept the cutover.");
   }
 
   executeDocker(["volume", "inspect", ...Object.values(sources)]);

@@ -3,16 +3,32 @@ name: parcelis-single-image
 # stop traffic and any writers outside the legacy Compose project.
 # Set PARCELIS_REQUIRE_LEGACY_IMPORT=true in .env.single-image and keep the old
 # POSTGRES_PASSWORD, NEXTAUTH_SECRET, EMAIL_SETTINGS_ENCRYPTION_KEY, and
-# WEBHOOK_ENDPOINT_ENCRYPTION_KEY. Pull or build the new image before importing:
+# WEBHOOK_ENDPOINT_ENCRYPTION_KEY. Both MinIO bucket names must start with
+# parcelis-, use lowercase letters, digits, or hyphens, and end in a letter or
+# digit (63 characters maximum). The importer rejects names such as photos-prod
+# before stopping the legacy stack. Before importing, copy objects into
+# compliant buckets, preserve object keys and each bucket's access policy,
+# and update and verify the legacy bucket settings.
+# Pull or build the new image before importing:
 #   node scripts/import-single-image.mjs --env-file .env.production -f docker-compose-legacy.yml \
 #     -- -f docker-compose-single-image.yml
 # Pass -p or --project-name on each side as used for that deployment. The
 # importer stops the legacy project and resolves and verifies the volume copy.
-# Keep the old stack stopped and verify data and job delivery before restoring traffic.
+# If import fails, check the legacy project with docker compose ps -a using the
+# legacy options above. Keep the destination stopped and restart the legacy
+# stack from its original volumes, or retry with a verified empty destination.
+# The destination's .parcelis-import-pending marker indicates an incomplete copy.
+# Keep traffic blocked and verify data with the worker paused (the default for
+# imported volumes). After accepting the cutover, set PARCELIS_RUN_WORKER=true,
+# recreate app-service, and verify job delivery before restoring traffic.
+# Once the new worker runs, restarting the legacy stack can replay deliveries.
 #
-# For external PostgreSQL/Redis/S3, configure DATABASE_URL, REDIS_URL (or
-# REDIS_HOST/REDIS_PORT), and S3_ENDPOINT in .env.single-image. Apply Prisma
-# migrations to external PostgreSQL separately. The worker starts by default.
+# Set external services in .env.single-image. For PostgreSQL, set DATABASE_URL
+# and apply Prisma migrations separately. For Redis, set a password-bearing
+# REDIS_URL or set REDIS_HOST and REDIS_PASSWORD (REDIS_PORT defaults to 6379).
+# For S3, set S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, and S3_BUCKET.
+# Set S3_PUBLIC_ENDPOINT to a browser-accessible URL if browsers cannot reach
+# S3_ENDPOINT.
 
 services:
   app-service:

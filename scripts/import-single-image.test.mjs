@@ -34,11 +34,11 @@ const replacement = {
   volumes: { "parcelis-data": { name: "replacement_parcelis-data" } },
 };
 
-function dockerFixture({ writer, destination = replacement } = {}) {
+function dockerFixture({ writer, destination = replacement, source = legacy } = {}) {
   const calls = [];
   const docker = (command) => {
     calls.push(command);
-    if (command.includes("config")) return JSON.stringify(command.includes("legacy") ? legacy : destination);
+    if (command.includes("config")) return JSON.stringify(command.includes("legacy") ? source : destination);
     return command[0] === "ps" && command.includes(`volume=${writer}`) ? "running-container\n" : "";
   };
   return { docker, calls };
@@ -63,6 +63,22 @@ test("the import stops the legacy project and copies the resolved named volumes"
   assert.ok(copy.includes("type=volume,source=separate-minio-volume,target=/from/minio,readonly"));
   assert.ok(copy.includes("type=volume,source=replacement_parcelis-data,target=/data,volume-nocopy"));
   assert.deepEqual(copy.slice(-4), ["legacy_user", "legacy_db", "parcelis-assets", "parcelis-public"]);
+});
+
+test("the import rejects unsupported legacy bucket names before stopping the source", () => {
+  const source = structuredClone(legacy);
+  source.services["minio-init-service"].environment.MINIO_BUCKET = "photos-prod";
+  const { docker, calls } = dockerFixture({ source });
+  assert.throws(() => importVolumes(args, docker), /Migrate legacy buckets before importing/);
+  assert.equal(calls.length, 2);
+});
+
+test("the import rejects an enabled destination worker before stopping the source", () => {
+  const destination = structuredClone(replacement);
+  destination.services["app-service"].environment.PARCELIS_RUN_WORKER = "true";
+  const { docker, calls } = dockerFixture({ destination });
+  assert.throws(() => importVolumes(args, docker), /until you accept the cutover/);
+  assert.equal(calls.length, 2);
 });
 
 test("the import refuses to copy while another container uses a source volume", () => {

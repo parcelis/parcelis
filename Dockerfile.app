@@ -140,7 +140,8 @@ FROM parcelis/minio-init:final AS minio-client
 
 FROM runtime-base AS single-image
 RUN apk add --no-cache flock nginx postgresql18 redis su-exec \
-  && addgroup -S minio && adduser -S -D -H -G minio minio
+  && addgroup -S minio && adduser -S -D -H -G minio minio \
+  && addgroup -S parcelis-worker && adduser -S -D -H -G parcelis-worker parcelis-worker
 COPY --from=minio-server /usr/bin/minio /usr/local/bin/minio
 COPY --from=minio-client /usr/bin/mc /usr/local/bin/mc
 COPY infra/minio/assets /usr/local/share/parcelis/assets
@@ -152,6 +153,7 @@ ENV API_INTERNAL_URL=http://127.0.0.1:${API_INTERNAL_PORT}
 COPY infra/docker/single-image/nginx.conf /etc/nginx/http.d/default.conf
 COPY infra/docker/single-image/supervisord.conf /etc/supervisord.conf
 COPY infra/docker/single-image/programs/ /etc/parcelis/programs/
+COPY infra/docker/single-image/program-env.py /etc/parcelis/program-env.py
 COPY --chmod=755 infra/docker/single-image/entrypoint.sh /usr/local/bin/parcelis-entrypoint
 RUN sed -i "s/__API_INTERNAL_PORT__/${API_INTERNAL_PORT}/g" \
   /etc/nginx/http.d/default.conf /etc/supervisord.conf

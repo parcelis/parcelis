@@ -44,6 +44,7 @@ umask 077
 mkdir -p /run/parcelis/programs
 chmod 711 /run/parcelis
 rm -f /run/parcelis/programs/*.conf
+rm -f /run/parcelis/*.env.json
 : > /run/parcelis/storage.conf
 
 bundled_postgres=false
@@ -67,6 +68,7 @@ if "$bundled_postgres" || "$bundled_redis" || "$bundled_minio"; then
   flock -n 9 || fail "Another Parcelis container is using /data."
   [ ! -e /data/.parcelis-import-pending ] || fail "The legacy volume import is incomplete."
   mkdir -p /data/secrets
+  chmod 700 /data/secrets
   NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-$(persistent_secret nextauth -base64)}"
   EMAIL_SETTINGS_ENCRYPTION_KEY="${EMAIL_SETTINGS_ENCRYPTION_KEY:-$(persistent_secret email -base64)}"
   WEBHOOK_ENDPOINT_ENCRYPTION_KEY="${WEBHOOK_ENDPOINT_ENCRYPTION_KEY:-$(persistent_secret webhook -base64)}"
@@ -98,6 +100,7 @@ if "$bundled_postgres"; then
     mv "$postgres_init" /data/postgres
   fi
   [ "$(cat /data/postgres/PG_VERSION)" = 18 ] || fail "Bundled PostgreSQL requires a PostgreSQL 18 data directory."
+  chmod 700 /data/postgres
   DATABASE_URL=$(PGUSER="$postgres_user" PGDATABASE="$postgres_database" PGPASSWORD="$postgres_password" node -e '
     const { PGUSER, PGDATABASE, PGPASSWORD } = process.env;
     const encode = encodeURIComponent;
@@ -113,6 +116,7 @@ if "$bundled_redis"; then
   [ ! -d "$legacy_import" ] || [ -d /data/redis ] || fail "The imported Redis directory is missing."
   mkdir -p /data/redis
   chown redis:redis /data/redis
+  chmod 700 /data/redis
   export REDIS_HOST=127.0.0.1 REDIS_PORT=6379
   REDIS_PASSWORD=$(persistent_secret redis -hex)
   export REDIS_PASSWORD
@@ -132,6 +136,7 @@ if "$bundled_minio"; then
   [ ! -d "$legacy_import" ] || [ -d /data/minio ] || fail "The imported MinIO directory is missing."
   mkdir -p /data/minio
   chown minio:minio /data/minio
+  chmod 700 /data/minio
   export MINIO_ROOT_USER=parcelis-minio
   MINIO_ROOT_PASSWORD=$(persistent_secret minio -hex)
   export MINIO_ROOT_PASSWORD
@@ -170,16 +175,22 @@ else
   [ -n "$S3_ENDPOINT" ] || fail "S3_ENDPOINT is empty."
 fi
 
-run_worker="${PARCELIS_RUN_WORKER:-true}"
+default_run_worker=true
+if [ -d "$legacy_import" ]; then
+  default_run_worker=false
+fi
+run_worker="${PARCELIS_RUN_WORKER:-$default_run_worker}"
 case "$run_worker" in
   true) enable_program worker ;;
   false) ;;
   *) fail "PARCELIS_RUN_WORKER must be true or false." ;;
 esac
 
+# Keep the application environment out of Supervisor and its other children.
+python3 /etc/parcelis/program-env.py save
 # The runtime creates files under the application and nginx directories.
 umask 022
-supervisord -c /etc/supervisord.conf &
+env -i PATH="$PATH" supervisord -c /etc/supervisord.conf &
 supervisor_pid=$!
 shutdown() {
   kill -TERM "$supervisor_pid" 2>/dev/null || true
