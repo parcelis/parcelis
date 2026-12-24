@@ -1,6 +1,6 @@
 import { PrismaClient, PrismaPg, type Prisma } from "@parcelis/db";
-import { getDatabaseConfig } from "./database-config";
-import { registerApiCleanup } from "./runtime-cleanup";
+import { getDatabaseConfig } from "./database-config.mts";
+import { registerApiCleanup } from "./runtime-cleanup.mts";
 
 const databaseGlobal = globalThis as typeof globalThis & { parcelisPrisma?: PrismaClient };
 

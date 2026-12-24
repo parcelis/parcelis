@@ -2,7 +2,7 @@ import NextAuth from "next-auth";
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticationUnavailableMessage } from "@parcelis/schemas";
 import { createNextAuthOptions } from "../../../../modules/nextauth";
-import { getNextAuthConfiguration, NextAuthConfigurationError } from "../../../../modules/nextauth-config";
+import { getNextAuthConfiguration, NextAuthConfigurationError } from "../../../../modules/nextauth-config.mts";
 import { getPrisma } from "../../../../modules/prisma";
 
 export const runtime = "nodejs";

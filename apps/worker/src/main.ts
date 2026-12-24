@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { PrismaClient, PrismaPg } from "@parcelis/db";
 import {
   createQueueRegistry,
@@ -198,3 +199,8 @@ async function shutdown(signal: NodeJS.Signals) {
 // Handle graceful shutdown on SIGINT and SIGTERM signals.
 process.once("SIGINT", () => void shutdown("SIGINT"));
 process.once("SIGTERM", () => void shutdown("SIGTERM"));
+
+const readyFile = process.env.PARCELIS_WORKER_READY_FILE;
+if (readyFile) {
+  await writeFile(readyFile, String(process.pid), { mode: 0o600 });
+}
