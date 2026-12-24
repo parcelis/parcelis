@@ -1,0 +1,52 @@
+apps/api/src/tests/runtime/proxy-config.test.ts
+  s_4b702f18e0ebca::t_86e53786892b6e 6,39
+apps/api/src/modules/service-checks.ts
+  s_4b702f18e0ebca::t_86e53786892b6e 27
+infra/docker/single-image/entrypoint.sh
+  s_4b702f18e0ebca::t_86e53786892b6e 90
+  s_4b702f18e0ebca::t_237e7998ba68a7 43-48,206-212,284,287,289
+infra/docker/single-image/programs/worker.conf
+  s_4b702f18e0ebca::t_237e7998ba68a7 4
+apps/api/src/router/fetch-context.ts
+  s_4b702f18e0ebca::t_86e53786892b6e 3
+apps/api/src/modules/prisma.ts
+  s_4b702f18e0ebca::t_86e53786892b6e 2-3
+apps/api/scripts/server.mjs
+  s_4b702f18e0ebca::t_86e53786892b6e 5-7
+apps/api/src/modules/job-dashboard.ts
+  s_4b702f18e0ebca::t_86e53786892b6e 14
+apps/api/src/modules/nextauth.ts
+  s_4b702f18e0ebca::t_86e53786892b6e 13
+scripts/docker-api-port.test.mjs
+  s_4b702f18e0ebca::t_906284cd0f5c21 74-118
+apps/api/src/status/server.ts
+  s_4b702f18e0ebca::t_86e53786892b6e 6
+ARCHITECTURE.md
+  s_4b702f18e0ebca::t_732e6e9ab1dea7 347
+apps/api/src/app/api/auth/[...nextauth]/route.ts
+  s_4b702f18e0ebca::t_86e53786892b6e 5
+infra/docker/single-image/supervisord.conf
+  s_4b702f18e0ebca::t_237e7998ba68a7 2
+apps/worker/src/main.ts
+  s_4b702f18e0ebca::t_237e7998ba68a7 1,202-206
+apps/api/src/tests/runtime/database-config.test.ts
+  s_4b702f18e0ebca::t_86e53786892b6e 3
+scripts/api-shutdown.test.mjs
+  s_4b702f18e0ebca::t_86e53786892b6e 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f794142f83cf50bbf5edd8d8009250257db1186",
+  "prompts": {},
+  "sessions": {
+    "s_4b702f18e0ebca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a897-64fa-75c0-8aa9-ec7dbdce139d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
