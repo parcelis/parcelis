@@ -79,6 +79,17 @@ if "$bundled_postgres" || "$bundled_redis" || "$bundled_minio"; then
   export WEB_ORIGIN="${WEB_ORIGIN:-http://localhost:3000}"
   export NEXTAUTH_URL="${NEXTAUTH_URL:-$WEB_ORIGIN}"
   export API_TRUST_PROXY_HOPS="${API_TRUST_PROXY_HOPS:-1}"
+else
+  node --input-type=module -e '
+    import { getNextAuthConfiguration } from "/repo/apps/api/src/modules/nextauth-config.ts";
+
+    try {
+      getNextAuthConfiguration();
+    } catch (error) {
+      console.error(`Parcelis: ${error.message} Set it in the environment for the all-external deployment.`);
+      process.exitCode = 1;
+    }
+  '
 fi
 
 if "$bundled_postgres"; then
