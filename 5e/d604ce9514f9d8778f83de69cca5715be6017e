@@ -1,0 +1,30 @@
+scripts/docker-api-port.test.mjs
+  s_7664231e4098fe::t_9638e3efe78af1 2-5,54-72
+  s_7664231e4098fe::t_3abb35a2c3aa89 73
+.env.single-image.example
+  s_7664231e4098fe::t_c514cbe4039252 3-4,30-32
+docker-compose-single-image.yml
+  s_7664231e4098fe::t_c514cbe4039252 39-40
+Dockerfile.app
+  s_7664231e4098fe::t_c514cbe4039252 165
+ARCHITECTURE.md
+  s_7664231e4098fe::t_671085edf21382 347
+infra/docker/single-image/entrypoint.sh
+  s_7664231e4098fe::t_c514cbe4039252 82-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5ed604ce9514f9d8778f83de69cca5715be6017e",
+  "prompts": {},
+  "sessions": {
+    "s_7664231e4098fe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a6a6-193f-7821-8352-e963ca9e66ea",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
