@@ -24,16 +24,21 @@ persistent_secret() {
   cat "$secret_file"
 }
 
+retry_startup_probe() {
+  attempts_left=$1
+  shift
+  until "$@" >/dev/null 2>&1; do
+    kill -0 "$supervisor_pid" 2>/dev/null || fail "Supervisor stopped during startup."
+    [ "$attempts_left" -gt 1 ] || return 1
+    attempts_left=$((attempts_left - 1))
+    sleep 1
+  done
+}
+
 wait_for() {
   service=$1
   shift
-  attempts=0
-  until "$@" >/dev/null 2>&1; do
-    kill -0 "$supervisor_pid" 2>/dev/null || fail "Supervisor stopped during startup."
-    attempts=$((attempts + 1))
-    [ "$attempts" -lt 60 ] || fail "$service did not become ready."
-    sleep 1
-  done
+  retry_startup_probe 60 "$@" || fail "$service did not become ready."
 }
 
 supervisorctl() {
@@ -283,8 +288,9 @@ fi
 
 supervisorctl start api web
 if [ "$run_worker" = true ]; then
-  supervisorctl start worker
-  wait_for Worker worker_ready
+  if ! supervisorctl start worker || ! retry_startup_probe 10 worker_ready; then
+    echo "Parcelis: Worker did not become ready during startup. Starting nginx." >&2
+  fi
 fi
 supervisorctl start nginx
 if "$refresh_storage"; then

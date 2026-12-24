@@ -161,7 +161,7 @@ RUN sed -i "s/__API_INTERNAL_PORT__/${API_INTERNAL_PORT}/g" \
   /etc/nginx/http.d/default.conf /etc/supervisord.conf
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-  CMD supervisorctl -c /etc/supervisord.conf status >/dev/null \
+  CMD supervisorctl -c /etc/supervisord.conf status api web nginx >/dev/null \
     && { [ ! -s /run/parcelis/storage.conf ] || [ -f /run/parcelis/storage-ready ]; } \
     && wget -q -O /dev/null http://127.0.0.1:3000/api/v1/ready \
     && wget -q -O /dev/null http://127.0.0.1:3000/

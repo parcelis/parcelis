@@ -60,9 +60,16 @@ test("single-image health waits for nginx to serve bundled buckets", (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "parcelis-storage-health-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const check = () =>
-    spawnSync("sh", ["-c", `supervisorctl() { :; }\nwget() { :; }\n${healthcheck.replaceAll("/run/parcelis/", "")}`], {
-      cwd,
-    }).status;
+    spawnSync(
+      "sh",
+      [
+        "-c",
+        `supervisorctl() { [ "$*" = "-c /etc/supervisord.conf status api web nginx" ]; }
+wget() { :; }
+${healthcheck.replaceAll("/run/parcelis/", "")}`,
+      ],
+      { cwd },
+    ).status;
 
   writeFileSync(join(cwd, "storage.conf"), "");
   assert.equal(check(), 0, "external storage does not use the nginx gate");
@@ -72,33 +79,40 @@ test("single-image health waits for nginx to serve bundled buckets", (t) => {
   assert.equal(check(), 0, "bundled storage is ready once the gate opens");
 });
 
-test("single-image starts nginx after the enabled worker reports readiness", (t) => {
+test("single-image gives the worker a bounded startup wait before opening nginx", (t) => {
   const entrypoint = readFileSync(new URL("../infra/docker/single-image/entrypoint.sh", import.meta.url), "utf8");
+  const retries = entrypoint.match(/^retry_startup_probe\(\) \{[\s\S]+?^\}/m)?.[0];
   const readiness = entrypoint.match(/^worker_ready\(\) \{[\s\S]+?^\}/m)?.[0];
   const startup = entrypoint.match(/^supervisorctl start api web\n[\s\S]+?^supervisorctl start nginx$/m)?.[0];
+  assert.ok(retries);
   assert.ok(readiness);
   assert.ok(startup);
 
   const cwd = mkdtempSync(join(tmpdir(), "parcelis-worker-ready-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  const check = (runWorker, markerPid) => {
+  const check = (runWorker, markerPid, startStatus = 0) => {
     writeFileSync(join(cwd, "ready"), markerPid);
     return spawnSync(
       "sh",
       [
         "-ec",
         `run_worker=$1
+worker_start_status=$2
+supervisor_pid=$$
 supervisorctl() {
   case "$*" in
     'pid worker') echo 42 ;;
+    'start worker') echo "$*"; return "$worker_start_status" ;;
     *) echo "$*" ;;
   esac
 }
-wait_for() { "$2"; }
+sleep() { echo "retry"; }
+${retries}
 ${readiness.replace("/run/parcelis/worker/ready", "ready")}
 ${startup}`,
         "test-worker-readiness",
         String(runWorker),
+        String(startStatus),
       ],
       { cwd, encoding: "utf8" },
     );
@@ -109,8 +123,14 @@ ${startup}`,
   assert.equal(ready.stdout, "start api web\nstart worker\nstart nginx\n");
 
   const stale = check(true, "41");
-  assert.equal(stale.status, 1);
-  assert.equal(stale.stdout, "start api web\nstart worker\n");
+  assert.equal(stale.status, 0);
+  assert.equal(stale.stdout, `start api web\nstart worker\n${"retry\n".repeat(9)}start nginx\n`);
+  assert.match(stale.stderr, /Worker did not become ready during startup/);
+
+  const failed = check(true, "", 1);
+  assert.equal(failed.status, 0);
+  assert.equal(failed.stdout, "start api web\nstart worker\nstart nginx\n");
+  assert.match(failed.stderr, /Worker did not become ready during startup/);
 
   const disabled = check(false, "");
   assert.equal(disabled.status, 0);
