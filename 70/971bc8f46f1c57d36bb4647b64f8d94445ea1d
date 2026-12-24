@@ -1,0 +1,22 @@
+infra/docker/single-image/entrypoint.sh
+  s_4b702f18e0ebca::t_be5dedc54e7015 50-53,55-58
+  s_4b702f18e0ebca::t_fd8717a500a514 27-28,30,33-34,43-49,54,59-72,311-312
+scripts/docker-api-port.test.mjs
+  s_4b702f18e0ebca::t_953ca9d88f029d 82,84,86,91-117,119,124-125,130-140,142-145,148,150,152-156,158,160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70971bc8f46f1c57d36bb4647b64f8d94445ea1d",
+  "prompts": {},
+  "sessions": {
+    "s_4b702f18e0ebca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a897-64fa-75c0-8aa9-ec7dbdce139d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
