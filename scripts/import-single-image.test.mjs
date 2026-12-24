@@ -73,6 +73,14 @@ test("the import rejects unsupported legacy bucket names before stopping the sou
   assert.equal(calls.length, 2);
 });
 
+test("the import directs PostgreSQL 16 deployments to upgrade before stopping the source", () => {
+  const source = structuredClone(legacy);
+  source.services["postgres-service"].volumes = [mount("database", "/var/lib/postgresql/data")];
+  const { docker, calls } = dockerFixture({ source });
+  assert.throws(() => importVolumes(args, docker), /Upgrade the legacy PostgreSQL cluster to 18/);
+  assert.equal(calls.length, 2);
+});
+
 test("the import rejects an enabled destination worker before stopping the source", () => {
   const destination = structuredClone(replacement);
   destination.services["app-service"].environment.PARCELIS_RUN_WORKER = "true";

@@ -45,6 +45,7 @@ mkdir -p /run/parcelis/programs
 chmod 711 /run/parcelis
 rm -f /run/parcelis/programs/*.conf
 rm -f /run/parcelis/*.env.json
+rm -f /run/parcelis/storage-ready
 : > /run/parcelis/storage.conf
 
 bundled_postgres=false
@@ -64,6 +65,8 @@ fi
 if "$bundled_postgres" || "$bundled_redis" || "$bundled_minio"; then
   awk '$5 == "/data" { found = 1 } END { exit !found }' /proc/self/mountinfo \
     || fail "Mount a persistent volume at /data to use bundled services."
+  chown root:root /data
+  chmod 711 /data
   exec 9>/data/.parcelis.lock
   flock -n 9 || fail "Another Parcelis container is using /data."
   [ ! -e /data/.parcelis-import-pending ] || fail "The legacy volume import is incomplete."
@@ -160,6 +163,7 @@ if "$bundled_minio"; then
       || fail "Bundled MinIO bucket names must start with parcelis- and use lowercase letters, digits, or hyphens."
     cat >> /run/parcelis/storage.conf <<NGINX
 location ~ ^/$bucket(?:/|\$) {
+  if (!-f /run/parcelis/storage-ready) { return 503; }
   client_max_body_size 4m;
   proxy_http_version 1.1;
   proxy_request_buffering off;
@@ -216,33 +220,39 @@ fi
 if "$bundled_redis"; then
   wait_for Redis env REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping
 fi
-refresh_assets=false
-if "$bundled_minio"; then
-  wait_for MinIO wget -q -O /dev/null "$S3_ENDPOINT/minio/health/ready"
-  minio_alias="http://$MINIO_ROOT_USER:$MINIO_ROOT_PASSWORD@127.0.0.1:9000"
-  export MC_HOST_parcelis="$minio_alias"
+minio_ready() {
+  wget -q -T 5 -O /dev/null "$S3_ENDPOINT/minio/health/ready"
+}
+
+configure_minio() {
   if [ -d "$legacy_import" ]; then
-    private_policy=$(mc --json anonymous get "parcelis/$S3_BUCKET")
-    public_policy=$(mc --json anonymous get "parcelis/$MINIO_ASSETS_BUCKET")
+    private_policy=$(timeout 30 mc --json anonymous get "parcelis/$S3_BUCKET") || return 1
+    public_policy=$(timeout 30 mc --json anonymous get "parcelis/$MINIO_ASSETS_BUCKET") || return 1
     node -e '
       const [privateBucket, publicBucket] = process.argv.slice(1).map((policy) => JSON.parse(policy));
       if (privateBucket.permission !== "private" || privateBucket.anonymous ||
           publicBucket.permission !== "download") process.exit(1);
-    ' "$private_policy" "$public_policy" \
-      || fail "The imported MinIO buckets do not have the expected anonymous access policies."
+    ' "$private_policy" "$public_policy"
   else
-    mc mb --ignore-existing "parcelis/$S3_BUCKET" "parcelis/$MINIO_ASSETS_BUCKET"
-    mc anonymous set none "parcelis/$S3_BUCKET"
-    mc anonymous set download "parcelis/$MINIO_ASSETS_BUCKET"
+    timeout 30 mc mb --ignore-existing "parcelis/$S3_BUCKET" "parcelis/$MINIO_ASSETS_BUCKET" &&
+      timeout 30 mc anonymous set none "parcelis/$S3_BUCKET" &&
+      timeout 30 mc anonymous set download "parcelis/$MINIO_ASSETS_BUCKET"
   fi
+}
+
+refresh_storage=false
+if "$bundled_minio"; then
+  export MC_HOST_parcelis="http://$MINIO_ROOT_USER:$MINIO_ROOT_PASSWORD@127.0.0.1:9000"
   assets_ready="/data/.parcelis-assets-ready.$MINIO_ASSETS_BUCKET"
   if [ -f "$assets_ready" ]; then
-    refresh_assets=true
+    refresh_storage=true
   else
+    wait_for MinIO minio_ready
+    configure_minio || fail "Could not configure or verify the bundled MinIO bucket policies."
     mc cp --recursive /usr/local/share/parcelis/assets/ "parcelis/$MINIO_ASSETS_BUCKET/"
     touch "$assets_ready"
+    touch /run/parcelis/storage-ready
   fi
-  unset MC_HOST_parcelis
 fi
 if "$bundled_postgres"; then
   pnpm --filter @parcelis/db exec prisma migrate deploy --schema prisma/schema.prisma
@@ -252,12 +262,22 @@ supervisorctl start api web nginx
 if [ "$run_worker" = true ]; then
   supervisorctl start worker
 fi
-if "$refresh_assets"; then
-  MC_HOST_parcelis="$minio_alias" timeout 60 mc cp --recursive \
-    /usr/local/share/parcelis/assets/ "parcelis/$MINIO_ASSETS_BUCKET/" &
+if "$refresh_storage"; then
+  (
+    until minio_ready && configure_minio; do
+      kill -0 "$supervisor_pid" 2>/dev/null || exit 1
+      echo "Parcelis: Bundled MinIO or its bucket policies are unavailable. Retrying storage setup." >&2
+      sleep 5
+    done
+    touch /run/parcelis/storage-ready
+    timeout 60 mc cp --recursive /usr/local/share/parcelis/assets/ "parcelis/$MINIO_ASSETS_BUCKET/" \
+      || echo "Parcelis: Could not refresh the bundled public assets." >&2
+  ) &
   refresh_pid=$!
-  wait "$refresh_pid" \
-    || echo "Parcelis: Could not refresh the bundled public assets." >&2
+fi
+unset MC_HOST_parcelis
+if [ -n "$refresh_pid" ]; then
+  wait "$refresh_pid" || true
   refresh_pid=
 fi
 wait "$supervisor_pid"

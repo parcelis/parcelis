@@ -148,6 +148,8 @@ COPY infra/minio/assets /usr/local/share/parcelis/assets
 COPY --from=worker-build /repo/apps/worker/package.json apps/worker/package.json
 COPY --from=worker-build /repo/apps/worker/dist apps/worker/dist
 RUN pnpm install --frozen-lockfile --prod --filter @parcelis/api... --filter @parcelis/web... --filter @parcelis/worker...
+RUN mkdir -p apps/api/.next/cache apps/web/.next/cache \
+  && chown -R node:node apps/api/.next/cache apps/web/.next/cache
 ARG API_INTERNAL_PORT=4000
 ENV API_INTERNAL_URL=http://127.0.0.1:${API_INTERNAL_PORT}
 COPY infra/docker/single-image/nginx.conf /etc/nginx/http.d/default.conf

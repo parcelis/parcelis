@@ -1,6 +1,10 @@
 name: parcelis-single-image
 # For a legacy bundled cutover, save the old Compose file, take backups, and
 # stop traffic and any writers outside the legacy Compose project.
+# If the legacy database is on PostgreSQL 16, upgrade it to 18 first using the
+# earlier single-image Compose layout with separate data services. Run the
+# upgrade helper against that layout and pass the upgraded layout to the importer.
+# See https://docs.parcelis.dev/docs/upgrade-postgresql.
 # Set PARCELIS_REQUIRE_LEGACY_IMPORT=true in .env.single-image and keep the old
 # POSTGRES_PASSWORD, NEXTAUTH_SECRET, EMAIL_SETTINGS_ENCRYPTION_KEY, and
 # WEBHOOK_ENDPOINT_ENCRYPTION_KEY. Both MinIO bucket names must start with
@@ -18,10 +22,12 @@ name: parcelis-single-image
 # legacy options above. Keep the destination stopped and restart the legacy
 # stack from its original volumes, or retry with a verified empty destination.
 # The destination's .parcelis-import-pending marker indicates an incomplete copy.
-# Keep traffic blocked and verify data with the worker paused (the default for
-# imported volumes). After accepting the cutover, set PARCELIS_RUN_WORKER=true,
-# recreate app-service, and verify job delivery before restoring traffic.
-# Once the new worker runs, restarting the legacy stack can replay deliveries.
+# Keep traffic blocked and use read-only checks with the worker paused (the
+# default for imported volumes). Accept the cutover before setting
+# PARCELIS_RUN_WORKER=true and recreating app-service. Verify job delivery
+# before restoring traffic. If verification fails after the worker starts,
+# stop the destination worker and reconcile deliveries and acknowledgments
+# before restarting the legacy stack. This applies even with traffic blocked.
 #
 # Set external services in .env.single-image. For PostgreSQL, set DATABASE_URL
 # and run Prisma migrations separately before startup. This file has no

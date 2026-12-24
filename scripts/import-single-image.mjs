@@ -11,7 +11,8 @@ const copyScript = `
   [ -z "$entries" ] || fail "Use a new, empty destination volume."
 
   pgdata=/from/postgres/18/docker
-  [ "$(cat "$pgdata/PG_VERSION")" = 18 ] || fail "The legacy PostgreSQL 18 cluster is missing."
+  [ -f "$pgdata/PG_VERSION" ] && [ "$(cat "$pgdata/PG_VERSION")" = 18 ] \\
+    || fail "The legacy PostgreSQL 18 cluster is missing. Upgrade a PostgreSQL 16 stack before importing."
   [ ! -e "$pgdata/postmaster.pid" ] || fail "The legacy PostgreSQL cluster did not shut down cleanly."
   tablespaces=$(ls -A "$pgdata/pg_tblspc")
   [ -z "$tablespaces" ] || fail "PostgreSQL tablespaces outside the volume require a separate migration."
@@ -63,6 +64,15 @@ export function importVolumes(args, executeDocker = docker) {
   const destination = ["compose", ...args.slice(separator + 1)];
   const oldConfig = JSON.parse(executeDocker([...legacy, "config", "--format", "json"]));
   const newConfig = JSON.parse(executeDocker([...destination, "config", "--format", "json"]));
+  const postgresMounts = oldConfig.services?.["postgres-service"]?.volumes ?? [];
+  if (
+    postgresMounts.some((volume) => volume.target === "/var/lib/postgresql/data") &&
+    !postgresMounts.some((volume) => volume.target === "/var/lib/postgresql")
+  ) {
+    throw new Error(
+      "Upgrade the legacy PostgreSQL cluster to 18 with the earlier separate-services Compose layout before importing.",
+    );
+  }
   const sources = {
     postgres: volumeName(oldConfig, "postgres-service", "/var/lib/postgresql"),
     minio: volumeName(oldConfig, "minio-service", "/data"),
