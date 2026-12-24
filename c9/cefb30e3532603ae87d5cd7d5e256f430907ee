@@ -1,0 +1,25 @@
+ARCHITECTURE.md
+  s_4b702f18e0ebca::t_af352a741037a7 347
+infra/docker/single-image/entrypoint.sh
+  s_4b702f18e0ebca::t_bd74b8c60c5678 27-28,32-33,38-43,291-293
+Dockerfile.app
+  s_4b702f18e0ebca::t_bd74b8c60c5678 164
+scripts/docker-api-port.test.mjs
+  s_4b702f18e0ebca::t_cef3352bfae408 63-72,82,84,87,93,100-101,105,109-110,115,126-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c9cefb30e3532603ae87d5cd7d5e256f430907ee",
+  "prompts": {},
+  "sessions": {
+    "s_4b702f18e0ebca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a897-64fa-75c0-8aa9-ec7dbdce139d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
