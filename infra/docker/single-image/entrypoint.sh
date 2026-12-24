@@ -24,31 +24,52 @@ persistent_secret() {
   cat "$secret_file"
 }
 
-retry_startup_probe() {
-  attempts_left=$1
-  shift
-  until "$@" >/dev/null 2>&1; do
-    kill -0 "$supervisor_pid" 2>/dev/null || fail "Supervisor stopped during startup."
-    [ "$attempts_left" -gt 1 ] || return 1
-    attempts_left=$((attempts_left - 1))
-    sleep 1
-  done
-}
-
 wait_for() {
   service=$1
   shift
-  retry_startup_probe 60 "$@" || fail "$service did not become ready."
+  attempts=0
+  until "$@" >/dev/null 2>&1; do
+    kill -0 "$supervisor_pid" 2>/dev/null || fail "Supervisor stopped during startup."
+    attempts=$((attempts + 1))
+    [ "$attempts" -lt 60 ] || fail "$service did not become ready."
+    sleep 1
+  done
 }
 
 supervisorctl() {
   command supervisorctl -c /etc/supervisord.conf "$@"
 }
 
-worker_ready() {
-  worker_pid=$(supervisorctl pid worker) &&
-    [ "$worker_pid" -gt 0 ] &&
-    [ "$(cat /run/parcelis/worker/ready)" = "$worker_pid" ]
+start_worker() {
+  python3 -c '
+import os
+import signal
+import subprocess
+import sys
+
+handoff = subprocess.Popen(["sh", "-ec", sys.argv[1]], start_new_session=True)
+try:
+    sys.exit(handoff.wait(timeout=10))
+except subprocess.TimeoutExpired:
+    try:
+        os.killpg(handoff.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    sys.exit(1)
+' '
+    supervisorctl() {
+      command supervisorctl -c /etc/supervisord.conf "$@"
+    }
+    worker_ready() {
+      worker_pid=$(supervisorctl pid worker) &&
+        [ "$worker_pid" -gt 0 ] &&
+        [ "$(cat /run/parcelis/worker/ready)" = "$worker_pid" ]
+    }
+    supervisorctl start worker
+    until worker_ready >/dev/null 2>&1; do
+      sleep 1
+    done
+  '
 }
 
 umask 077
@@ -287,10 +308,8 @@ if "$bundled_postgres"; then
 fi
 
 supervisorctl start api web
-if [ "$run_worker" = true ]; then
-  if ! supervisorctl start worker || ! retry_startup_probe 10 worker_ready; then
-    echo "Parcelis: Worker did not become ready during startup. Starting nginx." >&2
-  fi
+if [ "$run_worker" = true ] && ! start_worker; then
+  echo "Parcelis: Worker did not become ready during startup. Starting nginx." >&2
 fi
 supervisorctl start nginx
 if "$refresh_storage"; then
