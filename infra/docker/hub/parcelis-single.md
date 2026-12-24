@@ -6,23 +6,10 @@
 
 # Parcelis Single Image
 
-`parcelis/parcelis` packages the Parcelis web application, API,
-nginx routing, and worker runtime in one image for the single-image deployment.
-It provides the interface and application services for managing properties,
-leases, and tenants through one exposed application port.
+`parcelis/parcelis` bundles the web app, API, worker, nginx, PostgreSQL 18, Redis 8, and MinIO. The [single-image Compose file](../../../docker-compose-single-image.yml) runs the full stack in one container with a persistent volume. Save the [environment template](../../../.env.single-image.example) next to it as `.env.single-image` and set your public URL and SMTP settings.
 
-The application and worker run in separate containers using this same image.
-It connects to PostgreSQL, Redis, and S3-compatible storage as external services.
+```sh
+docker compose -f docker-compose-single-image.yml up -d
+```
 
-### Deployment Architecture
-
-![Parcelis single-image deployment architecture](../../../assets/docker/hub/parcelis-single-deployment-architecture.png)
-
-[View the diagram in Lucid](https://lucid.app/lucidchart/68fb062e-a8ed-4cc1-ba55-3740d605434d/view).
-
-Use the [single-image Compose stack](../../../docker-compose-single-image.yml)
-and its [environment template](../../../.env.production.example).
-Set `PARCELIS_VERSION` to a release or local build that includes the documentation removal.
-The application, worker, and migration job use `parcelis/parcelis:${PARCELIS_VERSION}`.
-
-See the [deployment documentation](https://docs.parcelis.dev/) for setup and upgrades.
+See [Deploy with Single-Container Compose](https://docs.parcelis.dev/docs/deploy-with-docker-compose-single-image) for the environment settings and first-run setup.
