@@ -45,10 +45,10 @@ services:
         sync: false
 
       - key: SMTP_PORT
-        value: "587"
+        sync: false
 
       - key: SMTP_SECURE
-        value: "false"
+        sync: false
 
       - key: SMTP_USER
         sync: false
