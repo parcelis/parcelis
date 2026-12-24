@@ -1,0 +1,57 @@
+services:
+  - type: web
+    name: parcelis
+    runtime: image
+    region: ohio
+    plan: 1c-2g
+
+    image:
+      url: docker.io/parcelis/parcelis:latest
+
+    healthCheckPath: /api/v1/ready
+
+    disk:
+      name: parcelis-data
+      mountPath: /data
+      sizeGB: 15
+
+    envVars:
+      # Application
+      - key: PORT
+        value: "3000"
+
+      - key: NODE_ENV
+        value: production
+
+      - key: ENVIRONMENT
+        value: production
+
+      # Application URL
+      - key: WEB_ORIGIN
+        fromService:
+          name: parcelis
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+      # Reverse proxy
+      - key: API_TRUST_PROXY_HOPS
+        value: "1"
+
+      # Email configuration
+      - key: EMAIL_FROM
+        sync: false
+
+      - key: SMTP_HOST
+        sync: false
+
+      - key: SMTP_PORT
+        sync: false
+
+      - key: SMTP_SECURE
+        sync: false
+
+      - key: SMTP_USER
+        sync: false
+
+      - key: SMTP_PASSWORD
+        sync: false
