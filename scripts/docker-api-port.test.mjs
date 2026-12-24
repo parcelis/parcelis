@@ -71,3 +71,48 @@ test("single-image health waits for nginx to serve bundled buckets", (t) => {
   writeFileSync(join(cwd, "storage-ready"), "");
   assert.equal(check(), 0, "bundled storage is ready once the gate opens");
 });
+
+test("single-image starts nginx after the enabled worker reports readiness", (t) => {
+  const entrypoint = readFileSync(new URL("../infra/docker/single-image/entrypoint.sh", import.meta.url), "utf8");
+  const readiness = entrypoint.match(/^worker_ready\(\) \{[\s\S]+?^\}/m)?.[0];
+  const startup = entrypoint.match(/^supervisorctl start api web\n[\s\S]+?^supervisorctl start nginx$/m)?.[0];
+  assert.ok(readiness);
+  assert.ok(startup);
+
+  const cwd = mkdtempSync(join(tmpdir(), "parcelis-worker-ready-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const check = (runWorker, markerPid) => {
+    writeFileSync(join(cwd, "ready"), markerPid);
+    return spawnSync(
+      "sh",
+      [
+        "-ec",
+        `run_worker=$1
+supervisorctl() {
+  case "$*" in
+    'pid worker') echo 42 ;;
+    *) echo "$*" ;;
+  esac
+}
+wait_for() { "$2"; }
+${readiness.replace("/run/parcelis/worker/ready", "ready")}
+${startup}`,
+        "test-worker-readiness",
+        String(runWorker),
+      ],
+      { cwd, encoding: "utf8" },
+    );
+  };
+
+  const ready = check(true, "42");
+  assert.equal(ready.status, 0);
+  assert.equal(ready.stdout, "start api web\nstart worker\nstart nginx\n");
+
+  const stale = check(true, "41");
+  assert.equal(stale.status, 1);
+  assert.equal(stale.stdout, "start api web\nstart worker\n");
+
+  const disabled = check(false, "");
+  assert.equal(disabled.status, 0);
+  assert.equal(disabled.stdout, "start api web\nstart nginx\n");
+});
