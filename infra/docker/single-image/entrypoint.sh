@@ -164,6 +164,7 @@ location ~ ^/$bucket(?:/|\$) {
   proxy_http_version 1.1;
   proxy_request_buffering off;
   proxy_set_header Host \$http_host;
+  proxy_set_header Cookie "";
   add_header X-Content-Type-Options nosniff always;
   add_header Content-Security-Policy "sandbox; default-src 'none'" always;
   proxy_pass http://127.0.0.1:9000;
@@ -192,7 +193,11 @@ python3 /etc/parcelis/program-env.py save
 umask 022
 env -i PATH="$PATH" supervisord -c /etc/supervisord.conf &
 supervisor_pid=$!
+refresh_pid=
 shutdown() {
+  if [ -n "$refresh_pid" ]; then
+    kill -TERM "$refresh_pid" 2>/dev/null || true
+  fi
   kill -TERM "$supervisor_pid" 2>/dev/null || true
   wait "$supervisor_pid" || true
 }
@@ -211,9 +216,11 @@ fi
 if "$bundled_redis"; then
   wait_for Redis env REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping
 fi
+refresh_assets=false
 if "$bundled_minio"; then
   wait_for MinIO wget -q -O /dev/null "$S3_ENDPOINT/minio/health/ready"
-  export MC_HOST_parcelis="http://$MINIO_ROOT_USER:$MINIO_ROOT_PASSWORD@127.0.0.1:9000"
+  minio_alias="http://$MINIO_ROOT_USER:$MINIO_ROOT_PASSWORD@127.0.0.1:9000"
+  export MC_HOST_parcelis="$minio_alias"
   if [ -d "$legacy_import" ]; then
     private_policy=$(mc --json anonymous get "parcelis/$S3_BUCKET")
     public_policy=$(mc --json anonymous get "parcelis/$MINIO_ASSETS_BUCKET")
@@ -228,7 +235,13 @@ if "$bundled_minio"; then
     mc anonymous set none "parcelis/$S3_BUCKET"
     mc anonymous set download "parcelis/$MINIO_ASSETS_BUCKET"
   fi
-  mc cp --recursive /usr/local/share/parcelis/assets/ "parcelis/$MINIO_ASSETS_BUCKET/"
+  assets_ready="/data/.parcelis-assets-ready.$MINIO_ASSETS_BUCKET"
+  if [ -f "$assets_ready" ]; then
+    refresh_assets=true
+  else
+    mc cp --recursive /usr/local/share/parcelis/assets/ "parcelis/$MINIO_ASSETS_BUCKET/"
+    touch "$assets_ready"
+  fi
   unset MC_HOST_parcelis
 fi
 if "$bundled_postgres"; then
@@ -238,5 +251,13 @@ fi
 supervisorctl start api web nginx
 if [ "$run_worker" = true ]; then
   supervisorctl start worker
+fi
+if "$refresh_assets"; then
+  MC_HOST_parcelis="$minio_alias" timeout 60 mc cp --recursive \
+    /usr/local/share/parcelis/assets/ "parcelis/$MINIO_ASSETS_BUCKET/" &
+  refresh_pid=$!
+  wait "$refresh_pid" \
+    || echo "Parcelis: Could not refresh the bundled public assets." >&2
+  refresh_pid=
 fi
 wait "$supervisor_pid"
