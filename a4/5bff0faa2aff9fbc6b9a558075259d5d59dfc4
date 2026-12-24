@@ -1,0 +1,14 @@
+render.yaml
+  h_a5ff85794783c2 3,9,11,13-16,19,29,32,36,38,40-42,44-45,47-48,50-51,53-54,56-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a45bff0faa2aff9fbc6b9a558075259d5d59dfc4",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
