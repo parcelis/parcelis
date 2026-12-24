@@ -40,6 +40,38 @@ supervisorctl() {
   command supervisorctl -c /etc/supervisord.conf "$@"
 }
 
+start_worker() {
+  python3 -c '
+import os
+import signal
+import subprocess
+import sys
+
+handoff = subprocess.Popen(["sh", "-ec", sys.argv[1]], start_new_session=True)
+try:
+    sys.exit(handoff.wait(timeout=10))
+except subprocess.TimeoutExpired:
+    try:
+        os.killpg(handoff.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    sys.exit(1)
+' '
+    supervisorctl() {
+      command supervisorctl -c /etc/supervisord.conf "$@"
+    }
+    worker_ready() {
+      worker_pid=$(supervisorctl pid worker) &&
+        [ "$worker_pid" -gt 0 ] &&
+        [ "$(cat /run/parcelis/worker/ready)" = "$worker_pid" ]
+    }
+    supervisorctl start worker
+    until worker_ready >/dev/null 2>&1; do
+      sleep 1
+    done
+  '
+}
+
 umask 077
 mkdir -p /run/parcelis/programs
 chmod 711 /run/parcelis
@@ -81,7 +113,7 @@ if "$bundled_postgres" || "$bundled_redis" || "$bundled_minio"; then
   export API_TRUST_PROXY_HOPS="${API_TRUST_PROXY_HOPS:-1}"
 else
   node --input-type=module -e '
-    import { getNextAuthConfiguration } from "/repo/apps/api/src/modules/nextauth-config.ts";
+    import { getNextAuthConfiguration } from "/repo/apps/api/src/modules/nextauth-config.mts";
 
     try {
       getNextAuthConfiguration();
@@ -197,7 +229,13 @@ if [ -d "$legacy_import" ]; then
 fi
 run_worker="${PARCELIS_RUN_WORKER:-$default_run_worker}"
 case "$run_worker" in
-  true) enable_program worker ;;
+  true)
+    mkdir -p /run/parcelis/worker
+    chown parcelis-worker:parcelis-worker /run/parcelis/worker
+    chmod 700 /run/parcelis/worker
+    rm -f /run/parcelis/worker/ready
+    enable_program worker
+    ;;
   false) ;;
   *) fail "PARCELIS_RUN_WORKER must be true or false." ;;
 esac
@@ -269,10 +307,11 @@ if "$bundled_postgres"; then
   pnpm --filter @parcelis/db exec prisma migrate deploy --schema prisma/schema.prisma
 fi
 
-supervisorctl start api web nginx
-if [ "$run_worker" = true ]; then
-  supervisorctl start worker
+supervisorctl start api web
+if [ "$run_worker" = true ] && ! start_worker; then
+  echo "Parcelis: Worker did not become ready during startup. Starting nginx." >&2
 fi
+supervisorctl start nginx
 if "$refresh_storage"; then
   (
     until minio_ready && configure_minio; do

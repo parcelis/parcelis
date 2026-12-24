@@ -24,7 +24,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { getObjectStorageConfig } from "./object-storage.config";
 import { getPrisma } from "./prisma";
-import { registerApiCleanup } from "./runtime-cleanup";
+import { registerApiCleanup } from "./runtime-cleanup.mts";
 import { abortable, createProbeDeadline, withProbeDeadline } from "./probe-deadline";
 
 export type CheckStatus = "operational" | "degraded" | "down" | "unknown";
