@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { checkApplicationServices } from "../modules/application-checks";
 import { checkBackgroundServices, checkDependencies } from "../modules/service-checks";
-import { runApiCleanup } from "../modules/runtime-cleanup.mts";
+import { runApiCleanup } from "../modules/runtime-cleanup";
 import { renderStatusPage } from "./page";
 import { getStatusTheme } from "./theme";
 import { drainStatusServer } from "./shutdown";

@@ -7,7 +7,7 @@ import { EventEmitter, once } from "node:events";
 import { createServer as createHttpsServer, request as httpsRequest } from "node:https";
 import test from "node:test";
 import { createApiShutdown } from "../apps/api/scripts/server.mjs";
-import { registerApiCleanup, runApiCleanup } from "../apps/api/src/modules/runtime-cleanup.mts";
+import { registerApiCleanup, runApiCleanup } from "../apps/api/src/modules/runtime-cleanup.ts";
 
 test("shutdown drains requests before closing Next and resources, once for repeated signals", async () => {
   const events = [];

@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 import type { PrismaClient } from "@parcelis/db";
-import { getTrustedProxyHops } from "../modules/proxy-config.mts";
+import { getTrustedProxyHops } from "../modules/proxy-config";
 import { createContext, type ApiTransport } from "./context";
 
 export function getClientIp(request: Request, trustedHops = getTrustedProxyHops()) {

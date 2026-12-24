@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { parseTrustedProxyHops } from "../../modules/proxy-config.mts";
+import { parseTrustedProxyHops } from "../../modules/proxy-config";
 
 test("proxy trust defaults to zero and accepts non-negative safe integers", () => {
   assert.equal(parseTrustedProxyHops(undefined), 0);
@@ -36,7 +36,7 @@ test("invalid proxy trust values fail with a configuration error", () => {
 
 test("proxy trust is cached after initialization", () => {
   const require = createRequire(import.meta.url);
-  const modulePath = fileURLToPath(new URL("../../modules/proxy-config.mts", import.meta.url));
+  const modulePath = fileURLToPath(new URL("../../modules/proxy-config.ts", import.meta.url));
   const script = `
     const assert = require("node:assert/strict");
     const { getTrustedProxyHops } = require(${JSON.stringify(modulePath)});

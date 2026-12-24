@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getDatabaseConfig } from "../../modules/database-config.mts";
+import { getDatabaseConfig } from "../../modules/database-config";
 
 test("only development and test environments allow the local database fallback", () => {
   for (const ENVIRONMENT of ["development", "test"]) {

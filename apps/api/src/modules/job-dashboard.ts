@@ -11,7 +11,7 @@ import { addJobDashboardLogo } from "./job-dashboard-branding";
 import { jobDashboardOptions } from "./job-dashboard-options";
 import { sanitizeJobResponse } from "./job-dashboard-redaction";
 import { readSession } from "./session";
-import { registerApiCleanup } from "./runtime-cleanup.mts";
+import { registerApiCleanup } from "./runtime-cleanup";
 
 const basePath = "/admin/jobs";
 const dashboardGlobal = globalThis as typeof globalThis & {

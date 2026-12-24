@@ -10,7 +10,7 @@ import {
   consumeLoginRateLimit,
   getLoginRateLimitKey,
 } from "./login-rate-limit";
-import { getNextAuthConfiguration } from "./nextauth-config.mts";
+import { getNextAuthConfiguration } from "./nextauth-config";
 import { getClientIp } from "../router/fetch-context";
 
 const sessionMaxAge = 7 * 24 * 60 * 60;

@@ -2,9 +2,9 @@ import { createServer } from "node:http";
 import { resolve } from "node:path";
 import next from "next";
 import { config } from "dotenv";
-import { getDatabaseConfig } from "../src/modules/database-config.mts";
-import { getTrustedProxyHops } from "../src/modules/proxy-config.mts";
-import { runApiCleanup } from "../src/modules/runtime-cleanup.mts";
+import { getDatabaseConfig } from "../src/modules/database-config.ts";
+import { getTrustedProxyHops } from "../src/modules/proxy-config.ts";
+import { runApiCleanup } from "../src/modules/runtime-cleanup.ts";
 
 export function createApiShutdown(server, app, cleanup = runApiCleanup, upgradeHandler) {
   let shutdown;
