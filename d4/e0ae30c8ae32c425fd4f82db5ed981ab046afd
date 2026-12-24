@@ -1,0 +1,35 @@
+ARCHITECTURE.md
+  s_7664231e4098fe::t_a53ec5274f0957 347
+scripts/import-single-image.mjs
+  s_7664231e4098fe::t_e6f5ddcf010d26 72-74
+  s_7664231e4098fe::t_c30ec0125e3fe0 15,75
+  s_7664231e4098fe::t_861ae89c85eb9d 14,67-71
+infra/docker/single-image/supervisord.conf
+  s_7664231e4098fe::t_bfe5c8b12d0d83 23,25,38-39
+docker-compose-single-image.yml
+  s_7664231e4098fe::t_c30ec0125e3fe0 4-7,25-30
+infra/docker/single-image/entrypoint.sh
+  s_7664231e4098fe::t_c30ec0125e3fe0 268,280
+  s_7664231e4098fe::t_861ae89c85eb9d 277-279
+  s_7664231e4098fe::t_bfe5c8b12d0d83 48,68-69,166,223-227,229-230,235,237-239,241-245,248,250-251,254,265-267,269-275
+scripts/import-single-image.test.mjs
+  s_7664231e4098fe::t_861ae89c85eb9d 76-83
+Dockerfile.app
+  s_7664231e4098fe::t_bfe5c8b12d0d83 151-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d4e0ae30c8ae32c425fd4f82db5ed981ab046afd",
+  "prompts": {},
+  "sessions": {
+    "s_7664231e4098fe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a6a6-193f-7821-8352-e963ca9e66ea",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
