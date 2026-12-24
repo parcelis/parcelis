@@ -83,7 +83,7 @@ jobs:
       DOCKERFILE: Dockerfile.app
       TARGET: single-image
       IMAGE_TITLE: Parcelis Single Image
-      IMAGE_DESCRIPTION: Parcelis web app, API, worker, and nginx edge routing in a single image.
+      IMAGE_DESCRIPTION: Parcelis web app, API, worker, nginx, and optional PostgreSQL, Redis, and MinIO in one image.
     outputs: *artifact_output
     steps: *build_steps
 

@@ -520,10 +520,10 @@ Review generated code before committing it; replace fragile selectors and add ou
 
 ### Docker Compose
 
-Parcelis uses two Compose workflows:
+Parcelis provides these Compose workflows:
 
 - `docker-compose-dev.yml` starts nginx and the local infrastructure services needed for development: PostgreSQL, pgAdmin, Redis, MinIO, and the one-shot MinIO initialization job. Use it with `pnpm dev`; the web, API, jobs, and worker processes stay on the host so you get hot reload.
-- `docker-compose.yml` runs the production-style application stack using published images for the app and proxy containers, a dedicated `parcelis/worker` image, plus PostgreSQL, Redis, and MinIO. The optional `docker-compose-single-image.yml` retains its worker in the bundled `parcelis/parcelis` image.
+- `docker-compose.yml` runs the production-style application stack using published images for the app and proxy containers, a dedicated `parcelis/worker` image, plus PostgreSQL, Redis, and MinIO. The optional `docker-compose-single-image.yml` runs all services in one container.
 
 #### Local development dependencies
 
@@ -563,21 +563,15 @@ The modular and single-image stacks are alternatives and cannot run simultaneous
 with the same configuration because they share host ports. Stop the modular stack
 before building and starting the optional single-image stack.
 
-These commands do not migrate an existing deployment. By default, the single-image
-stack uses a separate Compose project and separate PostgreSQL, Redis, and MinIO
-volumes. Existing data stays in the modular stack's volumes and is not visible in
-the single-image stack. Before switching an existing installation, back up and
-restore its database and object storage, or explicitly configure the new stack to
-use the existing services or volumes.
+The single-container stack uses its own Compose project and one data volume. Back up and restore your database and object storage before switching an existing deployment to this layout.
 
 ```bash
-docker compose --env-file .env.production -f docker-compose.yml down --remove-orphans
-docker build -f Dockerfile.app --target single-image -t parcelis/parcelis:local-docs-independent .
-# Set PARCELIS_VERSION=local-docs-independent in .env.production.
-docker compose --env-file .env.production -f docker-compose-single-image.yml up -d --remove-orphans
+cp .env.single-image.example .env.single-image
+# Set WEB_ORIGIN and SMTP settings in .env.single-image.
+docker build -f Dockerfile.app --target single-image -t parcelis/parcelis:latest .
+docker compose -f docker-compose-single-image.yml up -d
 ```
 
-The Compose stack runs the database migration job and MinIO provisioning before the application services become available. The `migrate` and `minio-init` containers exit after that initialization work; MinIO continues running and the app and worker services remain up. Put a TLS reverse proxy in front of the exposed web and object-storage endpoints configured in `.env.production`.
 The production nginx proxy routes directly to the web process on `app-service:3001`, and the API on `app-service:4000`. Next.js redirects legacy `/docs` links to the independent documentation site. It exposes these routes on the configured `APP_PORT`; the app container has no nginx and publishes neither process port to the host. The proxy waits for both app processes to pass their health check. If changing the `API_INTERNAL_PORT` build argument, use the same value when building the `app` and `proxy` targets. Both app targets default `API_INTERNAL_URL` to the API loopback address and configured port for organization-access checks. The single-image target keeps its own nginx and loopback listeners. Terminate TLS at nginx or place a TLS proxy in front of it, and expose object storage separately when required.
 
 For logs and cleanup:

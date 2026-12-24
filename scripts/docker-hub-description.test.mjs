@@ -83,19 +83,20 @@ test("the description workflow publishes exactly four overviews with existing co
     assert.equal(payload.description, description);
     assert.doesNotMatch(payload.full_description, /\.\.\/\.\.\/\.\.\//);
     assert.doesNotMatch(payload.full_description, /github\.com\/parcelis\/parcelis\/blob\/main\//);
-    assert.match(payload.full_description, /View the diagram in Lucid/);
-    const composeFile = readme.endsWith("parcelis-single.md")
-      ? "docker-compose-single-image.yml"
-      : "docker-compose.yml";
+    const singleImage = readme.endsWith("parcelis-single.md");
+    if (!singleImage) {
+      assert.match(payload.full_description, /View the diagram in Lucid/);
+      assert.ok(payload.full_description.includes(`${sourceUrl}.env.production.example`), readme);
+    }
+    const composeFile = singleImage ? "docker-compose-single-image.yml" : "docker-compose.yml";
     assert.ok(payload.full_description.includes(`${sourceUrl}${composeFile}`), readme);
-    assert.ok(payload.full_description.includes(`${sourceUrl}.env.production.example`), readme);
     assert.ok(existsSync(new URL(`../${composeFile}`, import.meta.url)));
     assert.ok(existsSync(new URL("../.env.production.example", import.meta.url)));
     const images = Array.from(
       payload.full_description.matchAll(/https:\/\/raw\.githubusercontent\.com\/[^"'<>\)\s]+/g),
       ([url]) => url,
     );
-    assert.equal(images.length, 2, `${readme}: expected a banner and deployment diagram`);
+    assert.equal(images.length, singleImage ? 1 : 2, `${readme}: unexpected image count`);
     for (const url of images) {
       assert.ok(url.startsWith(baseUrl), url);
       const asset = decodeURIComponent(new URL(url).pathname.split("/").slice(4).join("/"));
@@ -107,12 +108,13 @@ test("the description workflow publishes exactly four overviews with existing co
 test("single-image overview matches the linked Compose tag configuration", () => {
   const compose = readFileSync(new URL("../docker-compose-single-image.yml", import.meta.url), "utf8");
   const overview = readFileSync(new URL("../infra/docker/hub/parcelis-single.md", import.meta.url), "utf8");
-  assert.match(compose, /PARCELIS_VERSION:\?/);
-  assert.match(overview, /PARCELIS_VERSION/);
+  assert.doesNotMatch(compose, /PARCELIS_VERSION/);
+  assert.doesNotMatch(overview, /PARCELIS_VERSION/);
   const images = Array.from(compose.matchAll(/^\s+image: (parcelis\/parcelis:\S+)/gm), ([, image]) => image);
-  assert.equal(images.length, 3);
+  assert.equal(images.length, 1);
+  assert.match(compose, /path: \.env\.single-image\n\s+format: raw/);
   for (const image of images) {
-    assert.match(image, /^parcelis\/parcelis:\$\{PARCELIS_VERSION:\?/);
+    assert.equal(image, "parcelis/parcelis:latest");
   }
 });
 
