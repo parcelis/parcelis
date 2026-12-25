@@ -47,6 +47,8 @@ import { useShortcut } from "./shortcut-provider";
 import { isMacPlatform, shortcutKeyParts, shortcutList, shortcuts } from "./shortcuts";
 import { apiClient, queryKeys } from "./api-client";
 import { ThemeSelector } from "./theme-selector";
+import { Lettermark } from "./brand/lettermark";
+import { Fullmark } from "./brand/fullmark";
 import { BugReportDrawer } from "./bug-report-drawer";
 import { userRoleValues } from "@parcelis/schemas";
 
@@ -76,27 +78,6 @@ const initialChangePasswordForm: ChangePasswordForm = {
   newPassword: "",
   reenterPassword: "",
 };
-
-function Lettermark() {
-  return (
-    <>
-      <Image
-        alt="Parcelis"
-        className="h-full w-full object-cover dark:hidden"
-        height={1042}
-        src="/brand/parcelis-lettermark-light.svg"
-        width={730}
-      />
-      <Image
-        alt="Parcelis"
-        className="hidden h-full w-full object-cover dark:block"
-        height={1042}
-        src="/brand/parcelis-lettermark-dark.svg"
-        width={730}
-      />
-    </>
-  );
-}
 
 // Determines the active navigation item based on the current pathname.
 function activeNavigation(pathname: string): SidebarProps["active"] {
@@ -366,21 +347,10 @@ function SidebarContent({ active }: SidebarProps) {
             </button>
           ) : (
             <Link aria-label="Parcelis portfolio" className="min-w-0" href="/" onClick={closeMobileSidebar}>
-              <Image
-                alt="Parcelis"
-                className="h-10 w-auto max-w-full object-contain dark:hidden"
-                height={2500}
+              <Fullmark
+                darkClassName="hidden h-10 w-auto max-w-full object-contain dark:block"
+                lightClassName="h-10 w-auto max-w-full object-contain dark:hidden"
                 priority
-                src="/brand/parcelis-fullmark-light.svg"
-                width={9792}
-              />
-              <Image
-                alt="Parcelis"
-                className="hidden h-10 w-auto max-w-full object-contain dark:block"
-                height={2500}
-                priority
-                src="/brand/parcelis-fullmark-dark.svg"
-                width={9792}
               />
             </Link>
           )}
