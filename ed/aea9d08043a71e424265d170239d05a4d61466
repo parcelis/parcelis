@@ -1,0 +1,20 @@
+apps/web/app/login/page.tsx
+  h_a5ff85794783c2 15,288-290,326-328
+apps/web/components/brand/fullmark.tsx
+  h_a5ff85794783c2 1-30
+apps/web/components/brand/lettermark.tsx
+  h_a5ff85794783c2 1-22
+apps/web/components/sidebar.tsx
+  h_a5ff85794783c2 50-51,350-352
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "edaea9d08043a71e424265d170239d05a4d61466",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
