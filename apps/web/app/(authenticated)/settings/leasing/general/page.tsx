@@ -74,6 +74,7 @@ export default function LeasingGeneralSettingsPage() {
         current ? { ...current, ...settings } : current,
       );
       await queryClient.invalidateQueries({ queryKey: queryKeys.organizations.active });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.leases.all });
       toast.success("Leasing settings saved.");
     },
   });
@@ -130,7 +131,7 @@ export default function LeasingGeneralSettingsPage() {
                         Choose how many months ahead to create rent invoices (1–24; default: 12). Changing this won’t
                         delete existing invoices.
                       </p>
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-3">
                         <Input
                           id="rent-schedule-months"
                           aria-describedby="rent-schedule-months-help"
@@ -226,6 +227,9 @@ export default function LeasingGeneralSettingsPage() {
                             <Label htmlFor={`lease-${key}-reminder-enabled`}>{label}</Label>
                             <p id={`lease-${key}-reminder-help`} className="mt-1 text-xs text-parcelis-gray">
                               Default: {defaultDays} days before {key === "start" ? "start" : "expiration"}.
+                              {key === "expiration"
+                                ? " Also sets how early leases appear in the Portfolio Priority Queue. Disabling it hides them from the queue."
+                                : null}
                             </p>
                           </div>
                           <Switch

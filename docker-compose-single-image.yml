@@ -1,203 +1,56 @@
-# PostgreSQL 16 installations: migrate before starting this updated stack.
-# See https://docs.parcelis.dev/docs/upgrade-postgresql and scripts/upgrade-postgres.mjs.
-# Single application image Compose example.
-#
-# Runs the published `parcelis/parcelis` image, which bundles the Parcelis web
-# app, API, worker, and nginx edge routing into one
-# application image. This is not a single-container deployment: PostgreSQL,
-# Redis, and S3-compatible object storage (MinIO is provided here) remain
-# separate services that you can replace with managed equivalents.
-#
-# This file does not modify the modular `docker-compose.yml` stack. Use it
-# when you want a single runtime image and one exposed application port.
-#
-# Bring the stack up with:
-#
-#   cp .env.production.example .env.production
-#   # edit .env.production with your production values
-#   docker compose --env-file .env.production -f docker-compose-single-image.yml up -d --remove-orphans
-
 name: parcelis-single-image
+# For a legacy bundled cutover, save the old Compose file, take backups, and
+# stop traffic and any writers outside the legacy Compose project.
+# If the legacy database is on PostgreSQL 16, upgrade it to 18 first using the
+# earlier single-image Compose layout with separate data services. Run the
+# upgrade helper against that layout and pass the upgraded layout to the importer.
+# See https://docs.parcelis.dev/docs/upgrade-postgresql.
+# Set PARCELIS_REQUIRE_LEGACY_IMPORT=true in .env.single-image and keep the old
+# POSTGRES_PASSWORD, NEXTAUTH_SECRET, EMAIL_SETTINGS_ENCRYPTION_KEY, and
+# WEBHOOK_ENDPOINT_ENCRYPTION_KEY. Both MinIO bucket names must start with
+# parcelis-, use lowercase letters, digits, or hyphens, and end in a letter or
+# digit (63 characters maximum). The importer rejects names such as photos-prod
+# before stopping the legacy stack. Before importing, copy objects into
+# compliant buckets, preserve object keys and each bucket's access policy,
+# and update and verify the legacy bucket settings.
+# Pull or build the new image before importing:
+#   node scripts/import-single-image.mjs --env-file .env.production -f docker-compose-legacy.yml \
+#     -- -f docker-compose-single-image.yml
+# Pass -p or --project-name on each side as used for that deployment. The
+# importer stops the legacy project and resolves and verifies the volume copy.
+# If import fails, check the legacy project with docker compose ps -a using the
+# legacy options above. Keep the destination stopped and restart the legacy
+# stack from its original volumes, or retry with a verified empty destination.
+# The destination's .parcelis-import-pending marker indicates an incomplete copy.
+# Keep traffic blocked and use read-only checks with the worker paused (the
+# default for imported volumes). Accept the cutover before setting
+# PARCELIS_RUN_WORKER=true and recreating app-service. Verify job delivery
+# before restoring traffic. If verification fails after the worker starts,
+# stop the destination worker and reconcile deliveries and acknowledgments
+# before restarting the legacy stack. This applies even with traffic blocked.
+#
+# Set external services in .env.single-image. For PostgreSQL, set DATABASE_URL
+# and run Prisma migrations separately before startup. This file has no
+# migration service. For Redis, set a password-bearing REDIS_URL or set
+# REDIS_HOST and REDIS_PASSWORD (REDIS_PORT defaults to 6379).
+# For S3, set S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, and S3_BUCKET.
+# Set S3_PUBLIC_ENDPOINT to a browser-accessible URL if browsers cannot reach
+# S3_ENDPOINT.
+# With all three services external, set NEXTAUTH_URL and NEXTAUTH_SECRET in
+# .env.single-image. Supply encryption keys for saved SMTP and webhook endpoints.
 
 services:
-  postgres-service:
-    image: postgres:18-alpine
-    entrypoint: ["/bin/sh", "-ec"]
-    command:
-      - |
-        if [ -f /legacy/PG_VERSION ] && [ ! -f /var/lib/postgresql/.parcelis-pg18-migrated ]; then
-          echo >&2 "Parcelis requires PostgreSQL 18. Existing database detected; startup blocked to protect your data."
-          echo >&2 "Run scripts/upgrade-postgres.mjs before starting this stack. See https://docs.parcelis.dev/docs/upgrade-postgresql."
-          exit 1
-        fi
-        exec /usr/local/bin/docker-entrypoint.sh postgres
-    container_name: parcelis-single-image-postgres
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    volumes:
-      - postgres-data:/legacy:ro
-      - postgres18-data:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - parcelis
-
-  redis-service:
-    image: redis:8-alpine
-    container_name: parcelis-single-image-redis
-    command: ["/bin/sh", "-c", 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
-    volumes:
-      - redis-data:/data
-    healthcheck:
-      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping']
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - parcelis
-
-  minio-service:
-    image: parcelis/minio:final
-    container_name: parcelis-single-image-minio
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_API_CORS_ALLOW_ORIGIN: "${MINIO_API_CORS_ALLOW_ORIGIN:-${WEB_ORIGIN}}"
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
-    volumes:
-      - minio-data:/data
-    ports:
-      - "${MINIO_API_PORT:-9001}:9000"
-      - "${MINIO_CONSOLE_PORT:-9010}:9001"
-    networks:
-      - parcelis
-
-  minio-init-service:
-    image: parcelis/minio-init:final
-    container_name: parcelis-single-image-minio-init
-    depends_on:
-      - minio-service
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
-      MINIO_BUCKET: ${S3_BUCKET}
-      MINIO_ASSETS_BUCKET: ${MINIO_ASSETS_BUCKET}
-    volumes:
-      - ./infra/minio/assets:/assets:ro
-    entrypoint: >
-      /bin/sh -ec "
-      until /usr/bin/mc alias set parcelis http://minio-service:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD; do sleep 2; done;
-      /usr/bin/mc mb --ignore-existing parcelis/$$MINIO_BUCKET;
-      /usr/bin/mc anonymous set none parcelis/$$MINIO_BUCKET;
-      /usr/bin/mc mb --ignore-existing parcelis/$$MINIO_ASSETS_BUCKET;
-      /usr/bin/mc cp --recursive /assets/ parcelis/$$MINIO_ASSETS_BUCKET/;
-      /usr/bin/mc anonymous set download parcelis/$$MINIO_ASSETS_BUCKET;
-      "
-    networks:
-      - parcelis
-
-  migrate-service:
-    image: parcelis/parcelis:${PARCELIS_VERSION:?Set PARCELIS_VERSION to a docs-independent release or locally built tag}
-    container_name: parcelis-single-image-migrate
-    command: pnpm --filter @parcelis/db exec prisma migrate deploy --schema prisma/schema.prisma
-    working_dir: /repo
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-service:5432/${POSTGRES_DB}?schema=public
-    depends_on:
-      postgres-service:
-        condition: service_healthy
-    networks:
-      - parcelis
-
   app-service:
-    image: parcelis/parcelis:${PARCELIS_VERSION:?Set PARCELIS_VERSION to a docs-independent release or locally built tag}
-    container_name: parcelis-single-image-app
+    image: parcelis/parcelis:latest
+    env_file:
+      - path: .env.single-image
+        format: raw
     ports:
       - "${APP_PORT:-3000}:3000"
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-service:5432/${POSTGRES_DB}?schema=public
-      WEB_ORIGIN: ${WEB_ORIGIN}
-      NEXTAUTH_URL: ${NEXTAUTH_URL:-${WEB_ORIGIN}}
-      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?NEXTAUTH_SECRET is required}
-      API_TRUST_PROXY_HOPS: ${API_TRUST_PROXY_HOPS:-1}
-      EMAIL_FROM: ${EMAIL_FROM}
-      EMAIL_SETTINGS_ENCRYPTION_KEY: ${EMAIL_SETTINGS_ENCRYPTION_KEY}
-      WEBHOOK_ENDPOINT_ENCRYPTION_KEY: ${WEBHOOK_ENDPOINT_ENCRYPTION_KEY:-}
-      SMTP_HOST: ${SMTP_HOST}
-      SMTP_PORT: ${SMTP_PORT}
-      SMTP_SECURE: ${SMTP_SECURE}
-      SMTP_USER: ${SMTP_USER}
-      SMTP_PASSWORD: ${SMTP_PASSWORD}
-      S3_ENDPOINT: http://minio-service:9000
-      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT}
-      S3_REGION: ${S3_REGION:-us-east-1}
-      S3_BUCKET: ${S3_BUCKET}
-      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
-      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
-      REDIS_HOST: redis-service
-      REDIS_PORT: "6379"
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
-    depends_on:
-      migrate-service:
-        condition: service_completed_successfully
-      minio-init-service:
-        condition: service_completed_successfully
-    networks:
-      - parcelis
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "wget -q -O /dev/null http://127.0.0.1:3000/api/v1/health && wget -q -O /dev/null http://127.0.0.1:3000/",
-        ]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
-
-  worker-service:
-    image: parcelis/parcelis:${PARCELIS_VERSION:?Set PARCELIS_VERSION to a docs-independent release or locally built tag}
-    container_name: parcelis-single-image-worker
-    command: pnpm --filter @parcelis/worker start
-    environment:
-      WEB_ORIGIN: ${WEB_ORIGIN}
-      NEXTAUTH_URL: ${NEXTAUTH_URL:-${WEB_ORIGIN}}
-      EMAIL_FROM: ${EMAIL_FROM}
-      SMTP_HOST: ${SMTP_HOST}
-      SMTP_PORT: ${SMTP_PORT}
-      SMTP_SECURE: ${SMTP_SECURE}
-      SMTP_USER: ${SMTP_USER}
-      SMTP_PASSWORD: ${SMTP_PASSWORD}
-      EMAIL_SETTINGS_ENCRYPTION_KEY: ${EMAIL_SETTINGS_ENCRYPTION_KEY}
-      WEBHOOK_ENDPOINT_ENCRYPTION_KEY: ${WEBHOOK_ENDPOINT_ENCRYPTION_KEY:-}
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-service:5432/${POSTGRES_DB}?schema=public
-      REDIS_HOST: redis-service
-      REDIS_PORT: "6379"
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
-    depends_on:
-      migrate-service:
-        condition: service_completed_successfully
-      redis-service:
-        condition: service_healthy
-    networks:
-      - parcelis
+    volumes:
+      - parcelis-data:/data
+    restart: unless-stopped
+    stop_grace_period: 60s
 
 volumes:
-  postgres-data:
-  postgres18-data:
-  redis-data:
-  minio-data:
-
-networks:
-  parcelis:
-    name: parcelis-single-image
-    ipam:
-      config:
-        - subnet: 10.90.0.0/24
+  parcelis-data:

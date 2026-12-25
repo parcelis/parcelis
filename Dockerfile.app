@@ -7,11 +7,7 @@
 #   and Redis (Modular: app + worker + proxy).
 # - `worker`: background worker with its production dependencies.
 # - `single-image`: single application image with the web app, API, worker,
-#   and public nginx routing. Deploy it instead of the
-#   modular images (Simplified: single-image).
-#
-# PostgreSQL and S3-compatible object storage remain external services in both
-# topologies, and database migrations stay an explicit deployment step.
+#   nginx, and optional bundled PostgreSQL, Redis, and MinIO.
 
 FROM docker.io/library/node:26.15.1-alpine AS pnpm-base
 WORKDIR /repo
@@ -137,20 +133,37 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
 CMD ["supervisord", "-c", "/etc/supervisord.conf"]
 
 # ---------------------------------------------------------------------------
-# Single application image (web app + API + public nginx)
+# Single application image with bundled services
 # ---------------------------------------------------------------------------
+FROM parcelis/minio:final AS minio-server
+FROM parcelis/minio-init:final AS minio-client
+
 FROM runtime-base AS single-image
-RUN apk add --no-cache nginx
+RUN apk add --no-cache flock nginx postgresql18 redis su-exec \
+  && addgroup -S minio && adduser -S -D -H -G minio minio \
+  && addgroup -S parcelis-worker && adduser -S -D -H -G parcelis-worker parcelis-worker
+COPY --from=minio-server /usr/bin/minio /usr/local/bin/minio
+COPY --from=minio-client /usr/bin/mc /usr/local/bin/mc
+COPY infra/minio/assets /usr/local/share/parcelis/assets
 COPY --from=worker-build /repo/apps/worker/package.json apps/worker/package.json
 COPY --from=worker-build /repo/apps/worker/dist apps/worker/dist
 RUN pnpm install --frozen-lockfile --prod --filter @parcelis/api... --filter @parcelis/web... --filter @parcelis/worker...
+RUN mkdir -p apps/api/.next/cache apps/web/.next/cache \
+  && chown -R node:node apps/api/.next/cache apps/web/.next/cache
 ARG API_INTERNAL_PORT=4000
 ENV API_INTERNAL_URL=http://127.0.0.1:${API_INTERNAL_PORT}
 COPY infra/docker/single-image/nginx.conf /etc/nginx/http.d/default.conf
 COPY infra/docker/single-image/supervisord.conf /etc/supervisord.conf
+COPY infra/docker/single-image/programs/ /etc/parcelis/programs/
+COPY infra/docker/single-image/program-env.py /etc/parcelis/program-env.py
+COPY --chmod=755 infra/docker/single-image/entrypoint.sh /usr/local/bin/parcelis-entrypoint
 RUN sed -i "s/__API_INTERNAL_PORT__/${API_INTERNAL_PORT}/g" \
   /etc/nginx/http.d/default.conf /etc/supervisord.conf
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-  CMD sh -c 'wget -q -O /dev/null http://127.0.0.1:3000/api/v1/health && wget -q -O /dev/null http://127.0.0.1:3000/'
-CMD ["supervisord", "-c", "/etc/supervisord.conf"]
+  CMD supervisorctl -c /etc/supervisord.conf status api web nginx >/dev/null \
+    && { [ ! -s /run/parcelis/storage.conf ] || [ -f /run/parcelis/storage-ready ]; } \
+    && wget -q -O /dev/null http://127.0.0.1:3000/api/v1/ready \
+    && wget -q -O /dev/null http://127.0.0.1:3000/
+ENTRYPOINT ["parcelis-entrypoint"]
+CMD ["parcelis-server"]

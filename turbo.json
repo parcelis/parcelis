@@ -4,6 +4,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["DEMO_LOGIN_EMAIL", "DEMO_LOGIN_PASSWORD"],
       "outputs": [".next/**", "dist/**", "!.next/cache/**"]
     },
     "dev": {

@@ -7,7 +7,6 @@ import {
   Building2,
   CircleArrowUp,
   DoorOpen,
-  FileText,
   Loader2,
   Mail,
   MoreVertical,
@@ -44,13 +43,6 @@ import { LoadingState } from "./loading-state";
 import { NoteTimeZoneStatus } from "./note-time-zone-status";
 import { hasPermission } from "./property-access";
 import { formatDateTimeInTimeZone } from "../lib/date";
-
-type NotesTab = "notes" | "files";
-
-const tabs: { value: NotesTab; label: string }[] = [
-  { value: "notes", label: "Notes" },
-  { value: "files", label: "Files" },
-];
 
 type NotesDrawerProps = {
   open: boolean;
@@ -89,12 +81,10 @@ export function NotesDrawer({
   tenantSummary,
   unitSummary,
 }: NotesDrawerProps) {
-  const [activeTab, setActiveTab] = React.useState<NotesTab>("notes");
   const [draft, setDraft] = React.useState("");
   const [editingNoteId, setEditingNoteId] = React.useState<number | null>(null);
   const [editDraft, setEditDraft] = React.useState("");
   const [notePendingDeletion, setNotePendingDeletion] = React.useState<number | null>(null);
-  const tabRefs = React.useRef<Record<NotesTab, HTMLButtonElement | null>>({ notes: null, files: null });
   const drawerSession = React.useRef(0);
   const wasOpen = React.useRef(open);
   const needsReset = React.useRef(false);
@@ -209,7 +199,6 @@ export function NotesDrawer({
   const isMutationPending = createNote.isPending || updateNote.isPending || deleteNote.isPending;
 
   const resetTransientState = React.useCallback(() => {
-    setActiveTab("notes");
     setDraft("");
     setEditingNoteId(null);
     setEditDraft("");
@@ -247,11 +236,6 @@ export function NotesDrawer({
     [isMutationPending, notePendingDeletion, onOpenChange],
   );
 
-  function selectTab(tab: NotesTab) {
-    setActiveTab(tab);
-    tabRefs.current[tab]?.focus();
-  }
-
   function startEdit(note: { id: number; body: string }) {
     updateNote.reset();
     setEditingNoteId(note.id);
@@ -262,29 +246,6 @@ export function NotesDrawer({
     updateNote.reset();
     setEditingNoteId(null);
     setEditDraft("");
-  }
-
-  function handleTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
-    const currentIndex = tabs.findIndex((tab) => tab.value === activeTab);
-    let nextIndex: number | null = null;
-
-    if (event.key === "ArrowRight") {
-      nextIndex = (currentIndex + 1) % tabs.length;
-    } else if (event.key === "ArrowLeft") {
-      nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
-    } else if (event.key === "Home") {
-      nextIndex = 0;
-    } else if (event.key === "End") {
-      nextIndex = tabs.length - 1;
-    }
-
-    if (nextIndex !== null) {
-      event.preventDefault();
-      const nextTab = tabs[nextIndex];
-      if (nextTab) {
-        selectTab(nextTab.value);
-      }
-    }
   }
 
   return (
@@ -416,194 +377,154 @@ export function NotesDrawer({
             <p className="text-sm text-parcelis-gray">{subjectLabel}</p>
           )}
         </div>
-        <div className="border-b border-parcelis-border px-4 md:px-6">
-          <div aria-label="Notes drawer sections" className="flex gap-5" role="tablist">
-            {tabs.map(({ label, value }) => (
-              <button
-                aria-controls={`${value}-panel`}
-                aria-selected={activeTab === value}
-                className={`border-b-2 px-1 py-3 text-sm font-semibold transition ${
-                  activeTab === value
-                    ? "border-parcelis-green text-parcelis-charcoal"
-                    : "border-transparent text-parcelis-gray hover:text-parcelis-charcoal"
-                }`}
-                key={value}
-                id={`${value}-tab`}
-                onClick={() => selectTab(value)}
-                onKeyDown={handleTabKeyDown}
-                ref={(element) => {
-                  tabRefs.current[value] = element;
-                }}
-                role="tab"
-                tabIndex={activeTab === value ? 0 : -1}
-                type="button"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
         <div className="flex-1 overflow-y-auto px-4 py-5 md:px-6">
-          <div aria-labelledby="notes-tab" hidden={activeTab !== "notes"} id="notes-panel" role="tabpanel" tabIndex={0}>
-            <div className="space-y-5">
-              {canCreateNotes ? (
-                <div className="relative">
-                  <label className="text-sm font-semibold text-parcelis-charcoal" htmlFor="note-body">
-                    New note
-                  </label>
-                  <Textarea
-                    className="mt-2 pr-12"
-                    disabled={isMutationPending}
-                    id="note-body"
-                    onChange={(event) => setDraft(event.target.value)}
-                    placeholder="Add internal context, reminders, or instructions..."
-                    value={draft}
+          <div className="space-y-5">
+            {canCreateNotes ? (
+              <div className="relative">
+                <label className="text-sm font-semibold text-parcelis-charcoal" htmlFor="note-body">
+                  New note
+                </label>
+                <Textarea
+                  className="mt-2 pr-12"
+                  disabled={isMutationPending}
+                  id="note-body"
+                  onChange={(event) => setDraft(event.target.value)}
+                  placeholder="Add internal context, reminders, or instructions..."
+                  value={draft}
+                />
+                <button
+                  aria-label="Add note"
+                  className="absolute bottom-2 right-2 inline-grid h-8 w-8 place-items-center rounded-full text-parcelis-green transition hover:bg-parcelis-green/10 disabled:cursor-not-allowed disabled:text-parcelis-gray disabled:hover:bg-transparent"
+                  disabled={!draft.trim() || isMutationPending}
+                  onClick={() => createNote.mutate({ body: draft, session: drawerSession.current })}
+                  type="button"
+                >
+                  {createNote.isPending ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  ) : (
+                    <CircleArrowUp className="h-5 w-5" />
+                  )}
+                </button>
+              </div>
+            ) : null}
+            {createNote.error ? (
+              <p className="text-sm text-red-700" role="alert">
+                {createNote.error.message}
+              </p>
+            ) : null}
+            {canViewNotes ? (
+              notesQuery.isLoading ? (
+                <LoadingState className="min-h-0 py-8" label="Loading notes" />
+              ) : notesQuery.error ? (
+                <p className="text-sm text-red-700">{notesQuery.error.message}</p>
+              ) : notesQuery.data?.length ? (
+                <div className="space-y-3">
+                  <NoteTimeZoneStatus
+                    timeZone={organizationQuery.data?.timeZone}
+                    isError={organizationQuery.isError}
+                    isFetching={organizationQuery.isFetching}
+                    onRetry={() => void organizationQuery.refetch()}
                   />
-                  <button
-                    aria-label="Add note"
-                    className="absolute bottom-2 right-2 inline-grid h-8 w-8 place-items-center rounded-full text-parcelis-green transition hover:bg-parcelis-green/10 disabled:cursor-not-allowed disabled:text-parcelis-gray disabled:hover:bg-transparent"
-                    disabled={!draft.trim() || isMutationPending}
-                    onClick={() => createNote.mutate({ body: draft, session: drawerSession.current })}
-                    type="button"
-                  >
-                    {createNote.isPending ? (
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                    ) : (
-                      <CircleArrowUp className="h-5 w-5" />
-                    )}
-                  </button>
-                </div>
-              ) : null}
-              {createNote.error ? (
-                <p className="text-sm text-red-700" role="alert">
-                  {createNote.error.message}
-                </p>
-              ) : null}
-              {canViewNotes ? (
-                notesQuery.isLoading ? (
-                  <LoadingState className="min-h-0 py-8" label="Loading notes" />
-                ) : notesQuery.error ? (
-                  <p className="text-sm text-red-700">{notesQuery.error.message}</p>
-                ) : notesQuery.data?.length ? (
-                  <div className="space-y-3">
-                    <NoteTimeZoneStatus
-                      timeZone={organizationQuery.data?.timeZone}
-                      isError={organizationQuery.isError}
-                      isFetching={organizationQuery.isFetching}
-                      onRetry={() => void organizationQuery.refetch()}
-                    />
-                    {notesQuery.data.map((note) => (
-                      <article
-                        className="border-l-4 border-parcelis-green bg-parcelis-green/5 py-3 pl-4 pr-3"
-                        key={note.id}
-                      >
-                        {editingNoteId === note.id ? (
-                          <div>
-                            <Textarea
-                              aria-label="Edit note"
-                              disabled={isMutationPending}
-                              onChange={(event) => setEditDraft(event.target.value)}
-                              value={editDraft}
-                            />
-                            <div className="mt-3 flex justify-end gap-2">
-                              {updateNote.error ? (
-                                <p className="mr-auto self-center text-sm text-red-700" role="alert">
-                                  {updateNote.error.message}
-                                </p>
-                              ) : null}
-                              <Button
-                                disabled={isMutationPending}
-                                onClick={cancelEdit}
-                                size="sm"
-                                type="button"
-                                variant="secondary"
-                              >
-                                Cancel
-                              </Button>
-                              <Button
-                                disabled={!editDraft.trim() || isMutationPending}
-                                onClick={() =>
-                                  updateNote.mutate({ id: note.id, body: editDraft, session: drawerSession.current })
-                                }
-                                size="sm"
-                                type="button"
-                              >
-                                Save
-                              </Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <>
-                            <div className="flex items-start justify-between gap-3">
-                              <p className="whitespace-pre-wrap text-sm leading-6 text-parcelis-charcoal">
-                                {note.body}
-                              </p>
-                              {canEditNotes || canDeleteNotes ? (
-                                <DropdownMenu>
-                                  <DropdownMenuTrigger asChild>
-                                    <Button
-                                      aria-label="Note actions"
-                                      disabled={isMutationPending}
-                                      size="sm"
-                                      type="button"
-                                      variant="ghost"
-                                    >
-                                      <MoreVertical className="h-4 w-4" />
-                                    </Button>
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent align="end">
-                                    {canEditNotes ? (
-                                      <DropdownMenuItem onSelect={() => startEdit(note)}>
-                                        <Pencil className="h-4 w-4 text-parcelis-green" />
-                                        Edit
-                                      </DropdownMenuItem>
-                                    ) : null}
-                                    {canDeleteNotes ? (
-                                      <DropdownMenuItem
-                                        className="text-red-700 focus:bg-red-50 focus:text-red-700"
-                                        onSelect={() => setNotePendingDeletion(note.id)}
-                                      >
-                                        <Trash2 className="h-4 w-4" />
-                                        Delete
-                                      </DropdownMenuItem>
-                                    ) : null}
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
-                              ) : null}
-                            </div>
-                            {organizationQuery.data?.timeZone ? (
-                              <p className="mt-3 text-xs text-parcelis-gray">
-                                {formatDateTimeInTimeZone(note.createdAt, organizationQuery.data.timeZone)}
+                  {notesQuery.data.map((note) => (
+                    <article
+                      className="border-l-4 border-parcelis-green bg-parcelis-green/5 py-3 pl-4 pr-3"
+                      key={note.id}
+                    >
+                      {editingNoteId === note.id ? (
+                        <div>
+                          <Textarea
+                            aria-label="Edit note"
+                            disabled={isMutationPending}
+                            onChange={(event) => setEditDraft(event.target.value)}
+                            value={editDraft}
+                          />
+                          <div className="mt-3 flex justify-end gap-2">
+                            {updateNote.error ? (
+                              <p className="mr-auto self-center text-sm text-red-700" role="alert">
+                                {updateNote.error.message}
                               </p>
                             ) : null}
-                          </>
-                        )}
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center rounded-md border border-dashed border-parcelis-border px-4 py-8 text-center">
-                    <StickyNotes className="h-10 w-10 text-parcelis-green" />
-                    <p className="mt-3 text-sm font-semibold text-parcelis-charcoal">No notes yet.</p>
-                    <p className="mt-1 text-sm text-parcelis-gray">Add private notes that tenants cannot see.</p>
-                  </div>
-                )
+                            <Button
+                              disabled={isMutationPending}
+                              onClick={cancelEdit}
+                              size="sm"
+                              type="button"
+                              variant="secondary"
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              disabled={!editDraft.trim() || isMutationPending}
+                              onClick={() =>
+                                updateNote.mutate({ id: note.id, body: editDraft, session: drawerSession.current })
+                              }
+                              size="sm"
+                              type="button"
+                            >
+                              Save
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-start justify-between gap-3">
+                            <p className="whitespace-pre-wrap text-sm leading-6 text-parcelis-charcoal">{note.body}</p>
+                            {canEditNotes || canDeleteNotes ? (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    aria-label="Note actions"
+                                    disabled={isMutationPending}
+                                    size="sm"
+                                    type="button"
+                                    variant="ghost"
+                                  >
+                                    <MoreVertical className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  {canEditNotes ? (
+                                    <DropdownMenuItem onSelect={() => startEdit(note)}>
+                                      <Pencil className="h-4 w-4 text-parcelis-green" />
+                                      Edit
+                                    </DropdownMenuItem>
+                                  ) : null}
+                                  {canDeleteNotes ? (
+                                    <DropdownMenuItem
+                                      className="text-red-700 focus:bg-red-50 focus:text-red-700"
+                                      onSelect={() => setNotePendingDeletion(note.id)}
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                      Delete
+                                    </DropdownMenuItem>
+                                  ) : null}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            ) : null}
+                          </div>
+                          {organizationQuery.data?.timeZone ? (
+                            <p className="mt-3 text-xs text-parcelis-gray">
+                              {formatDateTimeInTimeZone(note.createdAt, organizationQuery.data.timeZone)}
+                            </p>
+                          ) : null}
+                        </>
+                      )}
+                    </article>
+                  ))}
+                </div>
               ) : (
-                <p className="text-sm text-parcelis-gray">You do not have permission to view notes.</p>
-              )}
-            </div>
-          </div>
-          <div aria-labelledby="files-tab" hidden={activeTab !== "files"} id="files-panel" role="tabpanel" tabIndex={0}>
-            <div className="grid min-h-56 place-items-center rounded-md border border-dashed border-parcelis-border p-6 text-center">
-              <div>
-                <FileText className="mx-auto h-7 w-7 text-parcelis-gray" />
-                <h3 className="mt-3 font-semibold text-parcelis-charcoal">Files are coming soon</h3>
-                <p className="mt-1 text-sm text-parcelis-gray">Attachments will be managed here.</p>
-              </div>
-            </div>
+                <div className="flex flex-col items-center rounded-md border border-dashed border-parcelis-border px-4 py-8 text-center">
+                  <StickyNotes className="h-10 w-10 text-parcelis-green" />
+                  <p className="mt-3 text-sm font-semibold text-parcelis-charcoal">No notes yet.</p>
+                  <p className="mt-1 text-sm text-parcelis-gray">Add private notes that tenants cannot see.</p>
+                </div>
+              )
+            ) : (
+              <p className="text-sm text-parcelis-gray">You do not have permission to view notes.</p>
+            )}
           </div>
         </div>
-        {activeTab === "notes" && canCreateNotes ? (
+        {canCreateNotes ? (
           <DrawerFooter className="flex items-center justify-between gap-3">
             <Button
               className="min-w-40"

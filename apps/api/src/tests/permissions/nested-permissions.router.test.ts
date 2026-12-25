@@ -384,3 +384,23 @@ for (const role of ["property_manager", "administrator"]) {
     }
   });
 }
+
+test("portfolio rent roll requires Properties, Leases, and Invoices View", async () => {
+  for (const granted of [
+    ["properties", "leases"],
+    ["properties", "invoices"],
+    ["leases", "invoices"],
+  ] satisfies PermissionResource[][]) {
+    const caller = createCaller(granted, {
+      invoice: { findMany: async () => assert.fail("A denied request must not read invoice data") },
+    });
+    await assert.rejects(() => caller.properties.rentRoll(), { code: "FORBIDDEN" });
+  }
+});
+
+test("renewal queue requires Leases View", async () => {
+  const caller = createCaller(["properties"], {
+    lease: { findMany: async () => assert.fail("A denied request must not read lease data") },
+  });
+  await assert.rejects(() => caller.leases.renewalQueue(), { code: "FORBIDDEN" });
+});

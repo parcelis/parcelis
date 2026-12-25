@@ -52,8 +52,12 @@ test("only organization owners and administrators can change their organization'
   );
 });
 
-test("rent schedule updates do not overwrite partial payment settings", async () => {
-  let settings = { allowPartialPayments: false, rentScheduleMonths: 12 };
+test("leasing settings updates preserve omitted values and allow disabling the renewal window", async () => {
+  let settings = {
+    allowPartialPayments: false,
+    rentScheduleMonths: 12,
+    leaseExpirationReminderDays: 30 as number | null,
+  };
   const prisma = {
     organization: {
       update: async ({ data }: { data: Partial<typeof settings> }) => {
@@ -61,6 +65,7 @@ test("rent schedule updates do not overwrite partial payment settings", async ()
         return settings;
       },
     },
+    $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback(prisma),
   };
   const caller = appRouter.createCaller({
     prisma,
@@ -70,6 +75,12 @@ test("rent schedule updates do not overwrite partial payment settings", async ()
   assert.deepEqual(await caller.organizations.updateLeasingSettings({ rentScheduleMonths: 6 }), {
     allowPartialPayments: false,
     rentScheduleMonths: 6,
+    leaseExpirationReminderDays: 30,
+  });
+  assert.deepEqual(await caller.organizations.updateLeasingSettings({ leaseExpirationReminderDays: null }), {
+    allowPartialPayments: false,
+    rentScheduleMonths: 6,
+    leaseExpirationReminderDays: null,
   });
   await assert.rejects(caller.organizations.updateLeasingSettings({}), { code: "BAD_REQUEST" });
 });

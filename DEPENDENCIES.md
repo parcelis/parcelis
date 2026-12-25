@@ -10,6 +10,9 @@ creates a short-lived, repository-scoped Issues write token from the assignment 
 credentials; `actions/github-script` validates PR metadata and posts the result. See
 [the contributor workflow](CONTRIBUTING.md#documentation-across-repositories) for setup.
 
+The Docker release workflow uses Skopeo to copy OCI archives to Docker Hub by
+digest, including build provenance.
+
 The separate API uses Next.js App Router and React DOM. Its Node.js handlers
 serve tRPC and REST through Fetch adapters. Bull Board uses `@bull-board/hono`
 and `hono`; `@hono/node-server` serves its static assets.
@@ -56,7 +59,7 @@ The database, jobs, and worker packages use `@parcelis/schemas` for the outbound
 | [Bull Board](https://github.com/felixmosh/bull-board)                          | Administrator-only queue monitoring and job operations in the API.                        |
 | [Zod](https://zod.dev/)                                                        | Shared validation for application data.                                                   |
 
-Development, deployment, and single-image Compose use the `parcelis/minio:final`
+Development and modular Compose use the `parcelis/minio:final`
 mirror and the `parcelis/minio-init:final` mirror for bucket initialization.
 Both are externally published MinIO mirrors, not
 artifacts of this repo's release workflow: the server mirror was verified at
@@ -114,7 +117,7 @@ Direct JavaScript dependencies are declared in:
 
 `pnpm-lock.yaml` records the resolved dependency tree. Docker image tags are declared in the Compose files.
 
-Docker images are built from the shared `Dockerfile.app` (`app` target: modular web app + API; `worker` target: dedicated background worker with production dependencies; `single-image` target: web app + API + worker + nginx edge routing), and `infra/docker/proxy/Dockerfile` (modular proxy). The modular stack uses `parcelis/worker`; the single-image stack retains its worker in `parcelis/parcelis`. The modular app runs web and API under Supervisor; nginx is provided by the proxy image. The single-image target bundles nginx. Docker image tags are declared in `docker-compose.yml` and `docker-compose-single-image.yml`.
+Docker images are built from the shared `Dockerfile.app` (`app` target: modular web app + API; `worker` target: dedicated background worker with production dependencies; `single-image` target: web app + API + worker + nginx edge routing), and `infra/docker/proxy/Dockerfile` (modular proxy). The modular stack uses `parcelis/worker`; the single-image stack retains its worker in `parcelis/parcelis`. The modular app runs web and API under Supervisor; nginx is provided by the proxy image. The single-image target also bundles PostgreSQL 18 and Redis 8 from Alpine and the MinIO server and client from the existing Parcelis mirrors. The bundled services are used when their external connection variables are omitted. Docker image tags are declared in the deployment Compose files.
 
 `@parcelis/jobs` depends on the workspace package `@parcelis/schemas` for the organization-local
 billing calendar helper shared with the API and web. The worker Docker target copies the schemas

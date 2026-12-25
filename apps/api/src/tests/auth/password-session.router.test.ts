@@ -41,6 +41,32 @@ function createNoticeRecorder() {
   };
 }
 
+test("the configured public demo account cannot change its password", async (t) => {
+  const previousEmail = process.env.DEMO_LOGIN_EMAIL;
+  process.env.DEMO_LOGIN_EMAIL = " CURRENT@example.test ";
+  t.after(() => {
+    if (previousEmail === undefined) delete process.env.DEMO_LOGIN_EMAIL;
+    else process.env.DEMO_LOGIN_EMAIL = previousEmail;
+  });
+
+  const currentPassword = fixturePassword("demo-current");
+  const newPassword = fixturePassword("demo-new");
+  const caller = appRouter.createCaller({
+    prisma: {
+      user: {
+        findUnique: async () => ({ email: recipient.email, passwordHash: await hashPassword(currentPassword) }),
+      },
+    },
+    req: { headers: {}, ip: "127.0.0.1" },
+    session: { userId: recipient.id, user: { id: recipient.id, email: "stale@example.test" } },
+    organization: null,
+  } as never);
+
+  await assert.rejects(caller.auth.changePassword({ currentPassword, newPassword, reenterPassword: newPassword }), {
+    code: "FORBIDDEN",
+  });
+});
+
 test("change password records the time used to invalidate existing JWTs", async () => {
   resetRateLimits();
   const currentPassword = fixturePassword("current");
@@ -50,7 +76,7 @@ test("change password records the time used to invalidate existing JWTs", async 
     ...noticeRecorder,
     $queryRaw: async () => [],
     user: {
-      findUnique: async () => ({ passwordHash: await hashPassword(currentPassword) }),
+      findUnique: async () => ({ email: recipient.email, passwordHash: await hashPassword(currentPassword) }),
       updateManyAndReturn: async (args: typeof update) => {
         update = args;
         return [recipient];
@@ -88,7 +114,10 @@ test("change password requires an organization for the security notice", async (
   const transaction = {
     $queryRaw: async () => [],
     user: {
-      findUnique: async () => ({ passwordHash: await hashPassword(currentPassword) }),
+      findUnique: async () => ({
+        email: recipientWithoutOrganization.email,
+        passwordHash: await hashPassword(currentPassword),
+      }),
       updateManyAndReturn: async () => [recipientWithoutOrganization],
     },
     organizationMembership: { findFirst: async () => null },
