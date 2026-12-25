@@ -1,0 +1,18 @@
+apps/web/app/portal/layout.tsx
+  h_a5ff85794783c2 1-15
+apps/web/app/portal/page.tsx
+  h_a5ff85794783c2 1-12
+apps/web/components/portal/portal-sidebar.tsx
+  h_a5ff85794783c2 1-254
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9ba8d302d27fa863d925b77014e0899664e087aa",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
