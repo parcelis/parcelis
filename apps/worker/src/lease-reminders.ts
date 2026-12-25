@@ -7,6 +7,7 @@ import {
 } from "@parcelis/db";
 import {
   addCalendarDays,
+  LEASE_EXPIRATION_REMINDER_STATUSES,
   getEarlyLeaseReminderRetryAt,
   getLeaseReminderEmailIdempotencyKey,
   isLeaseReminderEligibleNow,
@@ -78,7 +79,7 @@ function isWithinReconciliationWindow(
   }
 
   if (
-    (lease.status === "active" || lease.status === "notice") &&
+    LEASE_EXPIRATION_REMINDER_STATUSES.includes(lease.status) &&
     lease.termType === "fixed" &&
     !lease.continueMonthToMonthAfterEnd &&
     !lease.renewal &&
@@ -316,7 +317,7 @@ export async function reconcileLeaseReminders(prisma: PrismaClient, now = new Da
             organization: { leaseStartReminderDays: { not: null } },
           },
           {
-            status: { in: ["active", "notice"] },
+            status: { in: ["scheduled", "active", "notice"] },
             termType: "fixed",
             continueMonthToMonthAfterEnd: false,
             renewal: { is: null },

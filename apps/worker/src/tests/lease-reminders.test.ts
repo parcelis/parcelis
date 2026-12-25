@@ -335,6 +335,21 @@ test("reconcileLeaseReminders skips leases outside the due-date window and syncs
               leaseExpirationReminderDays: 30,
             },
           },
+          {
+            id: 3,
+            organizationId: 7,
+            status: "scheduled",
+            termType: "fixed",
+            startsOn: new Date("2026-07-21T00:00:00.000Z"), // start remindOn = 2026-07-14 (outside window)
+            endsOn: new Date("2026-07-31T00:00:00.000Z"), // expiration remindOn = 2026-07-01 (due now)
+            continueMonthToMonthAfterEnd: false,
+            renewal: null,
+            organization: {
+              timeZone: "UTC",
+              leaseStartReminderDays: 7,
+              leaseExpirationReminderDays: 30,
+            },
+          },
         ];
       },
       findFirst: async ({ where }: { where: { id: number } }) => {
@@ -371,7 +386,7 @@ test("reconcileLeaseReminders skips leases outside the due-date window and syncs
         organization: { leaseStartReminderDays: { not: null } },
       },
       {
-        status: { in: ["active", "notice"] },
+        status: { in: ["scheduled", "active", "notice"] },
         termType: "fixed",
         continueMonthToMonthAfterEnd: false,
         renewal: { is: null },
@@ -380,7 +395,7 @@ test("reconcileLeaseReminders skips leases outside the due-date window and syncs
       },
     ],
   });
-  assert.deepEqual(syncedLeaseIds, [1]);
+  assert.deepEqual(syncedLeaseIds, [1, 3]);
 });
 
 test("formatLeaseReminderSubject bounds long subjects to 300 characters while keeping full names valid", () => {

@@ -3,6 +3,7 @@ import { getCalendarDate, getStartOfCalendarDate } from "./lease-dates.js";
 
 export const LEASE_REMINDER_GRACE_DAYS = 1;
 export const LEASE_REMINDER_SUPPRESSED_ERROR = "Lease reminder is no longer eligible.";
+export const LEASE_EXPIRATION_REMINDER_STATUSES: string[] = ["scheduled", "active", "notice"];
 
 export type LeaseReminderKind = "start" | "expiration";
 
@@ -108,7 +109,7 @@ export function planLeaseReminders(
 
   if (
     organization.leaseExpirationReminderDays !== null &&
-    (lease.status === "active" || lease.status === "notice") &&
+    LEASE_EXPIRATION_REMINDER_STATUSES.includes(lease.status) &&
     lease.termType === "fixed" &&
     !lease.continueMonthToMonthAfterEnd &&
     !lease.renewal &&
@@ -159,7 +160,7 @@ export function isLeaseReminderEligibleForConfig(
 
   return (
     organization.leaseExpirationReminderDays !== null &&
-    (lease.status === "active" || lease.status === "notice") &&
+    LEASE_EXPIRATION_REMINDER_STATUSES.includes(lease.status) &&
     lease.termType === "fixed" &&
     !lease.continueMonthToMonthAfterEnd &&
     !lease.renewal &&

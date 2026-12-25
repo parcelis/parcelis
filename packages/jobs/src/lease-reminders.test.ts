@@ -37,8 +37,10 @@ test("plans start reminder for scheduled lease in organization time zone", () =>
     new Date("2026-06-01T12:00:00.000Z"),
   );
 
-  assert.equal(planned.length, 1);
-  assert.equal(planned[0]?.kind, "start");
+  assert.deepEqual(
+    planned.map((item) => item.kind),
+    ["start", "expiration"],
+  );
   assert.equal(planned[0]?.targetDate, "2026-06-15");
   assert.equal(planned[0]?.remindOn, "2026-06-08");
   assert.equal(planned[0]?.availableAt.toISOString(), "2026-06-08T04:00:00.000Z");
@@ -97,6 +99,30 @@ test("plans expiration reminder for active fixed-term lease and suppresses ineli
     new Date("2026-06-15T12:00:00.000Z"),
   );
   assert.equal(monthToMonth.length, 0);
+});
+
+test("plans and delivers expiration reminders before a short fixed-term lease activates", () => {
+  const lease = {
+    id: 13,
+    organizationId: 1,
+    status: "scheduled",
+    termType: "fixed",
+    startsOn: new Date("2027-01-10T00:00:00.000Z"),
+    endsOn: new Date("2027-01-20T00:00:00.000Z"),
+    continueMonthToMonthAfterEnd: false,
+    archivedAt: null,
+    renewal: null,
+  };
+  const planExpiration = (snapshot: typeof lease) =>
+    planLeaseReminders(snapshot, org, new Date("2026-12-01T12:00:00.000Z")).find((item) => item.kind === "expiration");
+
+  const planned = planExpiration(lease);
+  assert.equal(planned?.targetDate, "2027-01-20");
+  assert.equal(planned?.remindOn, "2026-12-21");
+  assert.equal(isLeaseReminderEligibleNow(lease, org, planned!.payload, new Date("2026-12-21T12:00:00.000Z")), true);
+
+  assert.equal(planExpiration({ ...lease, continueMonthToMonthAfterEnd: true }), undefined);
+  assert.equal(planExpiration({ ...lease, status: "draft" }), undefined);
 });
 
 test("downtime grace window allows 1-day catchup and suppresses stale thresholds", () => {
@@ -161,7 +187,13 @@ test("syncLeaseReminders deletes obsolete pending reminders and creates desired 
         organizationId: 1,
         eventType: "lease.remind",
         status: "pending",
-        idempotencyKey: { startsWith: "lease:10:reminder:", notIn: ["lease:10:reminder:start:2026-06-15:2026-06-08"] },
+        idempotencyKey: {
+          startsWith: "lease:10:reminder:",
+          notIn: [
+            "lease:10:reminder:start:2026-06-15:2026-06-08",
+            "lease:10:reminder:expiration:2027-06-14:2027-05-15",
+          ],
+        },
       },
     },
   ]);
@@ -175,6 +207,20 @@ test("syncLeaseReminders deletes obsolete pending reminders and creates desired 
           payload: { organizationId: 1, leaseId: 10, kind: "start", targetDate: "2026-06-15", remindOn: "2026-06-08" },
           idempotencyKey: "lease:10:reminder:start:2026-06-15:2026-06-08",
           availableAt: new Date("2026-06-08T04:00:00.000Z"),
+        },
+        {
+          organizationId: 1,
+          eventType: "lease.remind",
+          schemaVersion: 1,
+          payload: {
+            organizationId: 1,
+            leaseId: 10,
+            kind: "expiration",
+            targetDate: "2027-06-14",
+            remindOn: "2027-05-15",
+          },
+          idempotencyKey: "lease:10:reminder:expiration:2027-06-14:2027-05-15",
+          availableAt: new Date("2027-05-15T04:00:00.000Z"),
         },
       ],
       skipDuplicates: true,
@@ -214,7 +260,7 @@ test("syncLeaseReminders updates pending availableAt when organization timezone 
     { organizationId: 1, leaseId: 10, now: new Date("2026-06-01T12:00:00.000Z") },
   );
 
-  assert.equal(updated.length, 1);
+  assert.equal(updated.length, 2);
   assert.deepEqual(updated[0]?.where, {
     organizationId: 1,
     eventType: "lease.remind",
@@ -223,4 +269,6 @@ test("syncLeaseReminders updates pending availableAt when organization timezone 
     lastError: null,
   });
   assert.equal(updated[0]?.data.availableAt.toISOString(), "2026-06-08T07:00:00.000Z");
+  assert.equal(updated[1]?.where.idempotencyKey, "lease:10:reminder:expiration:2027-06-14:2027-05-15");
+  assert.equal(updated[1]?.data.availableAt.toISOString(), "2027-05-15T07:00:00.000Z");
 });

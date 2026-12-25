@@ -482,7 +482,7 @@ test("lifecycle reconciliation backfills due reminders after an empty scheduled-
   } as unknown as PrismaClient;
   await reconcileLeaseLifecycle(prisma, new Date("2026-10-03T12:00:00Z"));
   assert.equal(reminderScans, 1);
-  assert.equal(created.length, 1);
+  assert.equal(created.length, 2);
   assert.deepEqual(created[0]?.payload, {
     organizationId: 7,
     leaseId: 42,
@@ -492,4 +492,6 @@ test("lifecycle reconciliation backfills due reminders after an empty scheduled-
   });
   assert.equal(created[0]?.idempotencyKey, "lease:42:reminder:start:2026-10-10:2026-10-03");
   assert.equal(created[0]?.availableAt.toISOString(), "2026-10-03T12:00:00.000Z");
+  assert.equal(created[1]?.idempotencyKey, "lease:42:reminder:expiration:2027-10-09:2027-09-09");
+  assert.equal(created[1]?.availableAt.toISOString(), "2027-09-09T00:00:00.000Z");
 });
