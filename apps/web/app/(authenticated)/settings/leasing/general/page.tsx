@@ -84,7 +84,7 @@ export default function LeasingGeneralSettingsPage() {
                   <div className="flex flex-col gap-3">
                     <div className="flex items-center justify-between gap-4">
                       <div>
-                        <Label htmlFor="allow-partial-payments">Allow partial invoice payments</Label>
+                        <Label htmlFor="allow-partial-payments" className="text-base">Allow partial invoice payments</Label>
                         <p id="partial-payments-help" className="mt-1 text-sm text-parcelis-gray">
                           When enabled, each lease can allow partial payments. When disabled, new payments must cover
                           the full balance. Staff can still record receipts from outside Parcelis.
