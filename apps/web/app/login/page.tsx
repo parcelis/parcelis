@@ -12,6 +12,7 @@ import { Button, Input, RadioGroup, RadioGroupItem } from "@parcelis/ui";
 import { authenticationUnavailableMessage, setupModeSchema, type SetupMode } from "@parcelis/schemas";
 import { apiClient, queryKeys } from "../../components/api-client";
 import { ThemeSelector } from "../../components/theme-selector";
+import { Fullmark } from "../../components/brand/fullmark";
 import { TrpcProvider } from "../../components/trpc-provider";
 import { hasPendingDemoReady, markDemoReadyPending, showPendingDemoReady } from "../../lib/demo-ready";
 
@@ -284,19 +285,9 @@ function LoginForm() {
       <div className="absolute inset-0 bg-gradient-to-r from-white/80 via-white/55 to-white/30 dark:from-[#041220]/80 dark:via-[#041220]/55 dark:to-[#041220]/30" />
       <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-[100rem] flex-col px-6 py-4 sm:px-10 lg:px-12">
         <header className="flex shrink-0 items-center justify-end lg:justify-between">
-          <Image
-            alt="Parcelis"
-            className="hidden h-auto w-56 lg:block dark:hidden"
-            height={2500}
-            src="/brand/parcelis-fullmark-light.svg"
-            width={9792}
-          />
-          <Image
-            alt="Parcelis"
-            className="hidden h-auto w-56 lg:dark:block"
-            height={2500}
-            src="/brand/parcelis-fullmark-dark.svg"
-            width={9792}
+          <Fullmark
+            darkClassName="hidden h-auto w-56 lg:dark:block"
+            lightClassName="hidden h-auto w-56 lg:block dark:hidden"
           />
           <ThemeSelector />
         </header>
@@ -332,19 +323,9 @@ function LoginForm() {
             className="w-full max-w-[33rem] flex-[0_1_33rem] rounded-xl border border-white/55 bg-white/[.98] p-6 text-parcelis-charcoal shadow-2xl dark:border-parcelis-border dark:bg-parcelis-slate dark:text-parcelis-porcelain"
             aria-labelledby="sign-in-title"
           >
-            <Image
-              alt="Parcelis"
-              className="mx-auto mb-6 h-auto w-full max-w-[12rem] dark:hidden"
-              height={2500}
-              src="/brand/parcelis-fullmark-light.svg"
-              width={9792}
-            />
-            <Image
-              alt="Parcelis"
-              className="mx-auto mb-6 hidden h-auto w-full max-w-[12rem] dark:block"
-              height={2500}
-              src="/brand/parcelis-fullmark-dark.svg"
-              width={9792}
+            <Fullmark
+              darkClassName="mx-auto mb-6 hidden h-auto w-full max-w-[12rem] dark:block"
+              lightClassName="mx-auto mb-6 h-auto w-full max-w-[12rem] dark:hidden"
             />
             <div className="text-center">
               <h2 id="sign-in-title" className="m-0 text-2xl font-semibold tracking-[-0.035em]">
