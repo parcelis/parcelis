@@ -232,10 +232,10 @@ importers:
         version: 3.1189.0
       '@bull-board/api':
         specifier: ^9.10.1
-        version: 9.14.0(@bull-board/ui@9.14.0(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3))(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)
+        version: 9.15.1(@bull-board/ui@9.15.1(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3))(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)
       '@bull-board/hono':
         specifier: ^9.10.4
-        version: 9.14.0(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(hono@4.13.27)(typescript@6.0.3)
+        version: 9.15.1(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(hono@4.13.27)(typescript@6.0.3)
       '@fontsource/inter':
         specifier: ^5.3.0
         version: 5.3.2
@@ -822,10 +822,10 @@ packages:
     resolution: {integrity: sha512-mE7CnaDw8d6YZeACu9N6OVAI/XJ0G4QmWGBfQ0jC+1UOvZheAwPeygLhDZ1sCce9lR4q/NuCfa4r6Jqs86Mgcg==}
     engines: {node: '>=6.9.0'}
 
-  '@bull-board/api@9.14.0':
-    resolution: {integrity: sha512-4RQgT8Uj8wU1G2vw3qBJq1u0c/GwmGBP5+zZEfk7T1juzjeSal5qQ1U4AV59xftm4TW867IfUIIBqEyY7dhfKQ==}
+  '@bull-board/api@9.15.1':
+    resolution: {integrity: sha512-3mSKs6cI15UhgjmYUINSUe0MC85BQ7B+J9DGX8c5gA8elZ7Do4qMhnM+WCL8ixH6raEhatZnho7gtOwp1bYl+g==}
     peerDependencies:
-      '@bull-board/ui': 9.14.0
+      '@bull-board/ui': 9.15.1
       bull: ^4.16.5
       bullmq: ^5.56.0 || ^6.0.0
     peerDependenciesMeta:
@@ -834,13 +834,13 @@ packages:
       bullmq:
         optional: true
 
-  '@bull-board/hono@9.14.0':
-    resolution: {integrity: sha512-eTc6LqEztqudhFPcrimeI/i1BjABWYIqtBcTSQOXL3S/b3BKmrUPWhOdE7rdgPA8+E+3RWb3b8Pno3k97ZoRmg==}
+  '@bull-board/hono@9.15.1':
+    resolution: {integrity: sha512-Js1ogSCMvh/dD3+x7T7v9/FC7sEY4L336FfSrjXvltdPx5udz+HPxWPduipHRIv3EbnzYLb/U963xksGUtkiVA==}
     peerDependencies:
       hono: ^4
 
-  '@bull-board/ui@9.14.0':
-    resolution: {integrity: sha512-9ipMKMSeYWlqQBnrrxXGkWjNZk/Rj3ALTrrPuHHOldPw975Br2D8TFCGF/rU0Jgw2qgB+jc1vOkRFjXLhZti1A==}
+  '@bull-board/ui@9.15.1':
+    resolution: {integrity: sha512-uplxh5Bdcxxncl9NxaNWAaEMhzUcf+ySmiB2MrESaKJiRgycgHHB7bNptWbbVozipKr1tmzxSa5K7uxhzeXfLg==}
 
   '@commitlint/cli@21.3.0':
     resolution: {integrity: sha512-64hJOwbVJJHG22QtHtJyyvksh9cvNN8fS6LhazEayjaR0vY20uug9RL5wMqyA7FV5sqfXC5PunyPMsxHqATRPA==}
@@ -3297,8 +3297,8 @@ packages:
     resolution: {integrity: sha512-ZMAvlcu4AfmtJ4K/0hs0uofVUZPSeLG/w4yOyZawQLl9YEy8iDKIxIIPsUAlS907clC7bgD17e73vi5unwNE/g==}
     engines: {node: '>=12.0.0'}
 
-  ejs@6.0.1:
-    resolution: {integrity: sha512-UaaM14yby8U3k02ihS1Bmj5Kz2d7CCQM1scxpgs4Mhkq8F1wR2gl3+Ts4h5Ne4Mnt7M9m4Dw7jsuMr3+xO4vZA==}
+  ejs@7.0.2:
+    resolution: {integrity: sha512-LcDSEP6Oclb9sTiSyG0MpG0RuKvLDRxCOOt+2sIk+kdk1rMkFU8SRnT0qaNt5zvU0LOV1YXXOvIoZL/sKwabvw==}
     engines: {node: '>=0.12.18'}
     hasBin: true
 
@@ -5586,9 +5586,9 @@ snapshots:
       '@babel/helper-string-parser': 7.29.17
       '@babel/helper-validator-identifier': 7.29.17
 
-  '@bull-board/api@9.14.0(@bull-board/ui@9.14.0(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3))(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)':
+  '@bull-board/api@9.15.1(@bull-board/ui@9.15.1(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3))(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)':
     dependencies:
-      '@bull-board/ui': 9.14.0(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)
+      '@bull-board/ui': 9.15.1(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)
       redis-info: 3.1.0
       valibot: 1.6.0(typescript@6.0.3)
     optionalDependencies:
@@ -5596,20 +5596,20 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  '@bull-board/hono@9.14.0(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(hono@4.13.27)(typescript@6.0.3)':
+  '@bull-board/hono@9.15.1(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(hono@4.13.27)(typescript@6.0.3)':
     dependencies:
-      '@bull-board/api': 9.14.0(@bull-board/ui@9.14.0(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3))(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)
-      '@bull-board/ui': 9.14.0(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)
-      ejs: 6.0.1
+      '@bull-board/api': 9.15.1(@bull-board/ui@9.15.1(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3))(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)
+      '@bull-board/ui': 9.15.1(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)
+      ejs: 7.0.2
       hono: 4.13.27
     transitivePeerDependencies:
       - bull
       - bullmq
       - typescript
 
-  '@bull-board/ui@9.14.0(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)':
+  '@bull-board/ui@9.15.1(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)':
     dependencies:
-      '@bull-board/api': 9.14.0(@bull-board/ui@9.14.0(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3))(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)
+      '@bull-board/api': 9.15.1(@bull-board/ui@9.15.1(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3))(bullmq@6.7.16(ioredis@6.2.0(supports-color@7.2.0))(pg@8.23.1))(typescript@6.0.3)
     transitivePeerDependencies:
       - bull
       - bullmq
@@ -8062,7 +8062,7 @@ snapshots:
 
   efrt@2.9.0: {}
 
-  ejs@6.0.1: {}
+  ejs@7.0.2: {}
 
   electron-to-chromium@1.5.506: {}
 
