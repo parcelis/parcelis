@@ -1,6 +1,6 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { getBillingCalendarDate, planLeaseRentCharges } from "@parcelis/schemas";
+import { authLoginInputSchema, getBillingCalendarDate, planLeaseRentCharges } from "@parcelis/schemas";
 import { createLeaseRentInvoices } from "../src/lease-rent-invoices.ts";
 import * as argon2 from "argon2";
 import { seedApiTokens } from "./seed-api-tokens.mjs";
@@ -8,6 +8,15 @@ import { seedOrganizationBootstrapData } from "../src/organization-bootstrap.ts"
 import { provisionSeedOrganization } from "../src/seed-provisioning.ts";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+
+function hashSeedPassword(password) {
+  return argon2.hash(password, {
+    type: argon2.argon2id,
+    memoryCost: 19 * 1024,
+    timeCost: 2,
+    parallelism: 1,
+  });
+}
 
 const properties = [
   {
@@ -301,12 +310,7 @@ async function main() {
     if (!administratorPassword || administratorPassword.length < 12) {
       throw new Error("SEED_ADMIN_PASSWORD must be set to at least 12 characters to create the seed administrator.");
     }
-    administratorPasswordHash = await argon2.hash(administratorPassword, {
-      type: argon2.argon2id,
-      memoryCost: 19 * 1024,
-      timeCost: 2,
-      parallelism: 1,
-    });
+    administratorPasswordHash = await hashSeedPassword(administratorPassword);
   }
 
   const { organization, seededAdministrator } = await provisionSeedOrganization(prisma, {
@@ -378,6 +382,25 @@ async function main() {
       insuranceStatus: "active",
     },
   });
+  const portalPassword = process.env.SEED_TENANT_PORTAL_PASSWORD;
+  if (environment === "development" && portalPassword && !tenant.portalAccountId) {
+    const credentials = authLoginInputSchema.safeParse({ email: tenant.email, password: portalPassword });
+    if (!credentials.success) throw new Error("SEED_TENANT_PORTAL_PASSWORD must be between 12 and 1024 characters.");
+    const passwordHash = await hashSeedPassword(credentials.data.password);
+    await prisma.tenant.update({
+      where: { id: tenant.id, portalAccountId: null },
+      data: {
+        portalAccount: {
+          create: {
+            email: credentials.data.email,
+            name: `${tenant.firstName} ${tenant.lastName}`,
+            passwordHash,
+            accountStatus: "active",
+          },
+        },
+      },
+    });
+  }
   const secondTenant = await prisma.tenant.upsert({
     where: { organizationId_email: { organizationId: organization.id, email: "calvin.brooks@example.com" } },
     update: {
