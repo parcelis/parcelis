@@ -24,10 +24,10 @@ async function hasOrganizationAccess(request: NextRequest, slug: string) {
   }
 }
 
-async function hasValidSession(request: NextRequest) {
+async function readToken(request: NextRequest) {
   const secret = process.env.NEXTAUTH_SECRET;
-  if (!secret?.trim()) return false;
-  return Boolean(await getToken({ req: request, secret }));
+  if (!secret?.trim()) return null;
+  return getToken({ req: request, secret });
 }
 
 export async function proxy(request: NextRequest) {
@@ -35,12 +35,20 @@ export async function proxy(request: NextRequest) {
   if (isDisabledPortalPath(pathname, process.env)) {
     return NextResponse.rewrite(new URL("/_not-found", request.url));
   }
-  if (pathname === "/portal" || pathname.startsWith("/portal/")) return NextResponse.next();
-
   if (pathname.startsWith("/admin/jobs/") && pathname !== "/admin/jobs/") {
     return NextResponse.next();
   }
-  if (!(await hasValidSession(request))) return redirectToLogin(request);
+  if (/^\/o\/[^/]+\/portal(?:\/|$)/.test(pathname)) {
+    return NextResponse.redirect(new URL("/portal", request.url));
+  }
+  if (pathname === "/portal" || pathname.startsWith("/portal/")) {
+    if (pathname === "/portal/login" || pathname === "/portal/login/") return NextResponse.next();
+    const token = await readToken(request);
+    if (token?.kind === "tenant") return NextResponse.next();
+    return NextResponse.redirect(new URL("/portal/login", request.url));
+  }
+  const token = await readToken(request);
+  if (!token || (token.kind !== undefined && token.kind !== "staff")) return redirectToLogin(request);
 
   if (request.headers.get("x-parcelis-internal-rewrite") === "1") return NextResponse.next();
 

@@ -127,6 +127,12 @@ export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
   return next({ ctx: { ...ctx, session, user: session.user } });
 });
 
+export const tenantProcedure = t.procedure.use(({ ctx, next }) => {
+  const tenantSession = ctx.tenantSession;
+  if (!tenantSession) throw new TRPCError({ code: "UNAUTHORIZED", message: "Please sign in to the tenant portal." });
+  return next({ ctx: { ...ctx, tenantSession } });
+});
+
 export const organizationProcedure = protectedProcedure.use(({ ctx, next }) => {
   if (!ctx.organization) throw new TRPCError({ code: "FORBIDDEN", message: "Organization access is required." });
   return next({ ctx: { ...ctx, organization: ctx.organization } });

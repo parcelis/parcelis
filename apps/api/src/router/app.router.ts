@@ -5,6 +5,7 @@ import { usersRouter } from "./users.router";
 import { rolesRouter } from "./roles.router";
 import { outboxEventsRouter } from "./outbox-events.router";
 import { propertiesRouter } from "./properties.router";
+import { tenantPortalRouter } from "./tenant-portal.router";
 import { tenantsRouter } from "./tenants.router";
 import { invoicesRouter } from "./invoices.router";
 import { tagsRouter } from "./tags.router";
@@ -43,6 +44,7 @@ export const appRouter = router({
   })),
   properties: propertiesRouter,
   tenants: tenantsRouter,
+  tenantPortal: tenantPortalRouter,
   invoices: invoicesRouter,
   tags: tagsRouter,
   maintenanceCategories: maintenanceCategoriesRouter,

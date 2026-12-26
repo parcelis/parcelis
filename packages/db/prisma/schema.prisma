@@ -112,6 +112,12 @@ enum TenantAccountStatus {
   disabled
 }
 
+enum TenantPortalAccountStatus {
+  pending
+  active
+  disabled
+}
+
 enum TenantInsuranceStatus {
   active
   expired
@@ -510,6 +516,18 @@ enum RentAgain {
   REVIEW
 }
 
+model TenantPortalAccount {
+  id                Int                       @id @default(autoincrement())
+  email             String                    @unique
+  name              String
+  passwordHash      String
+  passwordChangedAt DateTime?
+  accountStatus     TenantPortalAccountStatus @default(pending)
+  tenants           Tenant[]
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+}
+
 model Tenant {
   id                     Int                   @id @default(autoincrement())
   organizationId         Int
@@ -518,6 +536,8 @@ model Tenant {
   email                  String
   phone                  String?
   imageObjectKey         String?
+  portalAccountId        Int?
+  portalAccount          TenantPortalAccount?  @relation(fields: [portalAccountId], references: [id], onDelete: SetNull)
   accountStatus          TenantAccountStatus   @default(invitation_pending)
   insuranceStatus        TenantInsuranceStatus @default(not_on_file)
   archivedAt             DateTime?
@@ -547,6 +567,7 @@ model Tenant {
   @@unique([organizationId, email])
   @@index([organizationId])
   @@index([rentAgainChangedById])
+  @@index([portalAccountId])
 }
 
 model Landlord {
