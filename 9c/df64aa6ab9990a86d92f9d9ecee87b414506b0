@@ -1,0 +1,75 @@
+apps/web/components/portal/portal-sidebar.tsx
+  s_4f9e2787d7b18c::t_b77f290cee2cc3 89,91
+apps/web/components/auth-session.tsx
+  s_4f9e2787d7b18c::t_ed4c55b21a2a51 5,12-25
+apps/web/app/portal/(authenticated)/layout.tsx
+  s_4f9e2787d7b18c::t_ed4c55b21a2a51 1-15
+apps/web/app/portal/(authenticated)/page.tsx
+  s_4f9e2787d7b18c::t_51ccfd3d88c3b8 12
+  s_4f9e2787d7b18c::t_ed4c55b21a2a51 1-11,13-48,52-62,66-74
+  s_4f9e2787d7b18c::t_31ba45fa00f7cd 49-51,63-65
+apps/api/src/modules/session.ts
+  s_4f9e2787d7b18c::t_31ba45fa00f7cd 18
+  s_4f9e2787d7b18c::t_c55ec1031cdc31 2,5,8,12-17,19-28,43,47-59
+apps/web/app/portal/(authenticated)/sign-out-button.tsx
+  s_4f9e2787d7b18c::t_071c713d1d00eb 15-18
+  s_4f9e2787d7b18c::t_31ba45fa00f7cd 31-35
+  s_4f9e2787d7b18c::t_ed4c55b21a2a51 1-14,19-30,36-38
+packages/db/prisma/seed.mjs
+  s_4f9e2787d7b18c::t_5dcf1f1d496835 3,12-20,313,387-389,395
+  s_4f9e2787d7b18c::t_ed4c55b21a2a51 385-386,390-394,396-403
+.env.example
+  s_4f9e2787d7b18c::t_071c713d1d00eb 54-55
+packages/db/prisma/migrations/20261226000000_add_tenant_portal_auth/migration.sql
+  s_4f9e2787d7b18c::t_071c713d1d00eb 1-29
+tests/e2e/jwt-session.spec.ts
+  s_4f9e2787d7b18c::t_7a896f27c0ff9e 76,108-131
+  s_4f9e2787d7b18c::t_c0ccde0a2efe24 25-29,74-75
+  s_4f9e2787d7b18c::t_5dcf1f1d496835 10-14,21,59-73
+  s_4f9e2787d7b18c::t_85757024796e7d 77
+apps/web/app/portal/login/page.tsx
+  s_4f9e2787d7b18c::t_31ba45fa00f7cd 41,53-57
+  s_4f9e2787d7b18c::t_071c713d1d00eb 20-21
+  s_4f9e2787d7b18c::t_ed4c55b21a2a51 1-19,22-40,42-52,58-65
+apps/web/proxy.ts
+  s_4f9e2787d7b18c::t_ed4c55b21a2a51 26,28-29,40-47,99
+  s_4f9e2787d7b18c::t_071c713d1d00eb 37-39
+apps/web/app/portal/(authenticated)/loading.tsx
+  s_4f9e2787d7b18c::t_ed4c55b21a2a51 1-5
+apps/api/src/modules/nextauth.ts
+  s_4f9e2787d7b18c::t_31ba45fa00f7cd 62
+  s_4f9e2787d7b18c::t_4d41c3ead965d1 14,19-24,27,29-33,48-53,64,66-67,72-76,83,90-109
+apps/api/src/tests/auth/nextauth.test.ts
+  s_4f9e2787d7b18c::t_071c713d1d00eb 11,38-57,76-80,85-87,96,152-156,159,168-169,174,340-367,372-408
+  s_4f9e2787d7b18c::t_31ba45fa00f7cd 81-84,88-95,170-173,368-371
+packages/db/prisma/schema.prisma
+  s_4f9e2787d7b18c::t_071c713d1d00eb 115-120,529
+  s_4f9e2787d7b18c::t_20e022ebcf4ce8 519-528,530,539-540,570
+ARCHITECTURE.md
+  s_4f9e2787d7b18c::t_31ba45fa00f7cd 106
+  s_4f9e2787d7b18c::t_2aed8c0f132e3c 107
+apps/api/src/router/app.router.ts
+  s_4f9e2787d7b18c::t_e8196ca514c5a0 8,47
+apps/api/src/router/context.ts
+  s_4f9e2787d7b18c::t_92e9b76273110f 2,38-40,99
+apps/api/src/router/tenant-portal.router.ts
+  s_4f9e2787d7b18c::t_42d41bfdfb3b9b 1-21
+apps/api/src/router/trpc.ts
+  s_4f9e2787d7b18c::t_6ad127c76cd255 130-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9cdf64aa6ab9990a86d92f9d9ecee87b414506b0",
+  "prompts": {},
+  "sessions": {
+    "s_4f9e2787d7b18c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b0e8-6efc-7f93-ba11-a4e172e572b0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
