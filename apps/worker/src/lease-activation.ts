@@ -1,5 +1,6 @@
+import { reconcileLeaseReminders } from "./lease-reminders.js";
 import { ActivitySubjectType, LeaseStatus, Prisma, type Lease, type PrismaClient } from "@parcelis/db";
-import { getCalendarDate, leaseReconciliationJobName } from "@parcelis/jobs";
+import { getCalendarDate, leaseReconciliationJobName, syncLeaseReminders } from "@parcelis/jobs";
 import type { Queue } from "bullmq";
 
 const reconciliationIntervalMs = 5 * 60_000;
@@ -96,7 +97,7 @@ function hasPassedHardEnd(lease: LeaseExpiration, today: string) {
   );
 }
 
-async function expireLease(tx: Prisma.TransactionClient, lease: LeaseExpiration) {
+async function expireLease(tx: Prisma.TransactionClient, lease: LeaseExpiration, now: Date) {
   const { id, organizationId, status, revision, propertyId, endsOn } = lease;
   const ended = await tx.lease.updateMany({
     where: {
@@ -131,6 +132,7 @@ async function expireLease(tx: Prisma.TransactionClient, lease: LeaseExpiration)
       metadata: { previousStatus: status, nextStatus: LeaseStatus.ended },
     },
   });
+  await syncLeaseReminders(tx, { organizationId, leaseId: id, now });
   return true;
 }
 
@@ -149,7 +151,7 @@ export async function endExpiredLease(prisma: PrismaClient, organizationId: numb
             !hasPassedHardEnd(lease, getCalendarDate(now, lease.organization.timeZone))
           )
             return false;
-          return expireLease(tx, lease);
+          return expireLease(tx, lease, now);
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
@@ -178,7 +180,7 @@ export async function activateScheduledLease(
           if (!lease || lease.status !== LeaseStatus.scheduled) return false;
           const today = getCalendarDate(now, lease.organization.timeZone);
           if (hasPassedHardEnd(lease, today)) {
-            await expireLease(tx, lease);
+            await expireLease(tx, lease, now);
             return false;
           }
           if (!lease.startsOn || !lease.propertyId || !lease.unitId) {
@@ -210,7 +212,7 @@ export async function activateScheduledLease(
                 `Scheduled lease ${leaseId} cannot activate while lease ${occupiedLease.id} occupies its unit.`,
               );
             }
-            if (!(await expireLease(tx, occupiedLease))) {
+            if (!(await expireLease(tx, occupiedLease, now))) {
               throw new Error(`Occupied lease ${occupiedLease.id} changed during activation.`);
             }
           }
@@ -241,6 +243,7 @@ export async function activateScheduledLease(
               },
             },
           });
+          await syncLeaseReminders(tx, { organizationId, leaseId, now });
           return true;
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -314,8 +317,9 @@ export async function reconcileLeaseLifecycle(prisma: PrismaClient, now = new Da
         );
       }
     }
-    if (leases.length < batchSize) return;
+    if (leases.length < batchSize) break;
   }
+  await reconcileLeaseReminders(prisma, now);
 }
 
 export function startLeaseReconciler(prisma: PrismaClient, queue: Queue) {

@@ -1,3 +1,4 @@
+import { syncLeaseReminders } from "@parcelis/jobs";
 import { ActivitySubjectType, LeaseStatus, Prisma, type Lease, type PrismaClient } from "@parcelis/db";
 import {
   createLeaseInputSchema,
@@ -299,10 +300,11 @@ export async function getRenewalContext(
     reason: typeof started?.reason === "string" ? started.reason : null,
     today: options.today,
     guidance,
-    depositInvoices: depositInvoices?.map((invoice) => ({
-      ...invoice,
-      payments: invoice.payments.map((payment) => ({ ...payment, paidOn: dateOnly(payment.paidOn) })),
-    })) ?? null,
+    depositInvoices:
+      depositInvoices?.map((invoice) => ({
+        ...invoice,
+        payments: invoice.payments.map((payment) => ({ ...payment, paidOn: dateOnly(payment.paidOn) })),
+      })) ?? null,
     permissions: options.permissions,
     requiredConfirmations: {
       residentsStaying: source.status === LeaseStatus.notice,
@@ -491,7 +493,10 @@ export async function getRenewalPreview(
               conflicts.push({ code: "deposit", message: "Check the security deposit details." });
             } else {
               try {
-                depositCharges = planLeaseDeposits({ ...completeLease, depositTerms: depositTerms.data }, options.today);
+                depositCharges = planLeaseDeposits(
+                  { ...completeLease, depositTerms: depositTerms.data },
+                  options.today,
+                );
               } catch (error) {
                 conflicts.push({
                   code: "deposit",
@@ -524,7 +529,7 @@ export async function getRenewalPreview(
       const isCarryOver = draft.renewalDepositTreatment === "carry_over";
       const depositTreatment: "carry_over" | "new_charge" | null = isCarryOver
         ? "carry_over"
-        : draft.renewalDepositTreatment ?? (depositCharges.length > 0 ? "new_charge" : null);
+        : (draft.renewalDepositTreatment ?? (depositCharges.length > 0 ? "new_charge" : null));
       return {
         leaseId: draft.id,
         revision: draft.revision,
@@ -708,6 +713,7 @@ export async function createRenewalDraft(
             ...terms,
             renewedFromId: source.id,
           });
+          await syncLeaseReminders(tx, { organizationId, leaseId: source.id });
           return renewal;
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

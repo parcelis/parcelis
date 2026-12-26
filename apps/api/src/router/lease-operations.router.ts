@@ -1,5 +1,5 @@
 import { Prisma } from "@parcelis/db";
-import { getCalendarDate } from "@parcelis/jobs";
+import { getCalendarDate, syncLeaseReminders } from "@parcelis/jobs";
 import {
   leaseByIdInputSchema,
   leaseEditInputSchema,
@@ -139,6 +139,7 @@ export const leaseOperationsRouter = router({
             previousContinueMonthToMonthAfterEnd: lease.continueMonthToMonthAfterEnd,
             continueMonthToMonthAfterEnd: input.continueMonthToMonthAfterEnd,
           });
+          await syncLeaseReminders(tx, { organizationId: lease.organizationId, leaseId: lease.id });
           return { id: lease.id };
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
