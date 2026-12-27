@@ -1,0 +1,23 @@
+packages/email/src/templates/tenant-portal-invitation.tsx
+  s_4f9e2787d7b18c::t_ceefb4dcda4af3 1-31
+packages/email/src/tenant-portal-invitation.tsx
+  s_4f9e2787d7b18c::t_62206c6fd731c4 1-7
+packages/email/src/index.ts
+  s_4f9e2787d7b18c::t_62206c6fd731c4 30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4b9c1d2446797251524cb022357201cf94e03b89",
+  "prompts": {},
+  "sessions": {
+    "s_4f9e2787d7b18c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b0e8-6efc-7f93-ba11-a4e172e572b0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
