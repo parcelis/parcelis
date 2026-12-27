@@ -1,0 +1,26 @@
+tests/e2e/tenant-portal-invitation.spec.ts
+  s_4f9e2787d7b18c::t_7a2c6917f63602 1-71
+apps/api/src/tests/tenants/portal-invitations.integration.test.ts
+  s_4f9e2787d7b18c::t_7a2c6917f63602 117-119
+  s_4f9e2787d7b18c::t_5d1b0941b52130 115-116,120-121
+  s_4f9e2787d7b18c::t_8a9fdf40fb4d91 29-34,37-42
+  s_4f9e2787d7b18c::t_ff8e0f5fdf1549 1-28,35-36,43-114,122-179
+tests/e2e/jwt-session.spec.ts
+  s_4f9e2787d7b18c::t_96331f88cd1fab 109-118,125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "279dec9b6cde258e426e89078cad5ca22e21ed68",
+  "prompts": {},
+  "sessions": {
+    "s_4f9e2787d7b18c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b0e8-6efc-7f93-ba11-a4e172e572b0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
