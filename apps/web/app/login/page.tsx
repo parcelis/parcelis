@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { signIn, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Layers3, LockKeyhole, LockOpen, Mail, UsersRound } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import * as React from "react";
 import { flushSync } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,24 +11,9 @@ import { TRPCClientError } from "@trpc/client";
 import { Button, Input, RadioGroup, RadioGroupItem } from "@parcelis/ui";
 import { authenticationUnavailableMessage, setupModeSchema, type SetupMode } from "@parcelis/schemas";
 import { apiClient, queryKeys } from "../../components/api-client";
-import { ThemeSelector } from "../../components/theme-selector";
-import { Fullmark } from "../../components/brand/fullmark";
+import { SignInCard, SignInLayout } from "../../components/sign-in-layout";
 import { TrpcProvider } from "../../components/trpc-provider";
 import { hasPendingDemoReady, markDemoReadyPending, showPendingDemoReady } from "../../lib/demo-ready";
-
-const benefits = [
-  { icon: LockOpen, title: "Open Source", description: "Built transparently. Owned by the community." },
-  {
-    icon: Layers3,
-    title: "All-in-One Platform",
-    description: "Manage properties, tenants, leases, payments, and more in one place.",
-  },
-  {
-    icon: UsersRound,
-    title: "Built for Everyone",
-    description: "Whether you manage one unit or hundreds, Parcelis scales with you.",
-  },
-];
 
 const verificationDestinationKey = "parcelis-verification-destination";
 const demoLoginEmail = process.env.NEXT_PUBLIC_DEMO_LOGIN_EMAIL?.trim();
@@ -280,373 +265,323 @@ function LoginForm() {
   }
 
   return (
-    <main className="relative min-h-[100dvh] overflow-hidden bg-parcelis-porcelain text-parcelis-charcoal dark:bg-[#071b2f] dark:text-white">
-      <div className="absolute inset-0 bg-[url('/brand/parcelis-light-background.svg')] bg-cover bg-center dark:bg-[url('/brand/parcelis-dark-background.svg')]" />
-      <div className="absolute inset-0 bg-gradient-to-r from-white/80 via-white/55 to-white/30 dark:from-[#041220]/80 dark:via-[#041220]/55 dark:to-[#041220]/30" />
-      <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-[100rem] flex-col px-6 py-4 sm:px-10 lg:px-12">
-        <header className="flex shrink-0 items-center justify-end lg:justify-between">
-          <Fullmark
-            darkClassName="hidden h-auto w-56 lg:dark:block"
-            lightClassName="hidden h-auto w-56 lg:block dark:hidden"
-          />
-          <ThemeSelector />
-        </header>
-
-        <div className="flex flex-1 items-center justify-between gap-8 lg:gap-[7vw]">
-          <section className="hidden max-w-xl flex-1 pb-12 lg:block" aria-labelledby="login-page-title">
-            <h1
-              id="login-page-title"
-              className="m-0 text-[clamp(2.4rem,4.2vw,3.7rem)] font-bold leading-[1.04] tracking-[-0.055em]"
-            >
-              Open-source{" "}
-              <span className="block whitespace-nowrap text-[clamp(2.4rem,4.2vw,3.7rem)] text-parcelis-green">
-                property management.
-              </span>
-            </h1>
-            <p className="mt-6 max-w-lg text-lg leading-relaxed text-parcelis-charcoal/90 dark:text-white/95">
-              Parcelis is the modern, open-source platform for property management.
+    <>
+      <SignInLayout>
+        <SignInCard titleId="sign-in-title">
+          <div className="text-center">
+            <h2 id="sign-in-title" className="m-0 text-2xl font-semibold tracking-[-0.035em]">
+              {isForgotPassword
+                ? "Reset your password"
+                : isResetPassword
+                  ? "Choose a new password"
+                  : isVerifyingEmail
+                    ? isEmailVerified
+                      ? "Email verified"
+                      : "Verifying your email"
+                    : isRegistering && registerStep === "welcome"
+                      ? "Welcome to Parcelis"
+                      : isRegistering
+                        ? "Create your administrator account"
+                        : "Welcome back"}
+            </h2>
+            <p className="mb-9 mt-2 text-sm text-parcelis-gray">
+              {isForgotPassword
+                ? "Enter your email and we’ll send a reset link."
+                : isResetPassword
+                  ? "Use a strong password with at least 12 characters."
+                  : isVerifyingEmail
+                    ? isEmailVerified
+                      ? "Your account is active. You can now sign in."
+                      : "Please wait while we verify your email address."
+                    : isRegistering && registerStep === "welcome"
+                      ? "Choose how you want to start, then continue to account creation."
+                      : isRegistering
+                        ? "This account will manage your Parcelis installation."
+                        : "Sign in to access your account"}
             </p>
-            <ul className="mt-14 flex list-none flex-col gap-6 p-0">
-              {benefits.map(({ icon: Icon, title, description }) => (
-                <li key={title} className="flex items-start gap-4">
-                  <Icon aria-hidden="true" className="h-8 w-8 shrink-0 stroke-parcelis-green stroke-[1.6]" />
-                  <div>
-                    <h2 className="m-0 text-base font-semibold">{title}</h2>
-                    <p className="mt-1 text-sm leading-relaxed text-parcelis-gray dark:text-white/80">{description}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section
-            className="w-full max-w-[33rem] flex-[0_1_33rem] rounded-xl border border-white/55 bg-white/[.98] p-6 text-parcelis-charcoal shadow-2xl dark:border-parcelis-border dark:bg-parcelis-slate dark:text-parcelis-porcelain"
-            aria-labelledby="sign-in-title"
-          >
-            <Fullmark
-              darkClassName="mx-auto mb-6 hidden h-auto w-full max-w-[12rem] dark:block"
-              lightClassName="mx-auto mb-6 h-auto w-full max-w-[12rem] dark:hidden"
-            />
+          </div>
+          {notice ? (
+            <p className="mb-6 text-center text-sm text-parcelis-green" role="status">
+              {notice}
+            </p>
+          ) : null}
+          {isVerifyingEmail ? (
             <div className="text-center">
-              <h2 id="sign-in-title" className="m-0 text-2xl font-semibold tracking-[-0.035em]">
-                {isForgotPassword
-                  ? "Reset your password"
-                  : isResetPassword
-                    ? "Choose a new password"
-                    : isVerifyingEmail
-                      ? isEmailVerified
-                        ? "Email verified"
-                        : "Verifying your email"
-                      : isRegistering && registerStep === "welcome"
-                        ? "Welcome to Parcelis"
-                        : isRegistering
-                          ? "Create your administrator account"
-                          : "Welcome back"}
-              </h2>
-              <p className="mb-9 mt-2 text-sm text-parcelis-gray">
-                {isForgotPassword
-                  ? "Enter your email and we’ll send a reset link."
-                  : isResetPassword
-                    ? "Use a strong password with at least 12 characters."
-                    : isVerifyingEmail
-                      ? isEmailVerified
-                        ? "Your account is active. You can now sign in."
-                        : "Please wait while we verify your email address."
-                      : isRegistering && registerStep === "welcome"
-                        ? "Choose how you want to start, then continue to account creation."
-                        : isRegistering
-                          ? "This account will manage your Parcelis installation."
-                          : "Sign in to access your account"}
+              {error ? (
+                <p className="m-0 text-sm leading-6 text-red-700 dark:text-red-300" role="alert">
+                  {error}
+                </p>
+              ) : isEmailVerified ? (
+                <Button className="mt-6 min-w-40" onClick={returnToSignIn} type="button">
+                  Sign in
+                </Button>
+              ) : (
+                <p className="m-0 text-sm leading-6 text-parcelis-gray" role="status">
+                  Verifying your email address…
+                </p>
+              )}
+            </div>
+          ) : isPasswordResetRequested ? (
+            <div className="text-center">
+              <p className="m-0 text-sm leading-6 text-parcelis-gray">
+                If an account matches that email address, a password reset link will arrive shortly.
               </p>
             </div>
-            {notice ? (
-              <p className="mb-6 text-center text-sm text-parcelis-green" role="status">
-                {notice}
-              </p>
-            ) : null}
-            {isVerifyingEmail ? (
-              <div className="text-center">
-                {error ? (
-                  <p className="m-0 text-sm leading-6 text-red-700 dark:text-red-300" role="alert">
-                    {error}
-                  </p>
-                ) : isEmailVerified ? (
-                  <Button className="mt-6 min-w-40" onClick={returnToSignIn} type="button">
-                    Sign in
-                  </Button>
-                ) : (
-                  <p className="m-0 text-sm leading-6 text-parcelis-gray" role="status">
-                    Verifying your email address…
-                  </p>
-                )}
-              </div>
-            ) : isPasswordResetRequested ? (
-              <div className="text-center">
-                <p className="m-0 text-sm leading-6 text-parcelis-gray">
-                  If an account matches that email address, a password reset link will arrive shortly.
-                </p>
-              </div>
-            ) : isRegistering && registerStep === "welcome" ? (
-              <div>
-                <fieldset className="rounded-lg border border-parcelis-border/70 bg-white/55 p-3 dark:bg-parcelis-charcoal/35">
-                  <legend className="px-1 text-sm font-semibold text-parcelis-charcoal dark:text-parcelis-porcelain">
-                    Setup type
-                  </legend>
-                  <RadioGroup
-                    className="gap-2"
-                    onValueChange={(value) => {
-                      const mode = setupModeSchema.safeParse(value);
-                      if (mode.success) setSetupMode(mode.data);
-                    }}
-                    value={setupMode}
-                  >
-                    <label
-                      className="flex cursor-pointer items-start gap-3 rounded-md border border-transparent p-2 transition hover:border-parcelis-border/80 hover:bg-white/70 dark:hover:border-parcelis-border dark:hover:bg-parcelis-charcoal/40"
-                      htmlFor="setup-fresh"
-                    >
-                      <RadioGroupItem id="setup-fresh" value="fresh" />
-                      <span className="flex flex-col">
-                        <span className="text-sm font-medium text-parcelis-charcoal dark:text-parcelis-porcelain">
-                          Fresh install
-                        </span>
-                        <span className="text-xs text-parcelis-gray">
-                          Start with only required setup data (recommended).
-                        </span>
-                      </span>
-                    </label>
-                    <label
-                      className="flex cursor-pointer items-start gap-3 rounded-md border border-transparent p-2 transition hover:border-parcelis-border/80 hover:bg-white/70 dark:hover:border-parcelis-border dark:hover:bg-parcelis-charcoal/40"
-                      htmlFor="setup-demo"
-                    >
-                      <RadioGroupItem id="setup-demo" value="demo" />
-                      <span className="flex flex-col">
-                        <span className="text-sm font-medium text-parcelis-charcoal dark:text-parcelis-porcelain">
-                          Demo install
-                        </span>
-                        <span className="text-xs text-parcelis-gray">
-                          Create your account for evaluation with guided demo data setup next.
-                        </span>
-                      </span>
-                    </label>
-                  </RadioGroup>
-                </fieldset>
-                <Button
-                  className="mt-6 w-full text-white"
-                  onClick={() => setRegisterStep("account")}
-                  size="lg"
-                  type="button"
+          ) : isRegistering && registerStep === "welcome" ? (
+            <div>
+              <fieldset className="rounded-lg border border-parcelis-border/70 bg-white/55 p-3 dark:bg-parcelis-charcoal/35">
+                <legend className="px-1 text-sm font-semibold text-parcelis-charcoal dark:text-parcelis-porcelain">
+                  Setup type
+                </legend>
+                <RadioGroup
+                  className="gap-2"
+                  onValueChange={(value) => {
+                    const mode = setupModeSchema.safeParse(value);
+                    if (mode.success) setSetupMode(mode.data);
+                  }}
+                  value={setupMode}
                 >
-                  Continue to account
-                </Button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit}>
-                {isSignIn && demoLoginEmail && demoLoginPassword ? (
-                  <section
-                    aria-labelledby="demo-login-title"
-                    className="mb-6 rounded-xl border border-parcelis-green/25 bg-parcelis-green/5 px-4 py-3.5 dark:bg-parcelis-green/10"
+                  <label
+                    className="flex cursor-pointer items-start gap-3 rounded-md border border-transparent p-2 transition hover:border-parcelis-border/80 hover:bg-white/70 dark:hover:border-parcelis-border dark:hover:bg-parcelis-charcoal/40"
+                    htmlFor="setup-fresh"
                   >
-                    <h3 id="demo-login-title" className="flex items-center gap-2 text-sm font-semibold">
-                      <LockKeyhole aria-hidden="true" className="size-4 shrink-0 text-parcelis-green" />
-                      Demo account
-                    </h3>
-                    <dl className="mt-3 divide-y divide-parcelis-green/20 border-t border-parcelis-green/20 text-sm">
-                      <div className="flex items-baseline gap-3 py-2.5">
-                        <dt className="w-20 shrink-0 font-medium">Email</dt>
-                        <dd className="min-w-0 break-all font-mono text-xs">{demoLoginEmail}</dd>
+                    <RadioGroupItem id="setup-fresh" value="fresh" />
+                    <span className="flex flex-col">
+                      <span className="text-sm font-medium text-parcelis-charcoal dark:text-parcelis-porcelain">
+                        Fresh install
+                      </span>
+                      <span className="text-xs text-parcelis-gray">
+                        Start with only required setup data (recommended).
+                      </span>
+                    </span>
+                  </label>
+                  <label
+                    className="flex cursor-pointer items-start gap-3 rounded-md border border-transparent p-2 transition hover:border-parcelis-border/80 hover:bg-white/70 dark:hover:border-parcelis-border dark:hover:bg-parcelis-charcoal/40"
+                    htmlFor="setup-demo"
+                  >
+                    <RadioGroupItem id="setup-demo" value="demo" />
+                    <span className="flex flex-col">
+                      <span className="text-sm font-medium text-parcelis-charcoal dark:text-parcelis-porcelain">
+                        Demo install
+                      </span>
+                      <span className="text-xs text-parcelis-gray">
+                        Create your account for evaluation with guided demo data setup next.
+                      </span>
+                    </span>
+                  </label>
+                </RadioGroup>
+              </fieldset>
+              <Button
+                className="mt-6 w-full text-white"
+                onClick={() => setRegisterStep("account")}
+                size="lg"
+                type="button"
+              >
+                Continue to account
+              </Button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit}>
+              {isSignIn && demoLoginEmail && demoLoginPassword ? (
+                <section
+                  aria-labelledby="demo-login-title"
+                  className="mb-6 rounded-xl border border-parcelis-green/25 bg-parcelis-green/5 px-4 py-3.5 dark:bg-parcelis-green/10"
+                >
+                  <h3 id="demo-login-title" className="flex items-center gap-2 text-sm font-semibold">
+                    <LockKeyhole aria-hidden="true" className="size-4 shrink-0 text-parcelis-green" />
+                    Demo account
+                  </h3>
+                  <dl className="mt-3 divide-y divide-parcelis-green/20 border-t border-parcelis-green/20 text-sm">
+                    <div className="flex items-baseline gap-3 py-2.5">
+                      <dt className="w-20 shrink-0 font-medium">Email</dt>
+                      <dd className="min-w-0 break-all font-mono text-xs">{demoLoginEmail}</dd>
+                    </div>
+                    <div className="flex items-baseline gap-3 pt-2.5">
+                      <dt className="w-20 shrink-0 font-medium">Password</dt>
+                      <dd className="min-w-0 break-all font-mono text-xs whitespace-pre-wrap">{demoLoginPassword}</dd>
+                    </div>
+                  </dl>
+                </section>
+              ) : null}
+              {!isResetPassword ? (
+                <>
+                  {isRegistering ? (
+                    <div className="mb-5 flex items-center justify-between rounded-lg border border-parcelis-border/70 bg-white/55 px-3 py-2 text-xs dark:bg-parcelis-charcoal/35">
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-parcelis-charcoal dark:text-parcelis-porcelain">
+                          {setupMode === "fresh" ? "Fresh install" : "Demo install"}
+                        </span>
+                        <span className="text-parcelis-gray">
+                          {setupMode === "fresh"
+                            ? "Required setup data only."
+                            : "Guided demo data setup after account creation."}
+                        </span>
                       </div>
-                      <div className="flex items-baseline gap-3 pt-2.5">
-                        <dt className="w-20 shrink-0 font-medium">Password</dt>
-                        <dd className="min-w-0 break-all font-mono text-xs whitespace-pre-wrap">
-                          {demoLoginPassword}
-                        </dd>
-                      </div>
-                    </dl>
-                  </section>
-                ) : null}
-                {!isResetPassword ? (
-                  <>
-                    {isRegistering ? (
-                      <div className="mb-5 flex items-center justify-between rounded-lg border border-parcelis-border/70 bg-white/55 px-3 py-2 text-xs dark:bg-parcelis-charcoal/35">
-                        <div className="flex flex-col">
-                          <span className="font-semibold text-parcelis-charcoal dark:text-parcelis-porcelain">
-                            {setupMode === "fresh" ? "Fresh install" : "Demo install"}
-                          </span>
-                          <span className="text-parcelis-gray">
-                            {setupMode === "fresh"
-                              ? "Required setup data only."
-                              : "Guided demo data setup after account creation."}
-                          </span>
-                        </div>
-                        <button
-                          className="text-xs font-semibold text-parcelis-green-hover"
-                          type="button"
-                          onClick={() => setRegisterStep("welcome")}
-                        >
-                          Change
-                        </button>
-                      </div>
-                    ) : null}
-                    <label className="mb-2 block text-sm font-semibold" htmlFor="email">
-                      Email address
+                      <button
+                        className="text-xs font-semibold text-parcelis-green-hover"
+                        type="button"
+                        onClick={() => setRegisterStep("welcome")}
+                      >
+                        Change
+                      </button>
+                    </div>
+                  ) : null}
+                  <label className="mb-2 block text-sm font-semibold" htmlFor="email">
+                    Email address
+                  </label>
+                  <div className="relative">
+                    <Mail
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-parcelis-gray"
+                    />
+                    <Input
+                      autoComplete="email"
+                      className="h-12 pl-11 text-[.94rem]"
+                      id="email"
+                      name="email"
+                      placeholder="you@example.com"
+                      required
+                      type="email"
+                    />
+                  </div>
+                </>
+              ) : null}
+              {!isForgotPassword ? (
+                <>
+                  <div className="mt-6">
+                    <label className="mb-0 block text-sm font-semibold" htmlFor="password">
+                      {isResetPassword ? "New password" : "Password"}
                     </label>
-                    <div className="relative">
-                      <Mail
-                        aria-hidden="true"
-                        className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-parcelis-gray"
-                      />
-                      <Input
-                        autoComplete="email"
-                        className="h-12 pl-11 text-[.94rem]"
-                        id="email"
-                        name="email"
-                        placeholder="you@example.com"
-                        required
-                        type="email"
-                      />
-                    </div>
-                  </>
-                ) : null}
-                {!isForgotPassword ? (
-                  <>
-                    <div className="mt-6">
-                      <label className="mb-0 block text-sm font-semibold" htmlFor="password">
-                        {isResetPassword ? "New password" : "Password"}
+                  </div>
+                  <div className="relative">
+                    <LockKeyhole
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-parcelis-gray"
+                    />
+                    <Input
+                      autoComplete={isRegistering || isResetPassword ? "new-password" : "current-password"}
+                      className="h-12 pl-11 pr-12 text-[.94rem]"
+                      id="password"
+                      minLength={12}
+                      name="password"
+                      placeholder={isResetPassword ? "Create a new password" : "Enter your password"}
+                      required
+                      type={showPassword ? "text" : "password"}
+                    />
+                    <button
+                      className="absolute right-0 top-0 flex h-full w-12 items-center justify-center border-0 bg-transparent text-parcelis-gray"
+                      type="button"
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      onClick={() => setShowPassword((visible) => !visible)}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  {isResetPassword ? (
+                    <>
+                      <label className="mb-2 mt-6 block text-sm font-semibold" htmlFor="reenterPassword">
+                        Confirm new password
                       </label>
-                    </div>
-                    <div className="relative">
-                      <LockKeyhole
-                        aria-hidden="true"
-                        className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-parcelis-gray"
-                      />
                       <Input
-                        autoComplete={isRegistering || isResetPassword ? "new-password" : "current-password"}
-                        className="h-12 pl-11 pr-12 text-[.94rem]"
-                        id="password"
+                        autoComplete="new-password"
+                        className="h-12 text-[.94rem]"
+                        id="reenterPassword"
+                        aria-describedby={passwordConfirmationError ? passwordConfirmationErrorId : undefined}
+                        aria-invalid={passwordConfirmationError ? true : undefined}
                         minLength={12}
-                        name="password"
-                        placeholder={isResetPassword ? "Create a new password" : "Enter your password"}
+                        name="reenterPassword"
+                        onChange={() => setPasswordConfirmationError(null)}
+                        placeholder="Re-enter your new password"
                         required
                         type={showPassword ? "text" : "password"}
                       />
-                      <button
-                        className="absolute right-0 top-0 flex h-full w-12 items-center justify-center border-0 bg-transparent text-parcelis-gray"
-                        type="button"
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                        onClick={() => setShowPassword((visible) => !visible)}
-                      >
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                    {isResetPassword ? (
-                      <>
-                        <label className="mb-2 mt-6 block text-sm font-semibold" htmlFor="reenterPassword">
-                          Confirm new password
-                        </label>
-                        <Input
-                          autoComplete="new-password"
-                          className="h-12 text-[.94rem]"
-                          id="reenterPassword"
-                          aria-describedby={passwordConfirmationError ? passwordConfirmationErrorId : undefined}
-                          aria-invalid={passwordConfirmationError ? true : undefined}
-                          minLength={12}
-                          name="reenterPassword"
-                          onChange={() => setPasswordConfirmationError(null)}
-                          placeholder="Re-enter your new password"
-                          required
-                          type={showPassword ? "text" : "password"}
-                        />
-                        {passwordConfirmationError ? (
-                          <p
-                            className="mt-2 text-sm text-red-700 dark:text-red-300"
-                            id={passwordConfirmationErrorId}
-                            role="alert"
-                          >
-                            {passwordConfirmationError}
-                          </p>
-                        ) : null}
-                      </>
-                    ) : null}
-                  </>
-                ) : null}
-                {error ? (
-                  <p className="mt-4 text-sm text-red-700 dark:text-red-300" role="alert">
-                    {error}
-                  </p>
-                ) : null}
-                {pendingVerificationEmail ? (
-                  <button
-                    className="mt-3 w-full text-center text-xs font-semibold text-parcelis-green-hover"
-                    disabled={isSubmitting}
-                    type="button"
-                    onClick={() => void resendVerificationEmail()}
-                  >
-                    Resend verification email
-                  </button>
-                ) : null}
-                <Button className="mt-6 w-full text-white" disabled={isSubmitting} size="lg" type="submit">
-                  {isSubmitting
-                    ? "Please wait…"
-                    : isForgotPassword
-                      ? "Send reset link"
-                      : isResetPassword
-                        ? "Reset password"
-                        : isRegistering
-                          ? "Create account"
-                          : "Sign in"}
-                </Button>
-                {isSignIn ? (
-                  <button
-                    className="mt-4 w-full text-center text-xs font-semibold text-parcelis-green-hover"
-                    type="button"
-                    onClick={() => selectLoginMode("forgot-password")}
-                  >
-                    Forgot your password?
-                  </button>
-                ) : null}
-              </form>
-            )}
-            {isForgotPassword || isResetPassword || isVerifyingEmail ? (
-              <p className="mb-0 mt-10 text-center text-sm text-parcelis-gray">
+                      {passwordConfirmationError ? (
+                        <p
+                          className="mt-2 text-sm text-red-700 dark:text-red-300"
+                          id={passwordConfirmationErrorId}
+                          role="alert"
+                        >
+                          {passwordConfirmationError}
+                        </p>
+                      ) : null}
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+              {error ? (
+                <p className="mt-4 text-sm text-red-700 dark:text-red-300" role="alert">
+                  {error}
+                </p>
+              ) : null}
+              {pendingVerificationEmail ? (
                 <button
-                  className="text-xs font-semibold text-parcelis-green-hover"
+                  className="mt-3 w-full text-center text-xs font-semibold text-parcelis-green-hover"
                   disabled={isSubmitting}
                   type="button"
-                  onClick={returnToSignIn}
+                  onClick={() => void resendVerificationEmail()}
                 >
-                  Back to sign in
+                  Resend verification email
                 </button>
-              </p>
-            ) : isRegistering || (isSignIn && setupStatus.data?.available) ? (
-              <p className="mb-0 mt-10 text-center text-sm text-parcelis-gray">
-                {isRegistering ? "Already have an account?" : "Setting up Parcelis?"}{" "}
+              ) : null}
+              <Button className="mt-6 w-full text-white" disabled={isSubmitting} size="lg" type="submit">
+                {isSubmitting
+                  ? "Please wait…"
+                  : isForgotPassword
+                    ? "Send reset link"
+                    : isResetPassword
+                      ? "Reset password"
+                      : isRegistering
+                        ? "Create account"
+                        : "Sign in"}
+              </Button>
+              {isSignIn ? (
                 <button
-                  className="text-xs font-semibold text-parcelis-green-hover"
+                  className="mt-4 w-full text-center text-xs font-semibold text-parcelis-green-hover"
                   type="button"
-                  onClick={() => selectLoginMode(isRegistering ? "sign-in" : "register")}
+                  onClick={() => selectLoginMode("forgot-password")}
                 >
-                  {isRegistering ? "Sign in" : "Set up Parcelis"}
+                  Forgot your password?
                 </button>
-              </p>
-            ) : isSignIn && setupStatus.isError ? (
-              <p className="mb-0 mt-10 text-center text-sm text-parcelis-gray">
-                Couldn’t check setup availability.{" "}
-                <button
-                  className="text-xs font-semibold text-parcelis-green-hover"
-                  disabled={setupStatus.isFetching}
-                  type="button"
-                  onClick={() => void setupStatus.refetch()}
-                >
-                  Retry
-                </button>
-              </p>
-            ) : null}
-          </section>
-        </div>
-        <footer className="mt-4 w-full max-w-[33rem] self-end text-center text-xs text-parcelis-gray dark:text-white/70">
-          © 2026 <span className="text-parcelis-green">Parcelis.</span> Open source. Open future.
-        </footer>
-      </div>
+              ) : null}
+            </form>
+          )}
+          {isForgotPassword || isResetPassword || isVerifyingEmail ? (
+            <p className="mb-0 mt-10 text-center text-sm text-parcelis-gray">
+              <button
+                className="text-xs font-semibold text-parcelis-green-hover"
+                disabled={isSubmitting}
+                type="button"
+                onClick={returnToSignIn}
+              >
+                Back to sign in
+              </button>
+            </p>
+          ) : isRegistering || (isSignIn && setupStatus.data?.available) ? (
+            <p className="mb-0 mt-10 text-center text-sm text-parcelis-gray">
+              {isRegistering ? "Already have an account?" : "Setting up Parcelis?"}{" "}
+              <button
+                className="text-xs font-semibold text-parcelis-green-hover"
+                type="button"
+                onClick={() => selectLoginMode(isRegistering ? "sign-in" : "register")}
+              >
+                {isRegistering ? "Sign in" : "Set up Parcelis"}
+              </button>
+            </p>
+          ) : isSignIn && setupStatus.isError ? (
+            <p className="mb-0 mt-10 text-center text-sm text-parcelis-gray">
+              Couldn’t check setup availability.{" "}
+              <button
+                className="text-xs font-semibold text-parcelis-green-hover"
+                disabled={setupStatus.isFetching}
+                type="button"
+                onClick={() => void setupStatus.refetch()}
+              >
+                Retry
+              </button>
+            </p>
+          ) : null}
+        </SignInCard>
+      </SignInLayout>
       {isLoadingApp ? (
         <div
           aria-busy="true"
@@ -679,7 +614,7 @@ function LoginForm() {
           </div>
         </div>
       ) : null}
-    </main>
+    </>
   );
 }
 

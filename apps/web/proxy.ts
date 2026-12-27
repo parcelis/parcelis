@@ -38,7 +38,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/portal", request.url));
   }
   if (pathname === "/portal" || pathname.startsWith("/portal/")) {
-    if (pathname === "/portal/login" || pathname === "/portal/login/") return NextResponse.next();
+    if (/^\/portal\/(login|invite)\/?$/.test(pathname)) return NextResponse.next();
     const token = await readToken(request);
     if (token?.kind === "tenant") return NextResponse.next();
     return NextResponse.redirect(new URL("/portal/login", request.url));
