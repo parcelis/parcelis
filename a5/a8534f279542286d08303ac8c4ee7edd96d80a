@@ -1,0 +1,20 @@
+packages/db/prisma/schema.prisma
+  s_4f9e2787d7b18c::t_f47f9911f76014 573-582
+  s_4f9e2787d7b18c::t_cb1de0fb2a8859 583-584
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a5a8534f279542286d08303ac8c4ee7edd96d80a",
+  "prompts": {},
+  "sessions": {
+    "s_4f9e2787d7b18c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b0e8-6efc-7f93-ba11-a4e172e572b0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
