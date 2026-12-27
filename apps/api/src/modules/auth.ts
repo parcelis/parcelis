@@ -21,14 +21,14 @@ export function verifyPassword(passwordHash: string, password: string) {
   return argon2.verify(passwordHash, password);
 }
 
-function createRecoveryToken() {
+export function createRecoveryToken() {
   return randomBytes(32).toString("base64url");
 }
 
 export const createPasswordResetToken = createRecoveryToken;
 export const createEmailVerificationToken = createRecoveryToken;
 
-function hashRecoveryToken(token: string) {
+export function hashRecoveryToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
@@ -43,7 +43,7 @@ export function getEmailVerificationTokenExpiration() {
   return new Date(Date.now() + emailVerificationTokenDurationMs);
 }
 
-function getAccountTokenUrl(path: string, token: string) {
+export function getAccountTokenUrl(path: string, token: string) {
   const webOrigin = process.env.WEB_ORIGIN ?? `http://localhost:${process.env.APP_PORT ?? 30000}`;
   const url = new URL(path, webOrigin);
   url.hash = new URLSearchParams({ token }).toString();

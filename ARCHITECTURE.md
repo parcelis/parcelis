@@ -105,6 +105,8 @@ Email/password sign-in uses NextAuth v4 at `/api/auth/*`, hosted by `apps/api` a
 
 The tenant portal uses a second Credentials provider on the same web origin. Its JWT is marked as a tenant session, and the API resolves it against `TenantPortalAccount` independently of staff sessions and organization selection. The portal's server-rendered overview forwards the browser cookie to `tenantPortal.overview`. That procedure validates the current account and reads active, unarchived tenant profiles through their explicit account link. An account can have links in multiple organizations. Both providers share one browser session cookie, so signing into either account replaces the current session.
 
+Staff tenant invitations are scoped to a profile and its organization. The API records the invitation and a notification outbox event in one transaction. The BullMQ email worker checks that the invitation still matches the eligible tenant profile before rendering and sending it. Acceptance consumes the token and links the profile in one transaction. Creating an account verifies the invited email through the link, and linking an existing account requires that account’s tenant session.
+
 The API serves `publicRouter` at `/api/v1/*` through an App Router handler using `createOpenApiFetchHandler` from `trpc-to-openapi`. The OpenAPI document is generated from that router and consumed by the Docusaurus API-reference generator.
 
 ## Background jobs and outbox
