@@ -1,0 +1,31 @@
+ARCHITECTURE.md
+  s_4f9e2787d7b18c::t_2567e094bb23fe 108-109
+apps/api/src/router/tenants.router.ts
+  s_4f9e2787d7b18c::t_ceefb4dcda4af3 297
+  s_4f9e2787d7b18c::t_f47f9911f76014 6,37,295-296
+apps/api/src/modules/auth.ts
+  s_4f9e2787d7b18c::t_f47f9911f76014 24,31,46
+apps/api/src/router/tenant-portal.router.ts
+  s_4f9e2787d7b18c::t_f47f9911f76014 1-3
+  s_4f9e2787d7b18c::t_ceefb4dcda4af3 6-13
+apps/api/src/tenants/portal-invitations.ts
+  s_4f9e2787d7b18c::t_ceefb4dcda4af3 47-50,63-66,91-96,150-154,176-179,199-202,204
+  s_4f9e2787d7b18c::t_2567e094bb23fe 188,190-198,203,205-207,216,219
+  s_4f9e2787d7b18c::t_f47f9911f76014 1-46,51-62,67-90,97-149,155-175,180-187,189,208-215,217-218,220-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "50d67043662815bc956f38fda18cffa1dd1e6224",
+  "prompts": {},
+  "sessions": {
+    "s_4f9e2787d7b18c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b0e8-6efc-7f93-ba11-a4e172e572b0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
