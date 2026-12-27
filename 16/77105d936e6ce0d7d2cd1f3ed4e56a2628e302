@@ -1,0 +1,21 @@
+packages/db/prisma/schema.prisma
+  s_4f9e2787d7b18c::t_f47f9911f76014 540,582
+packages/db/prisma/migrations/20261226170000_add_tenant_portal_invitations/migration.sql
+  s_4f9e2787d7b18c::t_62206c6fd731c4 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1677105d936e6ce0d7d2cd1f3ed4e56a2628e302",
+  "prompts": {},
+  "sessions": {
+    "s_4f9e2787d7b18c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b0e8-6efc-7f93-ba11-a4e172e572b0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
