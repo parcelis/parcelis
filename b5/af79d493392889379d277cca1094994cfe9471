@@ -1,0 +1,24 @@
+apps/worker/src/tests/notification-email.processor.test.ts
+  s_4f9e2787d7b18c::t_ff8e0f5fdf1549 665-712
+packages/jobs/src/notification-jobs.ts
+  s_4f9e2787d7b18c::t_ceefb4dcda4af3 12-19
+apps/worker/src/processors/notification-email.processor.ts
+  s_4f9e2787d7b18c::t_ceefb4dcda4af3 16,61-62,85-90,146,154-155,242-260
+  s_4f9e2787d7b18c::t_e930e56b42f612 140-145,147-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b5af79d493392889379d277cca1094994cfe9471",
+  "prompts": {},
+  "sessions": {
+    "s_4f9e2787d7b18c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b0e8-6efc-7f93-ba11-a4e172e572b0",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
