@@ -106,13 +106,23 @@ test("password reset signs out through NextAuth", async ({ page, context }) => {
   expect((await context.cookies()).some((cookie) => cookie.name === nextAuthCookieName)).toBe(false);
 });
 
+test("tenant sign-in masks the password and lets tenants reveal it", async ({ page }) => {
+  await page.goto("/portal/login");
+  const password = page.getByLabel("Password", { exact: true });
+  await expect(password).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Hide password" }).click();
+  await expect(password).toHaveAttribute("type", "password");
+});
+
 test("a seeded tenant can sign in, use mobile navigation, and sign out", async ({ page }) => {
   const password = process.env.SEED_TENANT_PORTAL_PASSWORD;
   test.skip(!password, "Run the development demo seed with SEED_TENANT_PORTAL_PASSWORD to enable this test.");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/portal");
-  await page.getByLabel("Email", { exact: true }).fill("maya.ellis@example.com");
+  await page.getByLabel("Email address", { exact: true }).fill("maya.ellis@example.com");
   await page.getByLabel("Password", { exact: true }).fill(password!);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Welcome, Maya Ellis" })).toBeVisible();
