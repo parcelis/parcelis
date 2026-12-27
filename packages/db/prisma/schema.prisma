@@ -570,6 +570,18 @@ model Tenant {
   @@index([portalAccountId])
 }
 
+model TenantPortalInvitation {
+  id             Int      @id @default(autoincrement())
+  organizationId Int
+  tenantId       Int
+  email          String
+  tokenHash      String   @unique
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, tenantId])
+}
+
 model Landlord {
   id                  Int                 @id @default(autoincrement())
   organizationId      Int
