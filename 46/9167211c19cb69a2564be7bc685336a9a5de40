@@ -1,0 +1,42 @@
+tests/e2e/fixtures/authenticated.ts
+  s_6706b3964e44b1::t_a21a904a9094e1 9
+apps/web/app/login/page.tsx
+  s_6706b3964e44b1::t_d7a6645e2e4fc8 3,24-28,37-38
+  s_6706b3964e44b1::t_a21a904a9094e1 1-2,4-20,29-35
+apps/web/proxy.ts
+  s_6706b3964e44b1::t_a21a904a9094e1 5-8,45
+tests/e2e/login.spec.ts
+  s_6706b3964e44b1::t_a21a904a9094e1 3-8,10-32,34-38
+  s_6706b3964e44b1::t_39a79af54f94fd 9,33
+apps/web/app/login/staff-login.tsx
+  s_6706b3964e44b1::t_a21a904a9094e1 1-6,8-14,16-269,303,311,325,330,349,354,357,363,421,429,486-487,493,497-499,519,521-522,524,526,540,542,544,546,557,595-626,628-637
+  s_6706b3964e44b1::t_d7a6645e2e4fc8 7,15,270-302,304-310,312-324,326-329,331-348,350-353,355-356,358-362,364-420,422-428,430-485,488-492,494-496,500-518,520,523,525,527-539,541,543,545,547-556,558-594,627
+apps/web/lib/portal-login.test.ts
+  s_6706b3964e44b1::t_a21a904a9094e1 1-24
+tests/e2e/login-errors.spec.ts
+  s_6706b3964e44b1::t_a21a904a9094e1 9,18
+apps/web/app/portal/login/page.tsx
+  s_6706b3964e44b1::t_a21a904a9094e1 7,11,24,30,34
+  s_6706b3964e44b1::t_d7a6645e2e4fc8 75-77
+tests/e2e/tenant-portal-invitation.spec.ts
+  s_6706b3964e44b1::t_74346069652d4a 15,17-19,28-29
+  s_6706b3964e44b1::t_39a79af54f94fd 71-73
+apps/web/lib/portal-login.ts
+  s_6706b3964e44b1::t_a21a904a9094e1 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "469167211c19cb69a2564be7bc685336a9a5de40",
+  "prompts": {},
+  "sessions": {
+    "s_6706b3964e44b1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b890-62d1-74d0-b710-44c015aab161",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
