@@ -63,7 +63,7 @@ export default function PortalLoginPage() {
           </Button>
         </form>
         <Link className="mt-6 block text-center text-sm font-semibold text-parcelis-green-hover" href="/login">
-          Back to account selection
+          Back to Parcelis sign-in
         </Link>
       </div>
     </main>

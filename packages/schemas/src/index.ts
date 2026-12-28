@@ -33,6 +33,7 @@ export function formatMaintenanceTicketNumber(ticketNumber: number) {
 
 export const authenticationUnavailableMessage =
   "Sign-in is temporarily unavailable. Please contact your administrator.";
+export const signInAccountChoiceRequired = "Choose which account to open.";
 
 export const authCredentialsInputSchema = z.object({
   email: z
@@ -62,6 +63,10 @@ export const requestPasswordResetInputSchema = z.object({
 export const requestEmailVerificationInputSchema = requestPasswordResetInputSchema;
 export const verifyEmailInputSchema = z.object({
   token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+});
+export const tenantPortalInvitationInputSchema = verifyEmailInputSchema;
+export const acceptTenantPortalInvitationInputSchema = tenantPortalInvitationInputSchema.extend({
+  password: authCredentialsInputSchema.shape.password.optional(),
 });
 export const confirmEmailChangeInputSchema = verifyEmailInputSchema;
 export const resetPasswordInputSchema = z
@@ -1349,6 +1354,9 @@ export const maintenanceAttachmentByIdInputSchema = z.object({ id: idSchema });
 
 export const tenantByIdInputSchema = z.object({
   id: idSchema,
+});
+export const sendTenantPortalInvitationInputSchema = tenantByIdInputSchema.extend({
+  email: requestEmailVerificationInputSchema.shape.email,
 });
 
 export const tenantImageResultSchema = z.object({
