@@ -1,0 +1,24 @@
+apps/web/app/login/page.tsx
+  s_6706b3964e44b1::t_0ed96e305a4671 26
+  s_6706b3964e44b1::t_6d8e908057e90f 1-5,11-20,24-25,27-34
+  s_6706b3964e44b1::t_a6a0db9a8e46b4 6-10
+apps/web/app/login/staff-login.tsx
+  s_6706b3964e44b1::t_a6a0db9a8e46b4 131
+  s_6706b3964e44b1::t_6d8e908057e90f 1-130,132-693
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "764d6a311f910e4328af9bf49b5fd39adfd598e5",
+  "prompts": {},
+  "sessions": {
+    "s_6706b3964e44b1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b890-62d1-74d0-b710-44c015aab161",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
