@@ -6,7 +6,7 @@ export const test = base.extend({
     const password = process.env.SEED_ADMIN_PASSWORD;
     if (!password) throw new Error("SEED_ADMIN_PASSWORD is required for authenticated browser tests.");
 
-    await page.goto("/login?account=staff");
+    await page.goto("/login");
     await page.getByRole("textbox", { name: "Email address" }).fill(email);
     await page.getByRole("textbox", { name: "Password" }).fill(password);
     await page.getByRole("button", { name: "Sign in" }).click();

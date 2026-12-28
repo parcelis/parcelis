@@ -30,6 +30,7 @@ export function formatMaintenanceTicketNumber(ticketNumber: number) {
 
 export const authenticationUnavailableMessage =
   "Sign-in is temporarily unavailable. Please contact your administrator.";
+export const signInAccountChoiceRequired = "Choose which account to open.";
 
 export const authCredentialsInputSchema = z.object({
   email: z
