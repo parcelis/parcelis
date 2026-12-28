@@ -1,0 +1,21 @@
+apps/web/app/portal/(authenticated)/page.tsx
+  s_6706b3964e44b1::t_7d29d0ba15dc80 36-38,45
+tests/e2e/jwt-session.spec.ts
+  s_6706b3964e44b1::t_7d29d0ba15dc80 128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "135957c6dd8d697129060aabf2aab87a709c9fd8",
+  "prompts": {},
+  "sessions": {
+    "s_6706b3964e44b1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b890-62d1-74d0-b710-44c015aab161",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
