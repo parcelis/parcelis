@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { signIn, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Layers3, LockKeyhole, LockOpen, Mail, UsersRound } from "lucide-react";
@@ -641,6 +642,14 @@ function LoginForm() {
                   Retry
                 </button>
               </p>
+            ) : null}
+            {isSignIn ? (
+              <Link
+                className="mt-6 block text-center text-xs font-semibold text-parcelis-green-hover"
+                href="/login"
+              >
+                Back to account selection
+              </Link>
             ) : null}
           </section>
         </div>
