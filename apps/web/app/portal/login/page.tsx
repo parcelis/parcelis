@@ -5,6 +5,7 @@ import { Button, Input, Label } from "@parcelis/ui";
 import { signIn } from "next-auth/react";
 import { useState, type FormEvent } from "react";
 import { Fullmark } from "@/components/brand/fullmark";
+import { getPortalLoginDestination } from "@/lib/portal-login";
 
 export default function PortalLoginPage() {
   const [error, setError] = useState("");
@@ -17,16 +18,17 @@ export default function PortalLoginPage() {
     setError("");
 
     try {
+      const destination = getPortalLoginDestination(new URLSearchParams(window.location.search).get("next"));
       const providers = await fetch("/api/auth/providers", { cache: "no-store" });
       if (!providers.ok) throw new Error(authenticationUnavailableMessage);
       const result = await signIn("tenant-credentials", {
         email: formData.get("email"),
         password: formData.get("password"),
-        callbackUrl: "/portal",
+        callbackUrl: destination,
         redirect: false,
       });
       if (result?.ok && !result.error) {
-        window.location.replace("/portal");
+        window.location.replace(destination);
         return;
       }
       setError(result?.error ?? authenticationUnavailableMessage);
