@@ -3,6 +3,7 @@
 import { authenticationUnavailableMessage } from "@parcelis/schemas";
 import { Button, Input, Label } from "@parcelis/ui";
 import { signIn } from "next-auth/react";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Fullmark } from "@/components/brand/fullmark";
 import { getPortalLoginDestination } from "@/lib/portal-login";
@@ -61,6 +62,9 @@ export default function PortalLoginPage() {
             {isSubmitting ? "Signing in…" : "Sign in"}
           </Button>
         </form>
+        <Link className="mt-6 block text-center text-sm font-semibold text-parcelis-green-hover" href="/login">
+          Back to account selection
+        </Link>
       </div>
     </main>
   );
