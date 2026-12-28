@@ -1,0 +1,34 @@
+apps/api/src/modules/nextauth.ts
+  s_6706b3964e44b1::t_eaccf06e3b83bd 5,18-27,33,37,40-50,54-58,69,80-84,86,88,96,113-114,116
+packages/schemas/src/index.ts
+  s_6706b3964e44b1::t_eaccf06e3b83bd 33
+tests/e2e/login-errors.spec.ts
+  s_6706b3964e44b1::t_eaccf06e3b83bd 17
+tests/e2e/fixtures/authenticated.ts
+  s_6706b3964e44b1::t_eaccf06e3b83bd 9
+tests/e2e/login.spec.ts
+  s_6706b3964e44b1::t_eaccf06e3b83bd 2,4,7-22,24-47,49-54,73
+apps/api/src/tests/auth/nextauth.test.ts
+  s_6706b3964e44b1::t_eaccf06e3b83bd 8,379-421
+  s_6706b3964e44b1::t_57570fac283ac6 422
+apps/web/app/portal/login/page.tsx
+  s_6706b3964e44b1::t_a3264a790ee61d 76
+apps/web/app/login/page.tsx
+  s_6706b3964e44b1::t_eaccf06e3b83bd 1-286,290-650,652-661
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a618cb7caed2891129a19a181a1465cba9666575",
+  "prompts": {},
+  "sessions": {
+    "s_6706b3964e44b1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b890-62d1-74d0-b710-44c015aab161",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
