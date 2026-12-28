@@ -125,7 +125,7 @@ test("a seeded tenant can sign in, use mobile navigation, and sign out", async (
   await page.getByLabel("Email address", { exact: true }).fill("maya.ellis@example.com");
   await page.getByLabel("Password", { exact: true }).fill(password!);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Welcome, Maya Ellis" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Welcome, Maya Ellis" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Linked tenant profiles" })).toBeVisible();
 
   const openNavigation = page.getByRole("button", { name: "Open navigation" });

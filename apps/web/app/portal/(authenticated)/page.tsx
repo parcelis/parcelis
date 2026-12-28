@@ -33,15 +33,16 @@ export default async function PortalDashboardPage() {
   return (
     <main className="flex-1 transition-[padding] duration-200 lg:pl-[var(--parcelis-sidebar-width)]">
       <header className="parcelis-mobile-nav-header sticky top-0 z-10 flex min-h-16 items-center justify-between gap-3 border-b border-parcelis-border bg-white/90 px-4 backdrop-blur md:px-8">
-        <h1 className="text-lg font-semibold text-parcelis-charcoal">Tenant portal</h1>
+        <h1 className="min-w-0 break-words text-lg font-semibold text-parcelis-charcoal">
+          {overview ? `Welcome, ${overview.name}` : "Tenant portal"}
+        </h1>
         <PortalSignOutButton />
       </header>
       <div className="parcelis-page-shell">
         {overview ? (
           <section className="flex flex-col gap-4">
-            <h2 className="text-xl font-semibold text-parcelis-charcoal">Welcome, {overview.name}</h2>
             <div className="flex flex-col gap-2">
-              <h3 className="font-semibold text-parcelis-charcoal">Linked tenant profiles</h3>
+              <h2 className="font-semibold text-parcelis-charcoal">Linked tenant profiles</h2>
               {overview.profiles.length ? (
                 <ul className="flex flex-col divide-y divide-parcelis-border rounded-lg border border-parcelis-border">
                   {overview.profiles.map((profile) => (
