@@ -12,10 +12,11 @@ for (const needsPassword of [true, false]) {
     const finishOlderRequest = Promise.withResolvers<void>();
 
     await page.route("**/trpc/tenantPortal.invitationDetails*", (route) => {
-      const older = route.request().postData()?.includes(olderToken);
+      const inputs = Object.values(route.request().postDataJSON() as Record<string, { token: string }>);
       return route.fulfill({
-        json: [
-          {
+        json: inputs.map(({ token }) => {
+          const older = token === olderToken;
+          return {
             result: {
               data: {
                 email: "tenant@example.test",
@@ -24,8 +25,8 @@ for (const needsPassword of [true, false]) {
                 signedIn: older && !needsPassword,
               },
             },
-          },
-        ],
+          };
+        }),
       });
     });
     await page.route("**/trpc/tenantPortal.acceptInvitation*", async (route) => {
@@ -67,5 +68,8 @@ for (const needsPassword of [true, false]) {
     await page.getByRole("button", { name: "Activate account" }).click();
     await expect(page.getByText("Your tenant portal account is active.")).toBeVisible();
     await expect(page).toHaveURL(/\/portal\/invite$/);
+    await page.getByRole("link", { name: "Sign in to the tenant portal" }).click();
+    await expect(page).toHaveURL(/\/portal\/login$/);
+    await expect(page.getByText("Sign in to your tenant portal")).toBeVisible();
   });
 }

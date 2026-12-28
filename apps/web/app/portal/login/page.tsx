@@ -4,9 +4,11 @@ import { authenticationUnavailableMessage } from "@parcelis/schemas";
 import { Button, Input } from "@parcelis/ui";
 import { Mail } from "lucide-react";
 import { signIn } from "next-auth/react";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { PortalAuthCard } from "@/components/portal/portal-auth-card";
 import { PortalPasswordField } from "@/components/portal/portal-password-field";
+import { getPortalLoginDestination } from "@/lib/portal-login";
 
 export default function PortalLoginPage() {
   const [error, setError] = useState("");
@@ -19,16 +21,17 @@ export default function PortalLoginPage() {
     setError("");
 
     try {
+      const destination = getPortalLoginDestination(new URLSearchParams(window.location.search).get("next"));
       const providers = await fetch("/api/auth/providers", { cache: "no-store" });
       if (!providers.ok) throw new Error(authenticationUnavailableMessage);
       const result = await signIn("tenant-credentials", {
         email: formData.get("email"),
         password: formData.get("password"),
-        callbackUrl: "/portal",
+        callbackUrl: destination,
         redirect: false,
       });
       if (result?.ok && !result.error) {
-        window.location.replace("/portal");
+        window.location.replace(destination);
         return;
       }
       setError(result?.error ?? authenticationUnavailableMessage);
@@ -69,6 +72,9 @@ export default function PortalLoginPage() {
           {isSubmitting ? "Signing in…" : "Sign in"}
         </Button>
       </form>
+      <Link className="mt-6 block text-center text-sm font-semibold text-parcelis-green-hover" href="/login">
+        Back to account selection
+      </Link>
     </PortalAuthCard>
   );
 }
