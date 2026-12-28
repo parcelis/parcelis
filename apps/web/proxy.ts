@@ -3,9 +3,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isDisabledPortalPath } from "./lib/portal-feature-flag";
 
 const organizationCookieName = "parcelis-organization-slug";
-function redirectToLogin(request: NextRequest) {
-  const loginUrl = new URL("/login", request.url);
-  loginUrl.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+function redirectToLogin(request: NextRequest, loginPath = "/login", defaultDestination?: string) {
+  const loginUrl = new URL(loginPath, request.url);
+  const destination = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+  if (destination !== defaultDestination) loginUrl.searchParams.set("next", destination);
   return NextResponse.redirect(loginUrl);
 }
 
@@ -45,7 +46,7 @@ export async function proxy(request: NextRequest) {
     if (pathname === "/portal/login" || pathname === "/portal/login/") return NextResponse.next();
     const token = await readToken(request);
     if (token?.kind === "tenant") return NextResponse.next();
-    return NextResponse.redirect(new URL("/portal/login", request.url));
+    return redirectToLogin(request, "/portal/login", "/portal");
   }
   const token = await readToken(request);
   if (!token || (token.kind !== undefined && token.kind !== "staff")) return redirectToLogin(request);
