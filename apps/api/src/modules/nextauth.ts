@@ -2,7 +2,7 @@ import type { PrismaClient } from "@parcelis/db";
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { TRPCError } from "@trpc/server";
-import { authLoginInputSchema } from "@parcelis/schemas";
+import { authLoginInputSchema, signInAccountChoiceRequired } from "@parcelis/schemas";
 import { hashPassword, verifyPassword } from "./auth";
 import {
   clearLoginRateLimit,
@@ -15,30 +15,47 @@ import { isCurrentSession, readTenantSession } from "./session";
 import { getClientIp } from "../router/fetch-context";
 
 const sessionMaxAge = 7 * 24 * 60 * 60;
+type LoginKind = "staff" | "tenant" | "automatic";
+
+async function matchCredentials<T extends { passwordHash: string }>(lookup: Promise<T | null>, password: string) {
+  const account = await lookup;
+  if (!account) {
+    await hashPassword(password);
+    return null;
+  }
+  return (await verifyPassword(account.passwordHash, password)) ? account : null;
+}
 
 export async function loginWithCredentials(
   prisma: PrismaClient,
   credentials: unknown,
   ip?: string,
-  kind: "staff" | "tenant" = "staff",
+  kind: LoginKind = "staff",
 ) {
   const input = authLoginInputSchema.parse(credentials);
   consumeLoginIpRateLimit(ip);
-  const rateLimitKey = getLoginRateLimitKey(ip, kind === "tenant" ? `tenant:${input.email}` : input.email);
+  const rateLimitKey = getLoginRateLimitKey(ip, input.email);
   consumeLoginRateLimit(rateLimitKey);
   const where = { email: input.email };
-  const user =
-    kind === "tenant"
-      ? await prisma.tenantPortalAccount.findUnique({ where })
-      : await prisma.user.findUnique({ where });
-  const isPasswordValid = user
-    ? await verifyPassword(user.passwordHash, input.password)
-    : (await hashPassword(input.password), false);
-  if (!user || !isPasswordValid) {
+  const [staff, tenant] = await Promise.all([
+    kind === "tenant" ? null : matchCredentials(prisma.user.findUnique({ where }), input.password),
+    kind === "staff" ? null : matchCredentials(prisma.tenantPortalAccount.findUnique({ where }), input.password),
+  ]);
+  if (staff?.accountStatus === "active" && tenant?.accountStatus === "active") {
+    clearLoginRateLimit(rateLimitKey);
+    throw new TRPCError({ code: "CONFLICT", message: signInAccountChoiceRequired });
+  }
+  const useTenant = tenant && (!staff || tenant.accountStatus === "active");
+  const user = useTenant ? tenant : staff;
+  if (!user) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid email or password." });
   }
   if (user.accountStatus === "pending") {
-    throw new TRPCError({ code: "UNAUTHORIZED", message: "Please verify your email before signing in." });
+    const message =
+      useTenant && kind === "automatic"
+        ? "This tenant portal account is pending. Contact your property manager."
+        : "Please verify your email before signing in.";
+    throw new TRPCError({ code: "UNAUTHORIZED", message });
   }
   if (user.accountStatus === "disabled") {
     throw new TRPCError({ code: "UNAUTHORIZED", message: "This account has been disabled." });
@@ -49,6 +66,7 @@ export async function loginWithCredentials(
     id: String(user.id),
     name: user.name,
     email: user.email,
+    kind: useTenant ? "tenant" : "staff",
     passwordChangedAt: user.passwordChangedAt?.getTime() ?? null,
   };
 }
@@ -59,11 +77,15 @@ export function createNextAuthOptions(prisma: PrismaClient, { secret } = getNext
     session: { strategy: "jwt", maxAge: sessionMaxAge },
     jwt: { maxAge: sessionMaxAge },
     pages: { signIn: "/login", error: "/login" },
-    providers: [credentialsProvider(prisma, "staff"), credentialsProvider(prisma, "tenant")],
+    providers: [
+      credentialsProvider(prisma, "staff"),
+      credentialsProvider(prisma, "tenant"),
+      credentialsProvider(prisma, "automatic"),
+    ],
     callbacks: {
-      jwt({ token, user, account }) {
+      jwt({ token, user }) {
         if (user) {
-          token.kind = account?.provider === "tenant-credentials" ? "tenant" : "staff";
+          token.kind = "kind" in user && user.kind === "tenant" ? "tenant" : "staff";
           token.passwordChangedAt = "passwordChangedAt" in user ? user.passwordChangedAt : null;
         }
         return token;
@@ -71,7 +93,7 @@ export function createNextAuthOptions(prisma: PrismaClient, { secret } = getNext
       async session({ session, token }) {
         if (token.kind === "tenant") {
           if (!(await readTenantSession(prisma, token))) throw new Error("Please sign in again.");
-          return { expires: session.expires };
+          return { expires: session.expires, kind: "tenant" };
         }
         if (token.kind !== undefined && token.kind !== "staff") throw new Error("Invalid session.");
         const id = Number(token.sub);
@@ -88,9 +110,10 @@ export function createNextAuthOptions(prisma: PrismaClient, { secret } = getNext
   };
 }
 
-function credentialsProvider(prisma: PrismaClient, kind: "staff" | "tenant") {
+function credentialsProvider(prisma: PrismaClient, kind: LoginKind) {
+  const id = kind === "automatic" ? "automatic-credentials" : kind === "tenant" ? "tenant-credentials" : "credentials";
   return CredentialsProvider({
-    id: kind === "tenant" ? "tenant-credentials" : "credentials",
+    id,
     name: kind === "tenant" ? "Tenant email and password" : "Email and password",
     credentials: { email: { type: "email" }, password: { type: "password" } },
     async authorize(credentials, request) {

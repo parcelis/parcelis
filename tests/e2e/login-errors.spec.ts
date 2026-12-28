@@ -6,7 +6,6 @@ test("an unavailable authentication service shows an inline error without leavin
     route.fulfill({ status: 503, json: { error: authenticationUnavailableMessage } }),
   );
   await page.goto("/login");
-  await page.getByRole("link", { name: "Staff sign-in" }).click();
   await page.getByRole("button", { name: "Show password" }).click();
   await expect(page.getByRole("textbox", { name: "Password" })).toHaveAttribute("type", "text");
   await page.getByRole("textbox", { name: "Email address" }).fill("person@example.com");
@@ -15,7 +14,7 @@ test("an unavailable authentication service shows an inline error without leavin
   await expect(page.getByRole("alert").filter({ hasText: authenticationUnavailableMessage })).toHaveText(
     authenticationUnavailableMessage,
   );
-  await expect(page).toHaveURL(/\/login\?account=staff$/);
+  await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
 });
 

@@ -5,6 +5,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import NextAuth from "next-auth";
 import { decode, encode } from "next-auth/jwt";
 import type { PrismaClient } from "@parcelis/db";
+import { signInAccountChoiceRequired } from "@parcelis/schemas";
 import { createApiToken, hashApiToken, resolveApiToken } from "../../modules/api-tokens";
 import { hashPassword } from "../../modules/auth";
 import { resetRateLimits } from "../../modules/login-rate-limit";
@@ -373,6 +374,50 @@ test("tenant portal denies anonymous and staff requests and the credentials prov
 
   await state.signIn();
   await assert.rejects((await state.caller()).tenantPortal.overview(), { code: "UNAUTHORIZED" });
+});
+
+test("automatic sign-in grants only the session for the matching account", async () => {
+  const state = await fixture();
+  const tenantPassword = ["fixture", "tenant", randomUUID()].join("-");
+  state.tenantAccount.email = state.user.email;
+  state.tenantAccount.passwordHash = await hashPassword(tenantPassword);
+
+  await state.signIn({ email: state.user.email, password: credentialPassword }, "automatic-credentials");
+  await assert.rejects((await state.caller()).tenantPortal.overview(), { code: "UNAUTHORIZED" });
+  assert.ok(await readSession(state.prisma, state.sessionRequest()));
+
+  await state.signIn({ email: state.user.email, password: tenantPassword }, "automatic-credentials");
+  assert.equal(await readSession(state.prisma, state.sessionRequest()), null);
+  assert.equal((await (await state.caller()).tenantPortal.overview()).name, state.tenantAccount.name);
+  assert.equal(((await state.request("session")).body as { kind?: string }).kind, "tenant");
+});
+
+test("automatic sign-in requires a choice only when both active accounts verify", async () => {
+  const state = await fixture();
+  state.tenantAccount.email = state.user.email;
+
+  const attempt = await state.signIn(undefined, "automatic-credentials");
+  const { url } = attempt.body as { url: string };
+  assert.equal(new URL(url).searchParams.get("error"), signInAccountChoiceRequired);
+  assert.equal(state.cookies[nextAuthCookieName], undefined);
+
+  state.user.accountStatus = "disabled";
+  await state.signIn(undefined, "automatic-credentials");
+  assert.equal((await (await state.caller()).tenantPortal.overview()).name, state.tenantAccount.name);
+});
+
+test("automatic and direct sign-in share the same attempt limit", async () => {
+  const state = await fixture();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const result = await state.signInTenant(state.tenantAccount.email, "wrong-password-123");
+    assert.match(JSON.stringify(result.body), /Invalid.*email.*password/);
+  }
+  const result = await state.signIn(
+    { email: state.tenantAccount.email, password: credentialPassword },
+    "automatic-credentials",
+  );
+  assert.match(JSON.stringify(result.body), /Too.*many.*attempts/);
+  assert.equal(state.cookies[nextAuthCookieName], undefined);
 });
 
 test("pending and disabled tenant accounts cannot sign in", async () => {
