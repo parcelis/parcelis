@@ -56,7 +56,6 @@ export function PortalSidebar() {
     if (!isMobileSidebarOpen) return;
 
     const previousBodyOverflow = document.body.style.overflow;
-    const navigationButton = mobileNavigationButton.current;
     const backgroundElements = Array.from(document.querySelectorAll<HTMLElement>("main, footer"));
     const previousInertStates = backgroundElements.map((element) => element.inert);
 
@@ -71,7 +70,6 @@ export function PortalSidebar() {
       backgroundElements.forEach((element, index) => {
         element.inert = previousInertStates[index] ?? false;
       });
-      requestAnimationFrame(() => navigationButton?.focus());
     };
   }, [isMobileSidebarOpen]);
 
@@ -88,7 +86,9 @@ export function PortalSidebar() {
   useShortcut(shortcuts.toggleSidebar.keys, toggleSidebar);
 
   function closeMobileSidebar() {
+    if (!isMobileSidebarOpen) return;
     setIsMobileSidebarOpen(false);
+    requestAnimationFrame(() => mobileNavigationButton.current?.focus());
   }
 
   function trapMobileSidebarFocus(event: React.KeyboardEvent<HTMLElement>) {

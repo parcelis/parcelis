@@ -2,24 +2,27 @@
 
 import { SessionProvider, useSession } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { LoadingState } from "./loading-state";
 
 function SessionGuard({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const { status } = useSession({
-    required: true,
-    onUnauthenticated() {
-      queryClient.clear();
-      const params = new URLSearchParams({
-        next: `${window.location.pathname}${window.location.search}`,
-        reason: "session-ended",
-      });
-      router.replace(`/login?${params.toString()}`);
-    },
-  });
-  if (status === "authenticated") return children;
+  const { data, status } = useSession();
+  const isStaffSession = status === "authenticated" && Boolean(data?.user);
+
+  useEffect(() => {
+    if (status === "loading" || isStaffSession) return;
+    queryClient.clear();
+    const params = new URLSearchParams({
+      next: `${window.location.pathname}${window.location.search}`,
+      reason: "session-ended",
+    });
+    router.replace(`/login?${params.toString()}`);
+  }, [isStaffSession, queryClient, router, status]);
+
+  if (isStaffSession) return children;
 
   return (
     <LoadingState

@@ -7,22 +7,26 @@ import { expect, test } from "@playwright/test";
 
 const { encode } = createRequire(resolve(__dirname, "../../apps/web/package.json"))("next-auth/jwt");
 
-async function mockAuthentication(context: import("@playwright/test").BrowserContext, authenticated: boolean) {
+async function mockAuthentication(
+  context: import("@playwright/test").BrowserContext,
+  authenticated: boolean,
+  kind?: "tenant",
+) {
   let signedIn = authenticated;
   if (authenticated) {
     const secret = process.env.NEXTAUTH_SECRET;
     if (!secret?.trim()) throw new Error("NEXTAUTH_SECRET is required for JWT browser tests.");
     const baseURL = test.info().project.use.baseURL!;
     await context.addCookies([
-      { name: nextAuthCookieName, value: await encode({ token: { sub: "7" }, secret }), url: baseURL },
+      { name: nextAuthCookieName, value: await encode({ token: { sub: "7", kind }, secret }), url: baseURL },
     ]);
   }
   const user = { id: 7, name: "JWT User", email: "jwt@example.test", role: "property_manager" };
-  await context.route("**/api/auth/session", (route) =>
-    route.fulfill({
-      json: signedIn ? { user, expires: new Date(Date.now() + 604_800_000).toISOString() } : null,
-    }),
-  );
+  await context.route("**/api/auth/session", (route) => {
+    const expires = new Date(Date.now() + 604_800_000).toISOString();
+    const session = kind === "tenant" ? { expires } : { user, expires };
+    return route.fulfill({ json: signedIn ? session : null });
+  });
   await context.route("**/api/auth/signout", async (route) => {
     const response = await route.fetch();
     expect(response.ok()).toBe(true);
@@ -50,6 +54,25 @@ test("NextAuth redirects unauthenticated workspace visits to login", async ({ pa
   await page.goto("/settings/jobs");
   await expect(page).toHaveURL(/\/login(?:\?|$)/);
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+});
+
+test("portal routes require a tenant session even when a staff session exists", async ({ page, context }) => {
+  await page.goto("/portal");
+  await expect(page).toHaveURL(/\/portal\/login$/);
+
+  await mockAuthentication(context, true);
+  await page.goto("/o/portfolio/portal");
+  await expect(page).toHaveURL(/\/portal\/login$/);
+  await page.goto("/portal");
+  await expect(page).toHaveURL(/\/portal\/login$/);
+});
+
+test("tenant sessions cannot enter the staff workspace", async ({ page, context }) => {
+  await mockAuthentication(context, true, "tenant");
+  await page.goto("/properties");
+  await expect(page).toHaveURL(/\/login\?next=%2Fproperties$/);
+  await page.goto("/leases");
+  await expect(page).toHaveURL(/\/login\?next=%2Fleases&reason=session-ended$/);
 });
 
 test("NextAuth sign-out redirects every open workspace tab", async ({ page, context }) => {
@@ -81,4 +104,28 @@ test("password reset signs out through NextAuth", async ({ page, context }) => {
   await signedOut;
   await expect(page.getByText("Your password has been reset. Sign in with your new password.")).toBeVisible();
   expect((await context.cookies()).some((cookie) => cookie.name === nextAuthCookieName)).toBe(false);
+});
+
+test("a seeded tenant can sign in, use mobile navigation, and sign out", async ({ page }) => {
+  const password = process.env.SEED_TENANT_PORTAL_PASSWORD;
+  test.skip(!password, "Run the development demo seed with SEED_TENANT_PORTAL_PASSWORD to enable this test.");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/portal");
+  await page.getByLabel("Email", { exact: true }).fill("maya.ellis@example.com");
+  await page.getByLabel("Password", { exact: true }).fill(password!);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Welcome, Maya Ellis" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Linked tenant profiles" })).toBeVisible();
+
+  const openNavigation = page.getByRole("button", { name: "Open navigation" });
+  await openNavigation.click();
+  await expect(page.getByRole("complementary", { name: "Tenant portal navigation" })).toBeVisible();
+  await expect(page.locator("[data-mobile-nav-close]")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(openNavigation).toBeFocused();
+
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/\/portal\/login$/);
+  expect((await page.request.get("/trpc/tenantPortal.overview")).status()).toBe(401);
 });

@@ -1,5 +1,5 @@
 import type { Organization, PrismaClient } from "@parcelis/db";
-import { readSession } from "../modules/session";
+import { readSessionToken, readStaffSession, readTenantSession } from "../modules/session";
 import { parseApiTokenAuthorization, resolveApiToken } from "../modules/api-tokens";
 import { TRPCError } from "@trpc/server";
 
@@ -35,7 +35,9 @@ export function createContext(prisma: PrismaClient) {
     const token = transport === "rest" ? parseApiTokenAuthorization(opts.req.headers.authorization) : null;
 
     const apiToken = token ? await resolveApiToken(prisma, token) : null;
-    const session = apiToken ? null : await readSession(prisma, opts.req);
+    const sessionToken = apiToken ? null : await readSessionToken(opts.req);
+    const session = await readStaffSession(prisma, sessionToken);
+    const tenantSession = transport === "trpc" ? await readTenantSession(prisma, sessionToken) : null;
 
     const principal: ApiPrincipal | null = apiToken
       ? {
@@ -94,7 +96,7 @@ export function createContext(prisma: PrismaClient) {
           })
       : null;
 
-    return { prisma, req: opts.req, transport, session, organization, principal };
+    return { prisma, req: opts.req, transport, session, tenantSession, organization, principal };
   };
 }
 
