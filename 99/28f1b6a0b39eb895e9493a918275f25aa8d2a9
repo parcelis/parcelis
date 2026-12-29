@@ -1,0 +1,29 @@
+DEPENDENCIES.md
+  s_3cd7cae0b8c7d5::t_e62367d1caa872 133-136
+scripts/qa/generate.mjs
+  s_3cd7cae0b8c7d5::t_080fd49427ffd6 4,8-10,22-27
+scripts/qa/README.md
+  s_3cd7cae0b8c7d5::t_e62367d1caa872 5-9,35,41-43,68-71
+.github/workflows/automated-qa.yml
+  s_3cd7cae0b8c7d5::t_c67b6be7d12f54 103,122,129,136-142,149-151,160,162,166-167,260,263,289
+  s_3cd7cae0b8c7d5::t_e62367d1caa872 146
+scripts/qa/groq.mjs
+  s_3cd7cae0b8c7d5::t_080fd49427ffd6 1-14,17-20,24-39,48-60
+  s_3cd7cae0b8c7d5::t_a48d4bb871755e 15-16,21-23,40-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9928f1b6a0b39eb895e9493a918275f25aa8d2a9",
+  "prompts": {},
+  "sessions": {
+    "s_3cd7cae0b8c7d5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c08c-8928-7b51-ae5c-9bfb9cb47fd3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
