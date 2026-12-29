@@ -1,0 +1,19 @@
+tests/qa/issue-825.spec.ts
+  s_3cd7cae0b8c7d5::t_f84f1e8e9ce1e5 4,32-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ca4185523ddee66af35c11416b67f7b194a0b831",
+  "prompts": {},
+  "sessions": {
+    "s_3cd7cae0b8c7d5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c08c-8928-7b51-ae5c-9bfb9cb47fd3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
