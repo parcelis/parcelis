@@ -1,0 +1,23 @@
+scripts/qa/groq.mjs
+  s_3cd7cae0b8c7d5::t_58f6179657fa45 46,61-67,70-79
+.github/workflows/automated-qa.yml
+  s_3cd7cae0b8c7d5::t_021982e19f7b53 160,168-171,195
+scripts/qa/plan.mjs
+  s_3cd7cae0b8c7d5::t_58f6179657fa45 13-20,22-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "89dfdcb91f5e207448c1eb0c8a5fcae28aa8b8bc",
+  "prompts": {},
+  "sessions": {
+    "s_3cd7cae0b8c7d5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c08c-8928-7b51-ae5c-9bfb9cb47fd3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
