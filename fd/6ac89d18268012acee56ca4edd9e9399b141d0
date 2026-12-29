@@ -1,0 +1,26 @@
+tests/qa/reproduction.spec.ts
+  s_3cd7cae0b8c7d5::t_9f329ade1616a6 45
+scripts/qa/README.md
+  s_3cd7cae0b8c7d5::t_9f329ade1616a6 23,68,70-72,74-77
+.github/workflows/automated-qa.yml
+  s_3cd7cae0b8c7d5::t_9f329ade1616a6 12-17,19
+  s_3cd7cae0b8c7d5::t_62f3e7243d752c 34,49,77-81,326
+scripts/qa/generate.mjs
+  s_3cd7cae0b8c7d5::t_9f329ade1616a6 11-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd6ac89d18268012acee56ca4edd9e9399b141d0",
+  "prompts": {},
+  "sessions": {
+    "s_3cd7cae0b8c7d5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c08c-8928-7b51-ae5c-9bfb9cb47fd3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
