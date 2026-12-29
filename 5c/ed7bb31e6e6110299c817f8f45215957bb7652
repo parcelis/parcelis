@@ -1,0 +1,23 @@
+scripts/bug-repro/README.md
+  s_3cd7cae0b8c7d5::t_87c51b9b47d63b 60-63
+.github/workflows/bug-reproduction.yml
+  s_3cd7cae0b8c7d5::t_b8bbfdfc92522e 230
+tests/bug-repro/reproduction.spec.ts
+  s_3cd7cae0b8c7d5::t_ac601ecbf0644b 58-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5ced7bb31e6e6110299c817f8f45215957bb7652",
+  "prompts": {},
+  "sessions": {
+    "s_3cd7cae0b8c7d5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c08c-8928-7b51-ae5c-9bfb9cb47fd3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
