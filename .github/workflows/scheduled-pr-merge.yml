@@ -1,0 +1,74 @@
+name: Merge Approved Pull Requests
+
+on:
+  schedule:
+    - cron: "0 6,18 * * *"
+      timezone: America/Chicago
+
+permissions: {}
+
+concurrency:
+  group: scheduled-pr-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create Parcelis Bot token
+        id: merge-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.ASSIGNMENT_APP_ID }}
+          private-key: ${{ secrets.ASSIGNMENT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Squash merge approved pull requests
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ steps.merge-token.outputs.token }}
+          script: |
+            const repo = context.repo;
+            const base = context.payload.repository.default_branch;
+            const pulls = await github.paginate(github.rest.pulls.list, {
+              ...repo, base, state: "open", sort: "created", direction: "asc", per_page: 100,
+            });
+
+            for (const { number } of pulls) {
+              try {
+                const { repository: { pullRequest: pr } } = await github.graphql(
+                  `query ($owner: String!, $repo: String!, $number: Int!) {
+                    repository(owner: $owner, name: $repo) {
+                      pullRequest(number: $number) {
+                        state isDraft baseRefName reviewDecision mergeStateStatus headRefOid
+                      }
+                    }
+                  }`,
+                  { ...repo, number },
+                );
+
+                if (
+                  pr.state !== "OPEN" || pr.isDraft || pr.baseRefName !== base ||
+                  pr.reviewDecision !== "APPROVED" || pr.mergeStateStatus !== "CLEAN"
+                ) {
+                  core.info(`Skipped #${number} (${pr.reviewDecision}, ${pr.mergeStateStatus})`);
+                  continue;
+                }
+
+                const { data } = await github.rest.pulls.merge({
+                  ...repo, pull_number: number, sha: pr.headRefOid, merge_method: "squash",
+                });
+                if (!data.merged) throw new Error(data.message);
+                core.info(`Merged #${number}`);
+                await github.rest.issues.createComment({
+                  ...repo,
+                  issue_number: number,
+                  body: "Parcelis Bot automatically squash-merged this approved PR during the scheduled merge run.",
+                });
+              } catch (error) {
+                core.setFailed(`Could not process #${number}: ${error.message}`);
+              }
+            }
