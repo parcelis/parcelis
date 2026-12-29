@@ -20,7 +20,7 @@ Actions variable `PARCELIS_QA_PROVIDER=opencode`.
 4. Add `qa:requested` to an open issue labeled `bug`. The workflow removes the request label
    when accepting it. A subsequent request or dispatch is an explicit retry.
 5. Only after the pilot is proven, optionally set `PARCELIS_QA_AUTO_BUGS=true` to investigate
-   all new bug issues or newly applied bug labels. Public auto-triage risks spam and rate
+   new bug issues from repository members, owners or collaborators. Public auto-triage risks spam and rate
    limiting; keep manual approval for sensitive or untrusted reports.
 6. To stop intake, set `PARCELIS_QA_ENABLED=false`. Cancel active runs individually if needed.
 
@@ -65,9 +65,13 @@ pnpm exec playwright test --config playwright.qa.config.ts
 Use the seeded local admin via SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD when required.
 The replay exits nonzero unless expected behavior passes and reported symptom is absent.
 No regression PR or code fix is opened automatically. Run `node --test scripts/qa/*.test.mjs`
-for plan validation tests. QA branch pushes probe the configured provider with a synthetic
+for plan validation tests. Pushes to main probe the configured provider with a synthetic
 report and replay both a fixed password reset plan and any validated probe plan in Playwright.
-The branch run also compares tenant and landlord maintenance requests for issue #825 using
-seeded demo records. A missing Groq secret or provider rate limit is a warning on QA branch
-pushes. Rerun the branch investigation job after adding
+The #825 browser regression remains available as an explicit diagnostic with
+`PARCELIS_QA_ISSUE_825=1` on a disposable seeded stack. A missing Groq secret or provider rate limit is a warning on smoke
+runs. Rerun the smoke investigation job after adding
 the secret. Run the issue pilot after activation to verify GitHub intake and reporting.
+
+Pull requests run plan validation without provider credentials. Review public reports before
+requesting QA: link and email removal does not scrub all sensitive data. Security reports are
+out of scope for this workflow.

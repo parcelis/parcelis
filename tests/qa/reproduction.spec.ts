@@ -42,7 +42,7 @@ test("investigate issue plan", async ({ page, context }, info) => {
     await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
     if (plan.authenticated) {
       await page.getByRole("textbox", { name: "Email address" }).fill(process.env.SEED_ADMIN_EMAIL!);
-      await page.getByRole("textbox", { name: "Password" }).fill(process.env.SEED_ADMIN_PASSWORD!);
+      await page.getByLabel("Password", { exact: true }).fill(process.env.SEED_ADMIN_PASSWORD!);
       await page.getByRole("button", { name: "Sign in" }).click();
       await expect(page).not.toHaveURL(/\/login/, { timeout: 15000 });
     }

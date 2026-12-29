@@ -9,8 +9,14 @@ on:
         description: Existing bug issue number (maintainer-approved retry)
         required: true
         type: number
+  pull_request:
+    paths:
+      - '.github/workflows/automated-qa.yml'
+      - 'scripts/qa/**'
+      - 'tests/qa/**'
+      - 'playwright.qa.config.ts'
   push:
-    branches: [qa/github-first-reproduction]
+    branches: [main]
     paths:
       - '.github/workflows/automated-qa.yml'
       - 'scripts/qa/**'
@@ -25,7 +31,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -40,7 +46,7 @@ jobs:
 
   intake:
     if: >-
-      github.event_name != 'push' && vars.PARCELIS_QA_ENABLED == 'true' &&
+      (github.event_name == 'issues' || github.event_name == 'workflow_dispatch') && vars.PARCELIS_QA_ENABLED == 'true' &&
       github.event.repository.visibility == 'public' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event.action == 'labeled' && github.event.label.name == 'qa:requested') ||
@@ -68,6 +74,11 @@ jobs:
             const retry = context.eventName === "workflow_dispatch" || context.payload.label?.name === "qa:requested";
             if (issue.state !== "open" || issue.pull_request || !labels.includes("bug") ||
                 labels.includes("qa:skip") || (retry && context.eventName !== "workflow_dispatch" && !labels.includes("qa:requested"))) return;
+            if (!retry && !["OWNER", "MEMBER", "COLLABORATOR"].includes(issue.author_association)) return;
+            if (labels.some(name => /security|vulnerab/i.test(name)) ||
+                /\b(exploit|vulnerability|credential theft|privilege escalation|injection attack)\b/i.test(
+                  [issue.title, issue.body].join(" ")
+                )) return;
             const states = ["qa:queued","qa:running","qa:reproduced","qa:not-reproduced","qa:needs-info","qa:inconclusive","qa:rate-limited","qa:error"];
             if (!retry && labels.some(l => states.includes(l))) return;
             const definitions = {
@@ -229,10 +240,6 @@ jobs:
           curl -fsS --max-time 10 http://localhost:40010/api/v1/health >/dev/null
           curl -fsS --max-time 10 http://localhost:30000/login >/dev/null
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            issue_status=0
-            PARCELIS_QA_ISSUE_825=1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report-825 \
-              pnpm exec playwright test --config playwright.qa.config.ts issue-825.spec.ts \
-              --output test-results-825 || issue_status=$?
             pnpm exec playwright test --config playwright.qa.config.ts reproduction.spec.ts
             if [[ "$QA_PROBE" == success ]]; then
               PARCELIS_QA_PLAN="$RUNNER_TEMP/qa-probe-plan.json" \
@@ -240,7 +247,6 @@ jobs:
                 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report-probe \
                 pnpm exec playwright test --config playwright.qa.config.ts reproduction.spec.ts --output test-results-probe
             fi
-            exit "$issue_status"
           else
             pnpm exec playwright test --config playwright.qa.config.ts || true
           fi
@@ -273,8 +279,6 @@ jobs:
             playwright-report/
             test-results-probe/
             playwright-report-probe/
-            test-results-825/
-            playwright-report-825/
           retention-days: 3
           if-no-files-found: ignore
       - name: Clean disposable services
@@ -319,7 +323,7 @@ jobs:
                 await github.rest.issues.removeLabel({...repo,issue_number,name});
             }
             await github.rest.issues.addLabels({...repo,issue_number,labels:["qa:"+status]});
-            const marker = "<!-- parcelis-qa-run:"+context.runId+" -->";
+            const marker = "<!-- parcelis-qa-status -->";
             const run = context.serverUrl + "/" + repo.owner + "/" + repo.repo + "/actions/runs/" + context.runId;
             const body = marker + "\n### Automated QA: " + status + "\n\n" + messages[status] +
               "\n\n[Workflow run and available evidence](" + run + ") · Tested commit: `" + context.sha + "`." +
