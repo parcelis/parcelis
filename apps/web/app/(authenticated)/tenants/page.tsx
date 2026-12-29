@@ -66,6 +66,7 @@ import {
   entityUpdatedMessage,
 } from "../../../components/toast-messages";
 import { hasPermission } from "../../../components/property-access";
+import { TenantInvitationDialog } from "@/components/tenant-invitation-dialog";
 import { getLeaseLink, getTenantLink } from "../../../lib/entity-links";
 
 type TenantFilters = {
@@ -87,6 +88,7 @@ function TenantActionsMenu({
   onArchive,
   onDelete,
   onEdit,
+  onInvite,
   onNotes,
   onReactivate,
   tenant,
@@ -95,6 +97,7 @@ function TenantActionsMenu({
   onArchive: () => void;
   onDelete: () => void;
   onEdit: () => void;
+  onInvite: () => void;
   onNotes: () => void;
   onReactivate: () => void;
   tenant: TenantListItem;
@@ -123,6 +126,12 @@ function TenantActionsMenu({
           <DropdownMenuItem onSelect={onEdit}>
             <Pencil className="h-4 w-4 text-parcelis-green" />
             Edit
+          </DropdownMenuItem>
+        ) : null}
+        {canEdit && !isArchived && !tenant.portalAccountId && tenant.accountStatus !== "disabled" ? (
+          <DropdownMenuItem onSelect={onInvite}>
+            <Mail className="h-4 w-4 text-parcelis-green" />
+            Send invitation
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem onSelect={onNotes}>
@@ -195,6 +204,7 @@ export default function TenantsPage() {
   const [isFilterOpen, setIsFilterOpen] = React.useState(false);
   const [draftFilters, setDraftFilters] = React.useState<TenantFilters>(initialFilters);
   const [appliedFilters, setAppliedFilters] = React.useState<TenantFilters>(initialFilters);
+  const [invitedTenant, setInvitedTenant] = React.useState<TenantListItem | null>(null);
   const [archiveTenant, setArchiveTenant] = React.useState<TenantListItem | null>(null);
   const [deleteTenant, setDeleteTenant] = React.useState<TenantListItem | null>(null);
   const [editTenant, setEditTenant] = React.useState<TenantListItem | null>(null);
@@ -389,6 +399,7 @@ export default function TenantsPage() {
 
   return (
     <main className="flex-1">
+      {invitedTenant ? <TenantInvitationDialog tenant={invitedTenant} onClose={() => setInvitedTenant(null)} /> : null}
       <AlertDialog onOpenChange={(open) => !open && setArchiveTenant(null)} open={Boolean(archiveTenant)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -744,6 +755,7 @@ export default function TenantsPage() {
                                 setDeleteTenant(tenant);
                               }}
                               onEdit={() => openEdit(tenant)}
+                              onInvite={() => setInvitedTenant(tenant)}
                               onNotes={() => openNotes(tenant)}
                               onReactivate={() => reactivateMutation.mutate(tenant.id)}
                               tenant={tenant}

@@ -1,11 +1,13 @@
 "use client";
 
 import { authenticationUnavailableMessage } from "@parcelis/schemas";
-import { Button, Input, Label } from "@parcelis/ui";
+import { Button, Input } from "@parcelis/ui";
+import { Mail } from "lucide-react";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { Fullmark } from "@/components/brand/fullmark";
+import { PortalAuthCard } from "@/components/portal/portal-auth-card";
+import { PortalPasswordField } from "@/components/portal/portal-password-field";
 import { getPortalLoginDestination } from "@/lib/portal-login";
 
 export default function PortalLoginPage() {
@@ -40,32 +42,39 @@ export default function PortalLoginPage() {
   }
 
   return (
-    <main className="flex min-h-[100svh] items-center justify-center px-4 py-8">
-      <div className="w-full max-w-sm rounded-lg border border-parcelis-border bg-white p-6 dark:bg-parcelis-slate sm:p-8">
-        <Fullmark lightClassName="mb-6 h-auto w-36 dark:hidden" darkClassName="mb-6 hidden h-auto w-36 dark:block" />
-        <h1 className="text-xl font-semibold text-parcelis-charcoal">Sign in to the tenant portal</h1>
-        <form className="mt-6 flex flex-col gap-4" onSubmit={submit}>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="email">Email</Label>
-            <Input id="email" name="email" type="email" autoComplete="username" required />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="password">Password</Label>
-            <Input id="password" name="password" type="password" autoComplete="current-password" required />
-          </div>
-          {error ? (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
-          <Button type="submit" className="mt-2 w-full" disabled={isSubmitting}>
-            {isSubmitting ? "Signing in…" : "Sign in"}
-          </Button>
-        </form>
-        <Link className="mt-6 block text-center text-sm font-semibold text-parcelis-green-hover" href="/login">
-          Back to Parcelis sign-in
-        </Link>
-      </div>
-    </main>
+    <PortalAuthCard title="Welcome back" description="Sign in to your tenant portal">
+      <form onSubmit={submit}>
+        <label htmlFor="email" className="mb-2 block text-sm font-semibold">
+          Email address
+        </label>
+        <div className="relative">
+          <Mail
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-parcelis-gray"
+          />
+          <Input
+            className="h-12 pl-11 text-[.94rem]"
+            id="email"
+            name="email"
+            type="email"
+            placeholder="you@example.com"
+            autoComplete="username"
+            required
+          />
+        </div>
+        <PortalPasswordField className="mt-6" />
+        {error ? (
+          <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-300">
+            {error}
+          </p>
+        ) : null}
+        <Button type="submit" className="mt-6 w-full text-white" size="lg" disabled={isSubmitting}>
+          {isSubmitting ? "Signing in…" : "Sign in"}
+        </Button>
+      </form>
+      <Link className="mt-6 block text-center text-sm font-semibold text-parcelis-green-hover" href="/login">
+        Back to Parcelis sign-in
+      </Link>
+    </PortalAuthCard>
   );
 }

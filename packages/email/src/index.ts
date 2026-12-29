@@ -27,3 +27,4 @@ export {
   getOrganizationEmailConfig,
   isEmailSettingsEncryptionConfigured,
 } from "./organization-settings.js";
+export { renderTenantPortalInvitationEmail } from "./tenant-portal-invitation.js";

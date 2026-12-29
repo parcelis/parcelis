@@ -71,6 +71,7 @@ import { NotesDrawer } from "../../../../components/notes-drawer";
 import { hasPermission } from "../../../../components/property-access";
 import { EntityLifecycleControls } from "../../../../components/entity-lifecycle-controls";
 import { StickyNotePlusIcon } from "../../../../components/sticky-note-plus-icon";
+import { TenantInvitationDialog } from "@/components/tenant-invitation-dialog";
 import { entityUpdatedMessage } from "../../../../components/toast-messages";
 import { getInvoiceLink, getLeaseLink, getPropertyLink, getTenantInvoicesLink } from "../../../../lib/entity-links";
 import { formatLeaseEndDate } from "../../../../lib/format";
@@ -165,6 +166,7 @@ export default function TenantDetailPage() {
     queryFn: () => apiClient.properties.list.query(),
   });
   const tenant = tenantQuery.data;
+  const [invitedTenant, setInvitedTenant] = useState<{ id: number; email: string } | null>(null);
   function openLeaseDialog() {
     setLeaseForm((current) => ({ ...current, status: canCreateInvoices ? current.status : "draft" }));
     setIsLeaseDialogOpen(true);
@@ -433,6 +435,7 @@ export default function TenantDetailPage() {
           </form>
         </DrawerContent>
       </Drawer>
+      {invitedTenant ? <TenantInvitationDialog tenant={invitedTenant} onClose={() => setInvitedTenant(null)} /> : null}
       <TenantDrawer
         drawerTitle="Edit Tenant"
         error={updateTenantMutation.error}
@@ -688,6 +691,16 @@ export default function TenantDetailPage() {
                 <DropdownMenuItem className="md:hidden" disabled={!tenant} onSelect={openLeaseDialog}>
                   <Plus className="h-4 w-4" />
                   Create Lease
+                </DropdownMenuItem>
+              ) : null}
+              {canEditTenant &&
+              tenant &&
+              !tenant.archivedAt &&
+              !tenant.portalAccountId &&
+              tenant.accountStatus !== "disabled" ? (
+                <DropdownMenuItem onSelect={() => setInvitedTenant({ id: tenant.id, email: tenant.email })}>
+                  <Mail className="h-4 w-4" />
+                  Send invitation
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuItem disabled={!tenant} onSelect={() => setIsNotesDrawerOpen(true)}>

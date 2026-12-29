@@ -3,6 +3,7 @@ import {
   createLeaseInputSchema,
   createTenantInputSchema,
   tenantByIdInputSchema,
+  sendTenantPortalInvitationInputSchema,
   tenantImageUploadCompleteInputSchema,
   tenantImageResultSchema,
   tenantImageUploadInputSchema,
@@ -33,6 +34,7 @@ import {
   writeLeaseRentSchedule,
 } from "../leases/lease-schedules";
 import { recordActivityEvent } from "../modules/activity-events";
+import { sendTenantPortalInvitation } from "../tenants/portal-invitations";
 import { verifyImageUpload } from "../modules/image-upload";
 import { principalPermissionProcedure, permissionProcedure } from "./procedures";
 
@@ -290,6 +292,9 @@ export const tenantsRouter = router({
         data: { archivedAt: null },
       });
     }),
+  sendInvitation: permissionProcedure("tenants", "edit")
+    .input(sendTenantPortalInvitationInputSchema)
+    .mutation(({ ctx, input }) => sendTenantPortalInvitation(ctx.prisma, ctx.organization.organization, input)),
   /** Creates a tenant within the active organization. */
   create: permissionProcedure("tenants", "create")
     .input(createTenantInputSchema)

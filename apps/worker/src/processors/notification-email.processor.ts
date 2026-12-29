@@ -13,6 +13,7 @@ import {
   renderEmailChangeVerificationEmail,
   renderPasswordChangeNoticeEmail,
   renderPasswordResetEmail,
+  renderTenantPortalInvitationEmail,
   renderVerificationEmail,
   sendEmail,
 } from "@parcelis/email";
@@ -57,6 +58,8 @@ function renderNotificationEmail({ template, body }: NotificationEmailOutboxJob)
   switch (template?.kind) {
     case "account-verification":
       return renderVerificationEmail(template.url);
+    case "tenant-portal-invitation":
+      return renderTenantPortalInvitationEmail(template.url, template.organizationName);
     case "password-reset":
       return renderPasswordResetEmail(template.url);
     case "email-change-verification":
@@ -79,6 +82,12 @@ export type ProcessNotificationEmailJobDependencies = {
     outboxEventId: number;
   }) => Promise<{ status: string; providerMessageId?: string | null } | void>;
   markDeliverySent?: (input: { messageId: string; outboxEventId: number }) => Promise<void>;
+  isInvitationCurrent?: (input: {
+    id: number;
+    organizationId: number;
+    tenantId: number;
+    email: string;
+  }) => Promise<boolean>;
   rememberAccepted: (messageId: string) => Promise<void>;
   rememberAcceptedDelivery?: (input: { messageId: string; outboxEventId: number }) => Promise<void>;
 };
@@ -128,6 +137,22 @@ export async function processNotificationEmailJob(
 
   let result;
   try {
+    if (payload.template?.kind === "tenant-portal-invitation") {
+      const current = await dependencies.isInvitationCurrent?.({
+        id: payload.template.invitationId,
+        organizationId: payload.organizationId,
+        tenantId: payload.recipientId,
+        email: payload.email,
+      });
+      if (!current) {
+        await dependencies.markDeliveryFailed?.({
+          outboxEventId: payload.outboxEventId,
+          error: "Tenant portal invitation is no longer eligible for delivery.",
+        });
+        return { outboxEventId: payload.outboxEventId, skipped: true };
+      }
+    }
+
     const emailConfig = await dependencies.getEmailConfig(payload.organizationId);
     const content = await renderNotificationEmail(payload);
     result = await dependencies.send({
@@ -214,6 +239,25 @@ export async function processQueuedNotificationEmail(prisma: PrismaClient, job: 
       payload,
       {
         send: sendEmail,
+        isInvitationCurrent: async ({ id, organizationId, tenantId, email }) =>
+          Boolean(
+            await prisma.tenantPortalInvitation.findFirst({
+              where: {
+                id,
+                organizationId,
+                tenantId,
+                email,
+                expiresAt: { gt: new Date() },
+                tenant: {
+                  email: { equals: email, mode: "insensitive" },
+                  accountStatus: "invitation_pending",
+                  archivedAt: null,
+                  portalAccountId: null,
+                },
+              },
+              select: { id: true },
+            }),
+          ),
         getEmailConfig: (organizationId) => getOrganizationEmailConfig(prisma, organizationId),
         rememberAccepted: (acceptedMessageId) => job.updateData({ ...jobReference, acceptedMessageId }),
         rememberAcceptedDelivery: ({ outboxEventId, messageId }) =>

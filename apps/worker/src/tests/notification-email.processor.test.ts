@@ -662,3 +662,51 @@ const classificationPayload = {
   body: "Hello",
   outboxEventId: 42,
 };
+
+test("tenant portal invitations render both email formats and skip replaced invitations", async () => {
+  const url = "https://parcelis.example/portal/invite#token=fixture-link";
+  const payload = {
+    organizationId: 7,
+    recipientId: 12,
+    recipientType: "tenant",
+    email: "tenant@example.test",
+    subject: "Tenant portal invitation",
+    body: "Fallback invitation body",
+    template: { kind: "tenant-portal-invitation", url, organizationName: "Test Properties", invitationId: 23 },
+    outboxEventId: 42,
+  };
+  const sent: Array<{ html: string; text: string }> = [];
+  const failed: number[] = [];
+  const dependencies = {
+    rememberAccepted: async () => {},
+    getEmailConfig: async () => undefined,
+    send: async (message: (typeof sent)[number]) => {
+      sent.push(message);
+      return { messageId: "fixture-id" };
+    },
+    markDeliveryFailed: async ({ outboxEventId }: { outboxEventId: number }) => {
+      failed.push(outboxEventId);
+    },
+  };
+
+  await processNotificationEmailJob(payload, {
+    ...dependencies,
+    isInvitationCurrent: async (invitation) => {
+      assert.deepEqual(invitation, { id: 23, organizationId: 7, tenantId: 12, email: payload.email });
+      return true;
+    },
+  });
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0]!.html.includes("Test Properties"));
+  assert.ok(sent[0]!.html.includes("Accept invitation"));
+  assert.ok(sent[0]!.text.includes(url));
+  assert.deepEqual(
+    await processNotificationEmailJob(payload, {
+      ...dependencies,
+      isInvitationCurrent: async () => false,
+    }),
+    { outboxEventId: 42, skipped: true },
+  );
+  assert.equal(sent.length, 1);
+  assert.deepEqual(failed, [42]);
+});

@@ -537,6 +537,7 @@ model Tenant {
   phone                  String?
   imageObjectKey         String?
   portalAccountId        Int?
+  portalInvitation       TenantPortalInvitation?
   portalAccount          TenantPortalAccount?  @relation(fields: [portalAccountId], references: [id], onDelete: SetNull)
   accountStatus          TenantAccountStatus   @default(invitation_pending)
   insuranceStatus        TenantInsuranceStatus @default(not_on_file)
@@ -568,6 +569,19 @@ model Tenant {
   @@index([organizationId])
   @@index([rentAgainChangedById])
   @@index([portalAccountId])
+}
+
+model TenantPortalInvitation {
+  id             Int      @id @default(autoincrement())
+  organizationId Int
+  tenantId       Int
+  email          String
+  tokenHash      String   @unique
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+  tenant         Tenant   @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, tenantId])
 }
 
 model Landlord {
