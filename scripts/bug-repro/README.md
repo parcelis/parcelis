@@ -57,13 +57,16 @@ using the existing authenticated fixture if needed. The standard regression asse
 check the expected behavior, not the observed bug. Replay a reviewed plan on a disposable local
 development stack (never a customer/demo service) with the app at localhost:30000:
 
+For an authenticated plan, first export `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from
+your local `.env` into the shell that runs Playwright. Use the same values that seeded the
+disposable stack. The replay config does not load `.env`.
+
 ```sh
 PARCELIS_BUG_REPRO_PLAN=/absolute/path/to/bug-repro-plan.json \
 PARCELIS_BUG_REPRO_RESULT=/tmp/bug-repro-result.json \
 pnpm exec playwright test --config playwright.bug-repro.config.ts
 ```
 
-Use the seeded local admin via SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD when required.
 The replay exits nonzero unless expected behavior passes and reported symptom is absent.
 No regression PR or code fix is opened automatically. Run `node --test scripts/bug-repro/*.test.mjs`
 for plan validation tests. Pushes to main probe the configured provider with a synthetic

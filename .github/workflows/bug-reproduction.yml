@@ -227,7 +227,7 @@ jobs:
           pnpm --filter @parcelis/api dev:fixed > "$RUNNER_TEMP/bug-repro-api.log" 2>&1 &
           pnpm --filter @parcelis/web build > "$RUNNER_TEMP/bug-repro-web.log" 2>&1
           PORT=30000 pnpm --filter @parcelis/web start >> "$RUNNER_TEMP/bug-repro-web.log" 2>&1 &
-          for attempt in {1..60}; do
+          for _ in {1..60}; do
             if curl -fsS --max-time 5 http://localhost:40010/api/v1/health >/dev/null &&
                curl -fsS --max-time 5 http://localhost:30000/login >/dev/null; then break; fi
             sleep 3

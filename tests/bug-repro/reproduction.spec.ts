@@ -55,7 +55,8 @@ test("investigate issue plan", async ({ page, context }, info) => {
     for (const step of plan.steps) {
       if (step.op === "goto") {
         const response = await page.goto(origin + step.path);
-        if (!response?.ok() || new URL(page.url()).origin !== origin) throw Error("Navigation failed");
+        if (response && !response.ok()) throw Error("Navigation failed");
+        if (new URL(page.url()).origin !== origin) throw Error("Navigation left the local app");
       } else {
         const locator = locate(page, step as Selector);
         if (step.op === "click") await locator.click({ timeout: 5000 });
