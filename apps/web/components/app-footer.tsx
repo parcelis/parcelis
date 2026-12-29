@@ -9,9 +9,9 @@ export function AppFooter() {
           <a className="hover:text-parcelis-green" href="https://parcelis.dev">
             Parcelis
           </a>
-          . Open source. Open future.
+          <span className="hidden md:inline">. Open source. Open future.</span>
         </span>
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="hidden flex-wrap items-center gap-4 md:flex">
           <span className="leading-none">The open-source platform for property management.</span>
         </div>
       </div>
