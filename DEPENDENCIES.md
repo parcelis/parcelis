@@ -130,8 +130,7 @@ the compiled files consumed by the worker.
 
 ## Optional maintainer QA
 
-[OpenCode CLI](https://opencode.ai/docs/) 2.6.7 and the explicitly free
-`opencode/mimo-v2.6-flash-free` inference model are used only by the disabled-by-default
-GitHub issue QA workflow. No provider keys, paid model fallback, additional deployed services,
-or application dependencies are required. Playwright executes bounded browser plans using the
-existing local development stack; see [the maintainer runbook](scripts/qa/README.md).
+The disabled-by-default GitHub issue QA workflow uses the [Groq API](https://console.groq.com/docs/)
+with `openai/gpt-oss-120b` on a free-plan project. OpenCode CLI 2.6.7 with
+`opencode/mimo-v2.6-flash-free` is an optional provider. Playwright executes bounded plans on
+disposable services. See the [maintainer runbook](scripts/qa/README.md) for credential setup.

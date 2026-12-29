@@ -2,8 +2,11 @@
 
 This is an opt-in maintainer pilot; no Render service or database is used. Standard GitHub
 hosted Linux runners on this public repository are free under GitHub's current pricing.
-OpenCode is pinned to 2.6.7; the exact signed-out model is
-`opencode/mimo-v2.6-flash-free`. No keys or paid fallback. Free models may be withdrawn.
+The default provider sends one bounded request to Groq's `openai/gpt-oss-120b`. Add a key
+from a Groq project on the Free plan as the `GROQ_API_KEY` repository Actions secret. Check
+the project's plan before adding the key. The workflow does not switch providers automatically.
+To use signed-out OpenCode 2.6.7 and `opencode/mimo-v2.6-flash-free`, set the repository
+Actions variable `PARCELIS_QA_PROVIDER=opencode`.
 
 ## Activation
 
@@ -29,14 +32,15 @@ automatic duplicates if a QA status already exists. `qa:skip` opts an issue out.
 passed; it is a candidate, not a human confirmation. `qa:not-reproduced` means the opposite
 in the tested scenario. `qa:inconclusive` means actions or evidence could not distinguish
 the states. `qa:needs-info` means no reliable plan could be produced. `qa:error` means
-infrastructure/model failure. `qa:rate-limited` means free OpenCode inference was throttled
+infrastructure/model failure. `qa:rate-limited` means the chosen provider throttled inference
 and a maintainer can request a retry later. A canceled run may retain running status; explicitly retry.
 The original issue receives a bounded, fixed-template comment with the commit and run URL.
 Artifacts expire in three days; these are public-repo artifacts and must contain only synthetic
 local data. Do not put tenant data, tokens, or private screenshots in public issues.
 
-The inference job receives no repository/cloud credentials in its process environment and
-uses a separate tracked-public-source snapshot with read-only agent permissions. The model
+The Groq planner receives only its API key and sends selected excerpts from a tracked public
+source snapshot in a single request. The OpenCode option uses that snapshot with read-only
+agent permissions and no provider credentials. The model
 returns a strict bounded JSON plan; it never produces executable code. Only specific local
 browser navigation, exact accessible locators, keyboard operations and assertions are allowed.
 Browser external requests, WebSockets, service workers and downloads are blocked. No worker
@@ -61,7 +65,7 @@ pnpm exec playwright test --config playwright.qa.config.ts
 Use the seeded local admin via SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD when required.
 The replay exits nonzero unless expected behavior passes and reported symptom is absent.
 No regression PR or code fix is opened automatically. Run `node --test scripts/qa/*.test.mjs`
-for plan validation tests. QA branch pushes also probe free inference with a synthetic report
-and replay a fixed password reset plan in Playwright. The browser result is available even
-when inference fails. A rate limit is a warning on QA branch pushes. Run the issue pilot after
-activation to verify GitHub intake and reporting.
+for plan validation tests. QA branch pushes also probe the configured provider with a synthetic
+report and replay a fixed password reset plan in Playwright. A missing Groq secret or provider
+rate limit is a warning on QA branch pushes. Rerun the branch investigation job after adding
+the secret. Run the issue pilot after activation to verify GitHub intake and reporting.

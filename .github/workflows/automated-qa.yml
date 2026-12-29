@@ -100,6 +100,7 @@ jobs:
       status: ${{ steps.result.outputs.status }}
     env:
       ISSUE_NUMBER: ${{ needs.intake.outputs.issue }}
+      PARCELIS_QA_PROVIDER: ${{ vars.PARCELIS_QA_PROVIDER || 'groq' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -118,28 +119,36 @@ jobs:
         run: gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" --jq '{title,body}' > "$RUNNER_TEMP/qa-issue.json"
       - name: Install pinned OpenCode CLI (no provider credentials)
         id: opencode
+        if: env.PARCELIS_QA_PROVIDER == 'opencode'
         continue-on-error: ${{ github.event_name == 'push' }}
         run: npm install --global --no-audit --no-fund @opencode/cli@2.6.7
       - name: Generate constrained plan
         id: plan
         env:
           OPENCODE_INSTALL: ${{ steps.opencode.outcome }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           mkdir "$RUNNER_TEMP/qa-source"
           git archive HEAD apps packages tests/e2e AGENTS.md playwright.config.ts | tar -x -C "$RUNNER_TEMP/qa-source"
           cp scripts/qa/opencode.json "$RUNNER_TEMP/qa-source/opencode.json"
-          # Clean HOME and environment: no GitHub, Actions, or cloud provider tokens.
           mkdir "$RUNNER_TEMP/qa-home"
           generate() {
-            env -i PATH="$PATH" HOME="$RUNNER_TEMP/qa-home" CI=true \
-              node scripts/qa/generate.mjs "$RUNNER_TEMP/qa-issue.json" "$1" "$RUNNER_TEMP/qa-source"
+            if [[ "$PARCELIS_QA_PROVIDER" == groq ]]; then
+              env -i PATH="$PATH" HOME="$RUNNER_TEMP/qa-home" GROQ_API_KEY="$GROQ_API_KEY" \
+                node scripts/qa/generate.mjs "$RUNNER_TEMP/qa-issue.json" "$1" "$RUNNER_TEMP/qa-source"
+            else
+              env -i PATH="$PATH" HOME="$RUNNER_TEMP/qa-home" CI=true PARCELIS_QA_PROVIDER="$PARCELIS_QA_PROVIDER" \
+                node scripts/qa/generate.mjs "$RUNNER_TEMP/qa-issue.json" "$1" "$RUNNER_TEMP/qa-source"
+            fi
           }
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             cat > "$RUNNER_TEMP/qa-issue.json" <<'JSON'
-          {"title":"Synthetic QA probe: password reset form does not open","body":"Visit /login?mode=reset. Expect the Choose a new password heading. The reported symptom is that Welcome back stays visible."}
+          {"title":"Synthetic QA probe: login password reset form does not open","body":"Visit /login?mode=reset. Expect the Choose a new password heading. The reported symptom is that Welcome back stays visible."}
           JSON
             probe_exit=0
-            if [[ "$OPENCODE_INSTALL" == success ]]; then
+            if [[ "$PARCELIS_QA_PROVIDER" == groq && -z "$GROQ_API_KEY" ]]; then
+              probe_exit=78
+            elif [[ "$PARCELIS_QA_PROVIDER" == groq || "$OPENCODE_INSTALL" == success ]]; then
               generate "$RUNNER_TEMP/qa-probe-plan.json" || probe_exit=$?
             else
               probe_exit=1
@@ -148,13 +157,14 @@ jobs:
               0)
                 if [[ "$(node -p 'require(process.argv[1]).kind' "$RUNNER_TEMP/qa-probe-plan.json")" == test ]]; then
                   echo 'probe=success' >> "$GITHUB_OUTPUT"
-                  echo 'Free OpenCode inference returned a validated test plan.'
+                  echo 'QA inference returned a validated test plan.'
                 else
-                  echo '::warning::OpenCode answered but did not return a test plan for the synthetic probe.'
+                  echo '::warning::QA inference answered but did not return a test plan for the synthetic probe.'
                   echo 'probe=failure' >> "$GITHUB_OUTPUT"
                 fi
                 ;;
-              75) echo '::warning::Free OpenCode inference was rate limited. The browser smoke uses its fixed plan.' ;;
+              75) echo '::warning::QA inference was rate limited. The browser smoke uses its fixed plan.' ;;
+              78) echo '::warning::GROQ_API_KEY is missing. The browser smoke uses its fixed plan.' ;;
               *) echo 'probe=failure' >> "$GITHUB_OUTPUT" ;;
             esac
             cat > "$PARCELIS_QA_PLAN" <<'JSON'
@@ -247,10 +257,10 @@ jobs:
       - name: Clean disposable services
         if: always() && steps.plan.outputs.kind == 'test'
         run: docker compose -f docker-compose-dev.yml down -v --remove-orphans
-      - name: Report OpenCode probe failure
+      - name: Report inference probe failure
         if: always() && steps.plan.outputs.probe == 'failure'
         run: |
-          echo '::error::Free OpenCode probe failed. Check the install and plan steps for details.'
+          echo '::error::QA inference probe failed. Check the plan step for details.'
           exit 1
 
   report:
@@ -276,7 +286,7 @@ jobs:
               "not-reproduced": "Expected behavior passed and the reported symptom was not observed in this scenario. This does not rule out the bug.",
               "needs-info": "A reliable bounded browser plan could not be generated. Please provide more specific steps, expected behavior and observed behavior.",
               inconclusive: "The attempted scenario did not distinguish the expected behavior from the reported symptom, or a setup/action failed. Manual review is needed.",
-              "rate-limited": "The free OpenCode model reached its usage limit. No browser investigation was run. A maintainer can request a retry later.",
+              "rate-limited": "The inference provider reached its usage limit. No browser investigation was run. A maintainer can request a retry later.",
               error: "The QA infrastructure or model failed; no determination was made."
             };
             const {data: issue} = await github.rest.issues.get({...repo, issue_number});
