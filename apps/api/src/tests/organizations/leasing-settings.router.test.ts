@@ -65,6 +65,7 @@ test("leasing settings updates preserve omitted values and allow disabling the r
         return settings;
       },
     },
+    $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback(prisma),
   };
   const caller = appRouter.createCaller({
     prisma,

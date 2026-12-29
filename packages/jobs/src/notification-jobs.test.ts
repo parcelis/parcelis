@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   createNotificationJobs,
+  resolveLeaseReminderEmailSchedule,
   notificationEmailJobName,
   notificationEmailReferenceJobSchema,
   getOutboxEventContract,
@@ -181,4 +182,39 @@ test("notification.email outbox payload parser validates payload shape", () => {
       organizationId: "7",
     }),
   );
+});
+
+test("v1 reminder payloads recover their original schedule from the scoped idempotency key", () => {
+  const payload = parseOutboxEventPayload("notification.email", 1, {
+    organizationId: 7,
+    recipientId: 12,
+    recipientType: "organization_admin",
+    email: "admin@example.test",
+    subject: "Lease reminder",
+    body: "Reminder",
+    template: {
+      kind: "lease-admin-reminder",
+      reminderKind: "start",
+      propertyName: "Oak",
+      unitLabel: "2B",
+      leaseId: 42,
+      relevantDate: "2026-07-10",
+      leaseUrl: "https://example.test/leases/42",
+    },
+  });
+  assert.ok("email" in payload);
+  if (!("email" in payload)) return;
+  const key = "lease-reminder:42:start:2026-07-10:2026-07-03:user:12";
+  const resolved = resolveLeaseReminderEmailSchedule(payload, key);
+  assert.ok(resolved.template?.kind === "lease-admin-reminder");
+  if (resolved.template?.kind !== "lease-admin-reminder") return;
+  assert.equal(resolved.template.remindOn, "2026-07-03");
+  assert.deepEqual(resolveLeaseReminderEmailSchedule(resolved, key), resolved);
+  for (const invalid of [
+    key.replace("user:12", "user:99"),
+    key.replace("lease-reminder:42", "lease-reminder:99"),
+    key.replace("2026-07-03", "invalid"),
+  ]) {
+    assert.throws(() => resolveLeaseReminderEmailSchedule(payload, invalid));
+  }
 });

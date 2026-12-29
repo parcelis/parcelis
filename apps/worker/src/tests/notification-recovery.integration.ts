@@ -43,9 +43,9 @@ test("restores a dispatched email job lost from Redis without adding a duplicate
       findMany: async ({
         where,
       }: {
-        where: { id: { gt: number }; status: { in: string[] }; outboxEvent: { is: { status: string } } };
+        where: { id: { gt: number }; OR: Array<{ status: { in: string[] } }>; outboxEvent: { is: { status: string } } };
       }) => {
-        assert.deepEqual(where.status.in, ["queued", "sending"]);
+        assert.deepEqual(where.OR[0]?.status.in, ["queued", "sending"]);
         assert.equal(where.outboxEvent.is.status, "dispatched");
         return where.id.gt === 0 ? [{ id: 1, status: "queued", providerMessageId: null, outboxEvent: event }] : [];
       },

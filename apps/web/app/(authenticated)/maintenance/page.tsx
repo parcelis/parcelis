@@ -339,11 +339,11 @@ function MaintenancePageContent() {
         subjectLabel={notesTicket?.title ?? "Maintenance Ticket"}
       />
       <section className="transition-[padding] duration-200 lg:pl-[var(--parcelis-sidebar-width)]">
-        <header className="parcelis-mobile-nav-header sticky top-0 z-10 flex min-h-16 items-center justify-between gap-2 border-b border-parcelis-border bg-white/90 px-4 backdrop-blur md:px-8">
+        <header className="parcelis-mobile-nav-header sticky top-0 z-10 flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-parcelis-border bg-white/90 px-4 py-2 backdrop-blur md:px-8">
           <Button asChild className="shrink-0 px-3 sm:min-w-40 sm:px-4" variant="secondary">
             <Link href="/">Portfolio</Link>
           </Button>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {canManageWebhooks ? (
               <Button asChild className="w-10 px-0 sm:w-auto sm:min-w-40 sm:px-4" variant="secondary">
                 <Link

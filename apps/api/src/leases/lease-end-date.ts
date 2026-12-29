@@ -1,5 +1,5 @@
 import { ActivitySubjectType, LeaseStatus, Prisma, recordOutboxEvent, type PrismaClient } from "@parcelis/db";
-import { getCalendarDate, getStartOfCalendarDate, outboxEventTypes } from "@parcelis/jobs";
+import { getCalendarDate, getStartOfCalendarDate, outboxEventTypes, syncLeaseReminders } from "@parcelis/jobs";
 import {
   getInvoiceCalendarDate,
   planLeaseRentCharges,
@@ -545,6 +545,7 @@ async function applyLeaseEndDate(
     finalPeriodPolicy: input.finalPeriodPolicy,
     voidedInvoiceIds,
   });
+  await syncLeaseReminders(tx, { organizationId, leaseId: lease.id });
   return { id: lease.id };
 }
 

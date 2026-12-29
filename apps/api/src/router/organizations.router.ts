@@ -1,3 +1,4 @@
+import { syncOrganizationLeaseReminders } from "@parcelis/jobs";
 import {
   switchOrganizationInputSchema,
   updateOrganizationInputSchema,
@@ -77,7 +78,6 @@ export const organizationsRouter = router({
     timeZone: ctx.organization.organization.timeZone,
     allowPartialPayments: ctx.organization.organization.allowPartialPayments,
     rentScheduleMonths: ctx.organization.organization.rentScheduleMonths,
-    leaseExpirationReminderDays: ctx.organization.organization.leaseExpirationReminderDays,
     avatarObjectKey: ctx.organization.organization.avatarObjectKey,
     avatarUrl: await createPropertyImageDownloadUrl(ctx.organization.organization.avatarObjectKey),
     darkAvatarObjectKey: ctx.organization.organization.darkAvatarObjectKey,
@@ -91,6 +91,8 @@ export const organizationsRouter = router({
     },
     phone: ctx.organization.organization.phone,
     email: ctx.organization.organization.email,
+    leaseStartReminderDays: ctx.organization.organization.leaseStartReminderDays,
+    leaseExpirationReminderDays: ctx.organization.organization.leaseExpirationReminderDays,
     role: ctx.organization.role,
   })),
   switch: publicProcedure.input(switchOrganizationInputSchema).mutation(async ({ ctx, input }) => {
@@ -113,34 +115,76 @@ export const organizationsRouter = router({
   update: organizationProcedure.input(updateOrganizationInputSchema).mutation(async ({ ctx, input }) => {
     requireOrganizationAdministrator(ctx.organization.role);
     try {
-      const organization = await ctx.prisma.organization.update({
-        where: { id: ctx.organization.organizationId },
-        data: {
-          name: input.name,
-          slug: input.slug,
-          addressLine1: input.address?.line1 || null,
-          addressLine2: input.address?.line2 || null,
-          city: input.address?.city || null,
-          region: input.address?.region || null,
-          postalCode: input.address?.postalCode || null,
-          phone: input.phone?.trim() || null,
-          ...(input.email !== undefined ? { email: input.email } : {}),
-          ...(input.timeZone ? { timeZone: input.timeZone } : {}),
-        },
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          addressLine1: true,
-          addressLine2: true,
-          city: true,
-          region: true,
-          postalCode: true,
-          phone: true,
-          email: true,
-          timeZone: true,
-        },
-      });
+      const organization = await (typeof ctx.prisma.$transaction === "function"
+        ? ctx.prisma.$transaction(async (tx) => {
+            const updated = await tx.organization.update({
+              where: { id: ctx.organization.organizationId },
+              data: {
+                name: input.name,
+                slug: input.slug,
+                addressLine1: input.address?.line1 || null,
+                addressLine2: input.address?.line2 || null,
+                city: input.address?.city || null,
+                region: input.address?.region || null,
+                postalCode: input.address?.postalCode || null,
+                phone: input.phone?.trim() || null,
+                ...(input.email !== undefined ? { email: input.email } : {}),
+                ...(input.timeZone ? { timeZone: input.timeZone } : {}),
+              },
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                addressLine1: true,
+                addressLine2: true,
+                city: true,
+                region: true,
+                postalCode: true,
+                phone: true,
+                email: true,
+                timeZone: true,
+                leaseStartReminderDays: true,
+                leaseExpirationReminderDays: true,
+              },
+            });
+            if (input.timeZone !== undefined) {
+              await syncOrganizationLeaseReminders(tx, ctx.organization.organizationId);
+            }
+            return updated;
+          })
+        : (async (tx) => {
+            const updated = await tx.organization.update({
+              where: { id: ctx.organization.organizationId },
+              data: {
+                name: input.name,
+                slug: input.slug,
+                addressLine1: input.address?.line1 || null,
+                addressLine2: input.address?.line2 || null,
+                city: input.address?.city || null,
+                region: input.address?.region || null,
+                postalCode: input.address?.postalCode || null,
+                phone: input.phone?.trim() || null,
+                ...(input.email !== undefined ? { email: input.email } : {}),
+                ...(input.timeZone ? { timeZone: input.timeZone } : {}),
+              },
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                addressLine1: true,
+                addressLine2: true,
+                city: true,
+                region: true,
+                postalCode: true,
+                phone: true,
+                email: true,
+                timeZone: true,
+                leaseStartReminderDays: true,
+                leaseExpirationReminderDays: true,
+              },
+            });
+            return updated;
+          })(ctx.prisma as unknown as Prisma.TransactionClient));
       return {
         ...organization,
         address: {
@@ -160,19 +204,36 @@ export const organizationsRouter = router({
   }),
   updateLeasingSettings: organizationProcedure
     .input(updateOrganizationLeasingSettingsInputSchema)
-    .mutation(({ ctx, input }) => {
+    .mutation(async ({ ctx, input }) => {
       requireOrganizationAdministrator(ctx.organization.role);
-      return ctx.prisma.organization.update({
-        where: { id: ctx.organization.organizationId },
-        data: {
-          ...(input.allowPartialPayments === undefined ? {} : { allowPartialPayments: input.allowPartialPayments }),
-          ...(input.leaseExpirationReminderDays === undefined
-            ? {}
-            : { leaseExpirationReminderDays: input.leaseExpirationReminderDays }),
-          ...(input.rentScheduleMonths === undefined ? {} : { rentScheduleMonths: input.rentScheduleMonths }),
-        },
-        select: { allowPartialPayments: true, rentScheduleMonths: true, leaseExpirationReminderDays: true },
-      });
+      const save = async (tx: Prisma.TransactionClient) => {
+        const updated = await tx.organization.update({
+          where: { id: ctx.organization.organizationId },
+          data: {
+            ...(input.allowPartialPayments !== undefined ? { allowPartialPayments: input.allowPartialPayments } : {}),
+            ...(input.rentScheduleMonths !== undefined ? { rentScheduleMonths: input.rentScheduleMonths } : {}),
+            ...(input.leaseStartReminderDays !== undefined
+              ? { leaseStartReminderDays: input.leaseStartReminderDays }
+              : {}),
+            ...(input.leaseExpirationReminderDays !== undefined
+              ? { leaseExpirationReminderDays: input.leaseExpirationReminderDays }
+              : {}),
+          },
+          select: {
+            allowPartialPayments: true,
+            rentScheduleMonths: true,
+            leaseStartReminderDays: true,
+            leaseExpirationReminderDays: true,
+          },
+        });
+        if (input.leaseStartReminderDays !== undefined || input.leaseExpirationReminderDays !== undefined) {
+          await syncOrganizationLeaseReminders(tx, ctx.organization.organizationId);
+        }
+        return updated;
+      };
+      return input.leaseStartReminderDays !== undefined || input.leaseExpirationReminderDays !== undefined
+        ? ctx.prisma.$transaction(save)
+        : save(ctx.prisma);
     }),
   emailSettings: organizationProcedure.query(async ({ ctx }) => {
     requireOrganizationAdministrator(ctx.organization.role);

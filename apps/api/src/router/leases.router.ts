@@ -16,7 +16,7 @@ import {
   leaseDraftByKeyInputSchema,
 } from "@parcelis/schemas";
 import { ActivitySubjectType, LeaseStatus, Prisma, recordOutboxEvent } from "@parcelis/db";
-import { getCalendarDate, getStartOfCalendarDate, outboxEventTypes } from "@parcelis/jobs";
+import { getCalendarDate, getStartOfCalendarDate, outboxEventTypes, syncLeaseReminders } from "@parcelis/jobs";
 import {
   applyLeaseAmendment,
   leaseAmendmentHash,
@@ -457,6 +457,7 @@ export const leasesRouter = router({
               await requirePermission(tx, ctx.user.role, "invoices", "delete");
             }
             await applyLeaseAmendment(tx, organizationId, getCalendarDate(new Date(), timeZone), plan);
+            await syncLeaseReminders(tx, { organizationId, leaseId: plan.leaseId });
             await recordActivityEvent(
               tx,
               {
@@ -1080,6 +1081,7 @@ export const leasesRouter = router({
                 });
               }
               const finalized = await tx.lease.findFirstOrThrow({ where: { id: lease.id, organizationId } });
+              await syncLeaseReminders(tx, { organizationId, leaseId: lease.id });
               return { ...finalized, invoiceSummary };
             },
             { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -1209,23 +1211,38 @@ export const leasesRouter = router({
   /** Archives a lease without changing its contractual status. */
   archive: permissionProcedure("leases", "archive")
     .input(leaseByIdInputSchema)
-    .mutation(({ ctx, input }) =>
-      ctx.prisma.lease.update({
-        where: { id: input.id, organizationId: ctx.organization.organizationId },
-        data: { archivedAt: new Date() },
-        select: { id: true, archivedAt: true },
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const run = async (tx: Prisma.TransactionClient) => {
+        const archived = await tx.lease.update({
+          where: { id: input.id, organizationId: ctx.organization.organizationId },
+          data: { archivedAt: new Date() },
+          select: { id: true, archivedAt: true },
+        });
+        await syncLeaseReminders(tx, { organizationId: ctx.organization.organizationId, leaseId: input.id });
+        return archived;
+      };
+      return typeof ctx.prisma.$transaction === "function"
+        ? ctx.prisma.$transaction(run)
+        : run(ctx.prisma as unknown as Prisma.TransactionClient);
+    }),
   /** Restores an archived lease to the default lease directory. */
   reactivate: permissionProcedure("leases", "archive")
     .input(leaseByIdInputSchema)
-    .mutation(({ ctx, input }) =>
-      ctx.prisma.lease.update({
-        where: { id: input.id, organizationId: ctx.organization.organizationId },
-        data: { archivedAt: null },
-        select: { id: true, archivedAt: true },
-      }),
-    ),
+    .mutation(async ({ ctx, input }) => {
+      const run = async (tx: Prisma.TransactionClient) => {
+        const reactivated = await tx.lease.update({
+          where: { id: input.id, organizationId: ctx.organization.organizationId },
+          data: { archivedAt: null },
+          select: { id: true, archivedAt: true },
+        });
+        await syncLeaseReminders(tx, { organizationId: ctx.organization.organizationId, leaseId: input.id });
+        return reactivated;
+      };
+      return typeof ctx.prisma.$transaction === "function"
+        ? ctx.prisma.$transaction(run)
+        : run(ctx.prisma as unknown as Prisma.TransactionClient);
+    }),
+  /** Permanently deletes a draft lease without invoices. */
   /** Permanently deletes a draft lease without invoices. */
   delete: permissionProcedure("leases", "delete")
     .input(leaseByIdInputSchema)
