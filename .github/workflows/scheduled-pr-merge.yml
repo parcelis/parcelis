@@ -37,18 +37,27 @@ jobs:
               ...repo, base, state: "open", sort: "created", direction: "asc", per_page: 100,
             });
 
+            async function getPullRequest(number) {
+              const { repository: { pullRequest } } = await github.graphql(
+                `query ($owner: String!, $repo: String!, $number: Int!) {
+                  repository(owner: $owner, name: $repo) {
+                    pullRequest(number: $number) {
+                      state isDraft baseRefName reviewDecision mergeStateStatus headRefOid
+                    }
+                  }
+                }`,
+                { ...repo, number },
+              );
+              return pullRequest;
+            }
+
             for (const { number } of pulls) {
               try {
-                const { repository: { pullRequest: pr } } = await github.graphql(
-                  `query ($owner: String!, $repo: String!, $number: Int!) {
-                    repository(owner: $owner, name: $repo) {
-                      pullRequest(number: $number) {
-                        state isDraft baseRefName reviewDecision mergeStateStatus headRefOid
-                      }
-                    }
-                  }`,
-                  { ...repo, number },
-                );
+                let pr = await getPullRequest(number);
+                for (let attempt = 0; attempt < 3 && pr.mergeStateStatus === "UNKNOWN"; attempt++) {
+                  await new Promise((resolve) => setTimeout(resolve, 2000));
+                  pr = await getPullRequest(number);
+                }
 
                 if (
                   pr.state !== "OPEN" || pr.isDraft || pr.baseRefName !== base ||
@@ -63,12 +72,43 @@ jobs:
                 });
                 if (!data.merged) throw new Error(data.message);
                 core.info(`Merged #${number}`);
-                await github.rest.issues.createComment({
-                  ...repo,
-                  issue_number: number,
-                  body: "Parcelis Bot automatically squash-merged this approved PR during the scheduled merge run.",
-                });
+                const mergedBase = (await getPullRequest(number)).baseRefName;
+                if (mergedBase !== base) {
+                  core.setFailed(
+                    `PR #${number} merged into ${mergedBase}, expected ${base}. Manual recovery required.`,
+                  );
+                  continue;
+                }
               } catch (error) {
                 core.setFailed(`Could not process #${number}: ${error.message}`);
+                continue;
+              }
+
+              const maxCommentAttempts = 3;
+              for (let attempt = 1; attempt <= maxCommentAttempts; attempt++) {
+                try {
+                  await github.rest.issues.createComment({
+                    ...repo,
+                    issue_number: number,
+                    body: "Parcelis Bot automatically squash-merged this approved PR during the scheduled merge run.",
+                  });
+                  break;
+                } catch (error) {
+                  const status = error.status;
+                  const retryAfter = Number(error.response?.headers?.["retry-after"]);
+                  const transient =
+                    !status || status === 408 || status === 429 || status >= 500 ||
+                    (status === 403 && retryAfter > 0);
+                  if (!transient || attempt === maxCommentAttempts) {
+                    core.setFailed(
+                      `PR #${number} merged successfully, but posting the confirmation comment failed ` +
+                      `after ${attempt} attempt(s): ${error.message}`,
+                    );
+                    break;
+                  }
+
+                  const delaySeconds = Math.max(2 * attempt, retryAfter || 0);
+                  await new Promise((resolve) => setTimeout(resolve, delaySeconds * 1000));
+                }
               }
             }
