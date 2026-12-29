@@ -228,6 +228,9 @@ Apps:
 - `apps/api`: separate Next.js API serving tRPC, REST, and Bull Board.
 - Documentation: maintained separately in [parcelis/parcelis-docs](https://github.com/parcelis/parcelis-docs).
 
+The web app's `typecheck` command generates Next.js route and root-parameter types before
+running TypeScript. It can run on a clean checkout without starting `next dev`.
+
 The API commands run Next.js on port 40010. `build` creates the production Next.js
 build; `typecheck` checks the API routes, modules, and tests. For direct API previews,
 include the Redis settings from `.env.example` in your `.env`; the full development
@@ -629,3 +632,10 @@ busy on your machine, run `docker network ls` and change the subnet in
 Parcelis uses shadcn/ui-style primitives through `@parcelis/ui`. Add or extend
 shared components in `packages/ui/src/components`, then import them into apps
 instead of hand-styling repeated controls in page files.
+
+### Bug Reproduction (maintainer pilot)
+
+Bug Reproduction is opt-in and disabled by default. Maintainers should screen reports for private
+information, then add `bug-repro:requested` to a bug issue. See the
+[maintainer runbook](scripts/bug-repro/README.md) for activation, status labels, evidence, retries,
+and regression testing. The tool does not edit application code, close issues, or merge fixes.

@@ -127,3 +127,10 @@ entry point so TypeScript keeps the jobs output inside its own source boundary. 
 watch, test, and typecheck commands build schemas first, including on a clean checkout.
 `pnpm dev` also runs the schemas watcher alongside the jobs watcher so shared helper edits update
 the compiled files consumed by the worker.
+
+## Optional maintainer bug reproduction
+
+The disabled-by-default GitHub issue bug reproduction workflow uses the [Groq API](https://console.groq.com/docs/)
+with `openai/gpt-oss-120b` on a free-plan project. OpenCode CLI 2.6.7 with
+`opencode/mimo-v2.6-flash-free` is an optional provider. Playwright executes bounded plans on
+disposable services. See the [maintainer runbook](scripts/bug-repro/README.md) for credential setup.

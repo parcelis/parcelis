@@ -1,0 +1,343 @@
+name: Bug Reproduction
+
+on:
+  issues:
+    types: [opened, labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Existing bug issue number (maintainer-approved retry)
+        required: true
+        type: number
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/bug-reproduction.yml'
+      - 'scripts/bug-repro/**'
+      - 'tests/bug-repro/**'
+      - 'playwright.bug-repro.config.ts'
+
+permissions: {}
+
+concurrency:
+  group: parcelis-bug-repro-${{ github.event.issue.number || inputs.issue || github.ref }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  validate:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.15.1'
+      - run: node --test scripts/bug-repro/*.test.mjs
+
+  intake:
+    if: >-
+      (github.event_name == 'issues' || github.event_name == 'workflow_dispatch') && vars.PARCELIS_BUG_REPRO_ENABLED == 'true' &&
+      github.event.repository.visibility == 'public' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'bug-repro:requested') ||
+      (vars.PARCELIS_BUG_REPRO_AUTO_BUGS == 'true' &&
+       (github.event.action == 'opened' || github.event.label.name == 'bug')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    outputs:
+      run: ${{ steps.intake.outputs.run }}
+      issue: ${{ steps.intake.outputs.issue }}
+    steps:
+      - uses: actions/github-script@v9
+        id: intake
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue }}
+        with:
+          script: |
+            const issue_number = Number(process.env.ISSUE_NUMBER);
+            if (!Number.isSafeInteger(issue_number) || issue_number < 1) return;
+            const repo = context.repo;
+            const {data: issue} = await github.rest.issues.get({...repo, issue_number});
+            const labels = issue.labels.map(l => typeof l === "string" ? l : l.name);
+            const retry = context.eventName === "workflow_dispatch" || context.payload.label?.name === "bug-repro:requested";
+            if (issue.state !== "open" || issue.pull_request || !labels.includes("bug") ||
+                labels.includes("bug-repro:skip") || (retry && context.eventName !== "workflow_dispatch" && !labels.includes("bug-repro:requested"))) return;
+            if (labels.some(name => /security|vulnerab/i.test(name)) ||
+                /\b(exploit|vulnerability|credential theft|privilege escalation|injection attack)\b/i.test(
+                  [issue.title, issue.body].join(" ")
+                )) return;
+            const states = ["bug-repro:queued","bug-repro:running","bug-repro:reproduced","bug-repro:not-reproduced","bug-repro:needs-info","bug-repro:inconclusive","bug-repro:rate-limited","bug-repro:error"];
+            if (!retry && labels.some(l => states.includes(l))) return;
+            const definitions = {
+              "bug-repro:queued":"FBCA04","bug-repro:running":"1D76DB","bug-repro:reproduced":"D73A4A",
+              "bug-repro:not-reproduced":"0E8A16","bug-repro:needs-info":"D4C5F9","bug-repro:inconclusive":"FEF2C0",
+              "bug-repro:rate-limited":"FEF2C0","bug-repro:error":"B60205","bug-repro:requested":"5319E7","bug-repro:skip":"CCCCCC"
+            };
+            for (const [name,color] of Object.entries(definitions)) {
+              try { await github.rest.issues.getLabel({...repo,name}); }
+              catch(e) { if(e.status !== 404) throw e; try { await github.rest.issues.createLabel({...repo,name,color}); } catch(e) { if(e.status !== 422) throw e; } }
+            }
+            for (const name of [...states, "bug-repro:requested"]) {
+              if (labels.includes(name)) await github.rest.issues.removeLabel({...repo,issue_number,name});
+            }
+            await github.rest.issues.addLabels({...repo,issue_number,labels:["bug-repro:running"]});
+            core.setOutput("issue", String(issue_number));
+            core.setOutput("run", "true");
+
+  investigate:
+    needs: [validate, intake]
+    if: >-
+      ${{ !cancelled() && ((github.event_name == 'push' && needs.validate.result == 'success') ||
+      needs.intake.outputs.run == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      status: ${{ steps.result.outputs.status }}
+    env:
+      ISSUE_NUMBER: ${{ needs.intake.outputs.issue }}
+      PARCELIS_BUG_REPRO_PROVIDER: ${{ vars.PARCELIS_BUG_REPRO_PROVIDER || 'groq' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.15.1'
+      - name: Configure temporary paths
+        run: |
+          echo "PARCELIS_BUG_REPRO_PLAN=$RUNNER_TEMP/bug-repro-plan.json" >> "$GITHUB_ENV"
+          echo "PARCELIS_BUG_REPRO_RESULT=$RUNNER_TEMP/bug-repro-result.json" >> "$GITHUB_ENV"
+      - name: Read issue as data
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" --jq '{title,body}' > "$RUNNER_TEMP/bug-repro-issue.json"
+      - name: Install pinned OpenCode CLI (no provider credentials)
+        id: opencode
+        if: env.PARCELIS_BUG_REPRO_PROVIDER == 'opencode'
+        continue-on-error: ${{ github.event_name == 'push' }}
+        run: npm install --global --no-audit --no-fund @opencode/cli@2.6.7
+      - name: Generate constrained plan
+        id: plan
+        env:
+          OPENCODE_INSTALL: ${{ steps.opencode.outcome }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          mkdir "$RUNNER_TEMP/bug-repro-source"
+          git archive HEAD apps packages tests/e2e AGENTS.md playwright.config.ts | tar -x -C "$RUNNER_TEMP/bug-repro-source"
+          cp scripts/bug-repro/opencode.json "$RUNNER_TEMP/bug-repro-source/opencode.json"
+          mkdir "$RUNNER_TEMP/bug-repro-home"
+          generate() {
+            if [[ "$PARCELIS_BUG_REPRO_PROVIDER" == groq ]]; then
+              env -i PATH="$PATH" HOME="$RUNNER_TEMP/bug-repro-home" GROQ_API_KEY="$GROQ_API_KEY" \
+                node scripts/bug-repro/generate.mjs "$RUNNER_TEMP/bug-repro-issue.json" "$1" "$RUNNER_TEMP/bug-repro-source"
+            else
+              env -i PATH="$PATH" HOME="$RUNNER_TEMP/bug-repro-home" CI=true PARCELIS_BUG_REPRO_PROVIDER="$PARCELIS_BUG_REPRO_PROVIDER" \
+                node scripts/bug-repro/generate.mjs "$RUNNER_TEMP/bug-repro-issue.json" "$1" "$RUNNER_TEMP/bug-repro-source"
+            fi
+          }
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            cat > "$RUNNER_TEMP/bug-repro-issue.json" <<'JSON'
+          {"title":"Synthetic reproduction probe: login password reset form does not open","body":"Visit /login?mode=reset. Expect the \"Choose a new password\" heading. The reported symptom is that the \"Welcome back\" heading stays visible. This is an unauthenticated check and does not submit the form."}
+          JSON
+            probe_exit=0
+            if [[ "$PARCELIS_BUG_REPRO_PROVIDER" == groq && -z "$GROQ_API_KEY" ]]; then
+              probe_exit=78
+            elif [[ "$PARCELIS_BUG_REPRO_PROVIDER" == groq || "$OPENCODE_INSTALL" == success ]]; then
+              generate "$RUNNER_TEMP/bug-repro-probe-plan.json" || probe_exit=$?
+            else
+              probe_exit=1
+            fi
+            case "$probe_exit" in
+              0)
+                if [[ "$(node -p 'require(process.argv[1]).kind' "$RUNNER_TEMP/bug-repro-probe-plan.json")" == test ]]; then
+                  echo 'probe=success' >> "$GITHUB_OUTPUT"
+                  echo '::notice::Bug reproduction inference returned a validated test plan.'
+                else
+                  echo '::warning::Bug reproduction inference answered but did not return a test plan for the synthetic probe.'
+                  echo 'probe=failure' >> "$GITHUB_OUTPUT"
+                fi
+                ;;
+              75) echo '::warning::Bug reproduction inference was rate limited. The browser smoke uses its fixed plan.' ;;
+              78) echo '::warning::GROQ_API_KEY is missing. The browser smoke uses its fixed plan.' ;;
+              *)
+                echo '::warning::The bug reproduction inference request or plan validation failed.'
+                echo 'probe=failure' >> "$GITHUB_OUTPUT"
+                ;;
+            esac
+            cat > "$PARCELIS_BUG_REPRO_PLAN" <<'JSON'
+          {
+            "kind": "test", "authenticated": false,
+            "steps":[{"op":"goto","path":"/login?mode=reset"}],
+            "expected":{"op":"visible","by":"role","role":"heading","name":"Choose a new password"},
+            "observed":{"op":"visible","by":"role","role":"heading","name":"Welcome back"}
+          }
+          JSON
+          else
+            plan_exit=0
+            generate "$PARCELIS_BUG_REPRO_PLAN" || plan_exit=$?
+            if [[ "$plan_exit" == 75 ]]; then
+              echo 'kind=rate-limited' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [[ "$plan_exit" != 0 ]]; then exit "$plan_exit"; fi
+          fi
+          echo "kind=$(node -p 'require(process.env.PARCELIS_BUG_REPRO_PLAN).kind')" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v6
+        if: steps.plan.outputs.kind == 'test'
+      - name: Install application and browser
+        if: steps.plan.outputs.kind == 'test'
+        timeout-minutes: 5
+        run: |
+          cp .env.example .env
+          sed -i -E '/^(NEXTAUTH_SECRET|NEXTAUTH_URL|WEB_ORIGIN|SEED_ADMIN_EMAIL|SEED_ADMIN_PASSWORD)=/d' .env
+          cat >> .env <<'ENV'
+          NEXTAUTH_SECRET=bug-repro-local-synthetic-secret-not-for-production
+          NEXTAUTH_URL=http://localhost:30000
+          WEB_ORIGIN=http://localhost:30000
+          SEED_ADMIN_EMAIL=bug-repro@example.test
+          SEED_ADMIN_PASSWORD=Parcelis-Local-Bug-Repro-Only-2026
+          ENV
+          pnpm install --frozen-lockfile
+          pnpm --filter @parcelis/schemas --filter @parcelis/email --filter @parcelis/jobs build
+          pnpm exec playwright install --with-deps chromium
+      - name: Start disposable services and seed local data
+        if: steps.plan.outputs.kind == 'test'
+        run: |
+          docker compose -f docker-compose-dev.yml up -d --wait postgres-service redis-service minio-service
+          docker compose -f docker-compose-dev.yml run --rm minio-init-service
+          SEED_ADMIN_EMAIL=bug-repro@example.test SEED_ADMIN_PASSWORD=Parcelis-Local-Bug-Repro-Only-2026 pnpm db:demo:prepare
+      - name: Execute plan
+        id: execute
+        if: steps.plan.outputs.kind == 'test'
+        env:
+          BUG_REPRO_PROBE: ${{ steps.plan.outputs.probe }}
+        run: |
+          export SEED_ADMIN_EMAIL=bug-repro@example.test SEED_ADMIN_PASSWORD=Parcelis-Local-Bug-Repro-Only-2026
+          pnpm --filter @parcelis/api dev:fixed > "$RUNNER_TEMP/bug-repro-api.log" 2>&1 &
+          pnpm --filter @parcelis/web build > "$RUNNER_TEMP/bug-repro-web.log" 2>&1
+          PORT=30000 pnpm --filter @parcelis/web start >> "$RUNNER_TEMP/bug-repro-web.log" 2>&1 &
+          for _ in {1..60}; do
+            if curl -fsS --max-time 5 http://localhost:40010/api/v1/health >/dev/null &&
+               curl -fsS --max-time 5 http://localhost:30000/login >/dev/null; then break; fi
+            sleep 3
+          done
+          curl -fsS --max-time 10 http://localhost:40010/api/v1/health >/dev/null
+          curl -fsS --max-time 10 http://localhost:30000/login >/dev/null
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            PARCELIS_BUG_REPRO_INVESTIGATION=0 \
+              pnpm exec playwright test --config playwright.bug-repro.config.ts reproduction.spec.ts
+            if [[ "$BUG_REPRO_PROBE" == success ]]; then
+              PARCELIS_BUG_REPRO_INVESTIGATION=0 \
+                PARCELIS_BUG_REPRO_PLAN="$RUNNER_TEMP/bug-repro-probe-plan.json" \
+                PARCELIS_BUG_REPRO_RESULT="$RUNNER_TEMP/bug-repro-probe-result.json" \
+                PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report-probe \
+                pnpm exec playwright test --config playwright.bug-repro.config.ts reproduction.spec.ts --output test-results-probe
+            fi
+          else
+            PARCELIS_BUG_REPRO_INVESTIGATION=1 \
+              pnpm exec playwright test --config playwright.bug-repro.config.ts reproduction.spec.ts
+            test -s "$PARCELIS_BUG_REPRO_RESULT"
+          fi
+      - name: Determine status
+        id: result
+        if: always()
+        env:
+          KIND: ${{ steps.plan.outputs.kind }}
+          EXECUTION: ${{ steps.execute.outcome }}
+        run: |
+          status=error
+          if [[ "$KIND" == needs-info || "$KIND" == rate-limited ]]; then
+            status="$KIND"
+          elif [[ "$EXECUTION" == success && -f "$PARCELIS_BUG_REPRO_RESULT" ]]; then
+            status=$(node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.env.PARCELIS_BUG_REPRO_RESULT)).status; console.log(["reproduced","not-reproduced","inconclusive"].includes(s)?s:"error")')
+          fi
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      - name: Collect synthetic evidence and regression candidate
+        if: always() && steps.plan.outputs.kind == 'test'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: parcelis-bug-repro-${{ needs.intake.outputs.issue || 'smoke' }}
+          path: |
+            ${{ runner.temp }}/bug-repro-plan.json
+            ${{ runner.temp }}/bug-repro-result.json
+            ${{ runner.temp }}/bug-repro-probe-plan.json
+            ${{ runner.temp }}/bug-repro-probe-result.json
+            ${{ runner.temp }}/bug-repro-api.log
+            ${{ runner.temp }}/bug-repro-web.log
+            test-results/
+            playwright-report/
+            test-results-probe/
+            playwright-report-probe/
+          retention-days: 3
+          if-no-files-found: ignore
+      - name: Clean disposable services
+        if: always() && steps.plan.outputs.kind == 'test'
+        run: docker compose -f docker-compose-dev.yml down -v --remove-orphans
+      - name: Report inference probe failure
+        if: always() && steps.plan.outputs.probe == 'failure'
+        run: |
+          echo '::error::Bug reproduction inference probe failed. Check the plan step for details.'
+          exit 1
+
+  report:
+    needs: [intake, investigate]
+    if: always() && needs.intake.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@v9
+        env:
+          ISSUE_NUMBER: ${{ needs.intake.outputs.issue }}
+          BUG_REPRO_STATUS: ${{ needs.investigate.outputs.status }}
+        with:
+          script: |
+            const issue_number = Number(process.env.ISSUE_NUMBER);
+            const repo = context.repo;
+            const allowed = ["reproduced","not-reproduced","needs-info","inconclusive","rate-limited","error"];
+            const status = allowed.includes(process.env.BUG_REPRO_STATUS) ? process.env.BUG_REPRO_STATUS : "error";
+            const messages = {
+              reproduced: "The expected behavior assertion failed and the reported symptom assertion passed on synthetic local data.",
+              "not-reproduced": "Expected behavior passed and the reported symptom was not observed in this scenario. This does not rule out the bug.",
+              "needs-info": "A reliable bounded browser plan could not be generated. Please provide more specific steps, expected behavior and observed behavior.",
+              inconclusive: "The attempted scenario did not distinguish the expected behavior from the reported symptom, or a browser action did not complete. Manual review is needed.",
+              "rate-limited": "The inference provider reached its usage limit. No browser investigation was run. A maintainer can request a retry later.",
+              error: "The bug reproduction infrastructure or model failed; no determination was made."
+            };
+            const {data: issue} = await github.rest.issues.get({...repo, issue_number});
+            const labels = issue.labels.map(label => typeof label === "string" ? label : label.name);
+            const ready = status === "reproduced" && issue.state === "open" && labels.includes("bug") &&
+              !labels.includes("bug-repro:skip") && !labels.some(name => /security|vulnerab/i.test(name));
+            for (const name of labels) {
+              if (["bug-repro:queued","bug-repro:running",...allowed.map(s=>"bug-repro:"+s)].includes(name))
+                await github.rest.issues.removeLabel({...repo,issue_number,name});
+            }
+            const resultLabels = ["bug-repro:"+status];
+            if (ready) resultLabels.push("ready for development");
+            await github.rest.issues.addLabels({...repo,issue_number,labels:resultLabels});
+            if (ready && labels.includes("needs triage")) {
+              try { await github.rest.issues.removeLabel({...repo,issue_number,name:"needs triage"}); }
+              catch (error) { if (error.status !== 404) throw error; }
+            }
+            const marker = "<!-- parcelis-bug-repro-status -->";
+            const run = context.serverUrl + "/" + repo.owner + "/" + repo.repo + "/actions/runs/" + context.runId;
+            const body = marker + "\n### Automated Bug Reproduction: " + status + "\n\n" + messages[status] +
+              (ready ? " The issue was marked ready for development." : "") +
+              "\n\n[Workflow run and available evidence](" + run + ") · Tested commit: `" + context.sha + "`." +
+              "\n\nNo application code was modified. Review any plan and artifacts before promoting a regression test.";
+            const comments = await github.paginate(github.rest.issues.listComments, {...repo,issue_number,per_page:100});
+            const existing = comments.find(c => c.user?.login === "github-actions[bot]" && c.body?.includes(marker));
+            if(existing) await github.rest.issues.updateComment({...repo,comment_id:existing.id,body});
+            else await github.rest.issues.createComment({...repo,issue_number,body});
