@@ -1,0 +1,23 @@
+scripts/qa/plan.mjs
+  s_3cd7cae0b8c7d5::t_a89b01309d7b4e 13-16,23,28-29
+  s_3cd7cae0b8c7d5::t_8da83d96b47bda 24-27
+scripts/qa/groq.mjs
+  s_3cd7cae0b8c7d5::t_a89b01309d7b4e 81-83,86-92,96-98
+  s_3cd7cae0b8c7d5::t_8da83d96b47bda 57,93-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "88143e9d72d08308b0d96649d932ca43194be745",
+  "prompts": {},
+  "sessions": {
+    "s_3cd7cae0b8c7d5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c08c-8928-7b51-ae5c-9bfb9cb47fd3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
