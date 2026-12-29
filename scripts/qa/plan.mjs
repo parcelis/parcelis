@@ -1,6 +1,43 @@
 // Treat model output as data, never executable code.
 const roles = new Set(["button", "link", "heading", "textbox", "checkbox", "radio", "combobox", "tab", "menuitem", "option", "dialog", "row", "cell", "listitem", "switch"]);
-const operations = new Set(["click", "fill", "check", "uncheck", "press", "visible", "hidden", "text"]);
+const actions = ["click", "fill", "check", "uncheck", "press"];
+const assertions = ["visible", "hidden", "text"];
+const locatorKinds = ["label", "text", "testid"];
+const pressKeys = ["Enter", "Escape", "Tab", "Space", "ArrowDown", "ArrowUp"];
+const operations = new Set([...actions, ...assertions]);
+const string = { type: "string" };
+const choices = (...values) => ({ ...string, enum: values });
+const object = (properties) => ({
+  type: "object", properties, required: Object.keys(properties), additionalProperties: false,
+});
+const locatorOptions = (ops, extra = {}) => [
+  object({ op: choices(...ops), by: choices("role"), role: choices(...roles), name: string, ...extra }),
+  object({ op: choices(...ops), by: choices(...locatorKinds), name: string, ...extra }),
+];
+export const structuredPlanSchema = object({
+  plan: {
+    anyOf: [
+      object({ kind: choices("needs-info") }),
+      object({
+        kind: choices("test"),
+        authenticated: { type: "boolean" },
+        steps: {
+          type: "array",
+          items: {
+            anyOf: [
+              object({ op: choices("goto"), path: string }),
+              ...locatorOptions(actions.filter((op) => op !== "fill" && op !== "press")),
+              ...locatorOptions(["fill"], { value: string }),
+              ...locatorOptions(["press"], { value: choices(...pressKeys) }),
+            ],
+          },
+        },
+        expected: { anyOf: [...locatorOptions(["visible", "hidden"]), ...locatorOptions(["text"], { value: string })] },
+        observed: { anyOf: [...locatorOptions(["visible"]), ...locatorOptions(["text"], { value: string })] },
+      }),
+    ],
+  },
+});
 const text = (value, max = 500) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
 const keys = (object, allowed) => object && typeof object === "object" && !Array.isArray(object) && Object.keys(object).every((key) => allowed.includes(key));
 function requireThat(condition, message) {
@@ -24,13 +61,13 @@ export function validatePlan(plan) {
       return;
     }
     requireThat(operations.has(step.op), "Unsupported operation");
-    requireThat(assertion ? ["visible", "hidden", "text"].includes(step.op) : !["visible", "hidden", "text"].includes(step.op), "Wrong operation phase");
-    requireThat(!("path" in step) && ["role", "label", "text", "testid"].includes(step.by) && text(step.name, 200), "Invalid locator");
+    requireThat((assertion ? assertions : actions).includes(step.op), "Wrong operation phase");
+    requireThat(!("path" in step) && ["role", ...locatorKinds].includes(step.by) && text(step.name, 200), "Invalid locator");
     requireThat(step.by === "role" ? roles.has(step.role) : !("role" in step), "Invalid role");
     if (["fill", "text"].includes(step.op)) {
       requireThat(text(step.value) && (step.op !== "fill" || !/https?:|www\.|@(?!(?:example\.(?:com|test)|parcelis\.test)\b)/i.test(step.value)), "Use synthetic values, not external URLs or addresses");
     } else if (step.op === "press") {
-      requireThat(["Enter", "Escape", "Tab", "Space", "ArrowDown", "ArrowUp"].includes(step.value), "Unsupported key");
+      requireThat(pressKeys.includes(step.value), "Unsupported key");
     } else requireThat(!("value" in step), "Unexpected value");
   }
   plan.steps.forEach((step) => validateStep(step));
