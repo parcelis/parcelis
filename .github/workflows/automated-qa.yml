@@ -145,7 +145,15 @@ jobs:
               probe_exit=1
             fi
             case "$probe_exit" in
-              0) echo 'probe=success' >> "$GITHUB_OUTPUT" ;;
+              0)
+                if [[ "$(node -p 'require(process.argv[1]).kind' "$RUNNER_TEMP/qa-probe-plan.json")" == test ]]; then
+                  echo 'probe=success' >> "$GITHUB_OUTPUT"
+                  echo 'Free OpenCode inference returned a validated test plan.'
+                else
+                  echo '::warning::OpenCode answered but did not return a test plan for the synthetic probe.'
+                  echo 'probe=failure' >> "$GITHUB_OUTPUT"
+                fi
+                ;;
               75) echo '::warning::Free OpenCode inference was rate limited. The browser smoke uses its fixed plan.' ;;
               *) echo 'probe=failure' >> "$GITHUB_OUTPUT" ;;
             esac

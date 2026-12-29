@@ -3,7 +3,7 @@
 This is an opt-in maintainer pilot; no Render service or database is used. Standard GitHub
 hosted Linux runners on this public repository are free under GitHub's current pricing.
 OpenCode is pinned to 2.6.7; the exact signed-out model is
-`opencode/deepseek-v4.1-flash-free`. No keys or paid fallback. Free models may be withdrawn.
+`opencode/mimo-v2.6-flash-free`. No keys or paid fallback. Free models may be withdrawn.
 
 ## Activation
 

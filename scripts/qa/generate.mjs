@@ -17,7 +17,7 @@ Assertion objects use the locator format with op visible, hidden or text (exact 
 Do not use a generic error, missing selector, or login failure as evidence. If unsure return needs-info.
 Issue data (JSON):
 ${JSON.stringify({ title: String(issue.title).slice(0, 300), body: String(issue.body ?? "").slice(0, 10000) })}`;
-const result = spawnSync("opencode", ["run", "--standalone", "--agent", "qa", "--model", "opencode/deepseek-v4.1-flash-free", "--format", "json", prompt], {
+const result = spawnSync("opencode", ["run", "--standalone", "--agent", "qa", "--model", "opencode/mimo-v2.6-flash-free", "--format", "json", prompt], {
   cwd: sourceDir, encoding: "utf8", timeout: 180_000, maxBuffer: 4 * 1024 * 1024,
 });
 // Never print untrusted model output or issue text to Actions logs.
