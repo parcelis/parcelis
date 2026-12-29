@@ -1,0 +1,59 @@
+apps/api/src/tests/tenants/portal-invitations.integration.test.ts
+  s_6706b3964e44b1::t_4d9633b6d96c68 178-181,183-210,220-224,227-230,233-237,239,260-263,268,281-282
+  s_6706b3964e44b1::t_9f2573732e1da5 231-232,238,240-259,264-267
+  s_6706b3964e44b1::t_210b11f16efd50 211-219,225,275-280
+  s_6706b3964e44b1::t_9e7bb3688e7964 269-274
+  s_6706b3964e44b1::t_264f4038ef7904 182,226
+tests/e2e/jwt-session.spec.ts
+  s_6706b3964e44b1::t_9abdae489d69db 129-134
+apps/web/app/portal/(authenticated)/page.tsx
+  s_79baf5156744cb::t_60823388e6d71b 85-86,91-92,106-107
+  s_79baf5156744cb::t_1e23d344509f7c 55-58
+  s_6706b3964e44b1::t_22e4df9ef5fe4c 3-13,18,83,108-137,143-145
+  s_79baf5156744cb::t_a4cac97453c944 84
+  s_6706b3964e44b1::t_d149e10bf0ef75 2,24,82,138,140-142,146-182,196-198
+  s_79baf5156744cb::t_47c3a6680e7d2f 14-17,20,93-105
+  s_6706b3964e44b1::t_4422cea244d1c7 62-63,77-78
+  s_6706b3964e44b1::t_b93e333f3d6323 23
+  s_79baf5156744cb::t_eee8466894696f 87-90
+  s_6706b3964e44b1::t_9abdae489d69db 52,66
+  s_6706b3964e44b1::t_b725b929258c31 139
+  s_79baf5156744cb::t_1e58f6b0ff94d5 67-76
+  s_79baf5156744cb::t_83042d5707cc6c 183-195
+  s_6706b3964e44b1::t_90110af3196afc 25
+  s_79baf5156744cb::t_a269da8aad7d70 53-54
+apps/api/src/router/tenant-portal.router.ts
+  s_6706b3964e44b1::t_d149e10bf0ef75 3,22,33,39-46,63-66
+  s_6706b3964e44b1::t_22e4df9ef5fe4c 67-73
+  s_6706b3964e44b1::t_b93e333f3d6323 1,17-21,23-28,30-32,34-38,47-62
+  s_6706b3964e44b1::t_0437c86023dde0 29
+apps/api/src/tests/auth/nextauth.test.ts
+  s_6706b3964e44b1::t_d149e10bf0ef75 111,391
+  s_6706b3964e44b1::t_b93e333f3d6323 112,390,392
+packages/ui/src/components/table.tsx
+  s_6706b3964e44b1::t_b725b929258c31 6,8,10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "09d5d6d4305083746616325c4d065cf550d5522f",
+  "prompts": {},
+  "sessions": {
+    "s_6706b3964e44b1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b890-62d1-74d0-b710-44c015aab161",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    },
+    "s_79baf5156744cb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bfc4-659d-7053-a8a1-dc92500b4d55",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
