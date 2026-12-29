@@ -29,7 +29,8 @@ automatic duplicates if a QA status already exists. `qa:skip` opts an issue out.
 passed; it is a candidate, not a human confirmation. `qa:not-reproduced` means the opposite
 in the tested scenario. `qa:inconclusive` means actions or evidence could not distinguish
 the states. `qa:needs-info` means no reliable plan could be produced. `qa:error` means
-infrastructure/model failure. A canceled run may retain running status; explicitly retry.
+infrastructure/model failure. `qa:rate-limited` means free OpenCode inference was throttled
+and a maintainer can request a retry later. A canceled run may retain running status; explicitly retry.
 The original issue receives a bounded, fixed-template comment with the commit and run URL.
 Artifacts expire in three days; these are public-repo artifacts and must contain only synthetic
 local data. Do not put tenant data, tokens, or private screenshots in public issues.
@@ -62,4 +63,5 @@ The replay exits nonzero unless expected behavior passes and reported symptom is
 No regression PR or code fix is opened automatically. Run `node --test scripts/qa/*.test.mjs`
 for plan validation tests. QA branch pushes also probe free inference with a synthetic report
 and replay a fixed password reset plan in Playwright. The browser result is available even
-when inference fails. Run the issue pilot after activation to verify GitHub intake and reporting.
+when inference fails. A rate limit is a warning on QA branch pushes. Run the issue pilot after
+activation to verify GitHub intake and reporting.

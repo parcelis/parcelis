@@ -68,12 +68,12 @@ jobs:
             const retry = context.eventName === "workflow_dispatch" || context.payload.label?.name === "qa:requested";
             if (issue.state !== "open" || issue.pull_request || !labels.includes("bug") ||
                 labels.includes("qa:skip") || (retry && context.eventName !== "workflow_dispatch" && !labels.includes("qa:requested"))) return;
-            const states = ["qa:queued","qa:running","qa:reproduced","qa:not-reproduced","qa:needs-info","qa:inconclusive","qa:error"];
+            const states = ["qa:queued","qa:running","qa:reproduced","qa:not-reproduced","qa:needs-info","qa:inconclusive","qa:rate-limited","qa:error"];
             if (!retry && labels.some(l => states.includes(l))) return;
             const definitions = {
               "qa:queued":"FBCA04","qa:running":"1D76DB","qa:reproduced":"D73A4A",
               "qa:not-reproduced":"0E8A16","qa:needs-info":"D4C5F9","qa:inconclusive":"FEF2C0",
-              "qa:error":"B60205","qa:requested":"5319E7","qa:skip":"CCCCCC"
+              "qa:rate-limited":"FEF2C0","qa:error":"B60205","qa:requested":"5319E7","qa:skip":"CCCCCC"
             };
             for (const [name,color] of Object.entries(definitions)) {
               try { await github.rest.issues.getLabel({...repo,name}); }
@@ -138,11 +138,17 @@ jobs:
             cat > "$RUNNER_TEMP/qa-issue.json" <<'JSON'
           {"title":"Synthetic QA probe: password reset form does not open","body":"Visit /login?mode=reset. Expect the Choose a new password heading. The reported symptom is that Welcome back stays visible."}
           JSON
-            if [[ "$OPENCODE_INSTALL" == success ]] && generate "$RUNNER_TEMP/qa-probe-plan.json"; then
-              echo 'probe=success' >> "$GITHUB_OUTPUT"
+            probe_exit=0
+            if [[ "$OPENCODE_INSTALL" == success ]]; then
+              generate "$RUNNER_TEMP/qa-probe-plan.json" || probe_exit=$?
             else
-              echo 'probe=failure' >> "$GITHUB_OUTPUT"
+              probe_exit=1
             fi
+            case "$probe_exit" in
+              0) echo 'probe=success' >> "$GITHUB_OUTPUT" ;;
+              75) echo '::warning::Free OpenCode inference was rate limited. The browser smoke uses its fixed plan.' ;;
+              *) echo 'probe=failure' >> "$GITHUB_OUTPUT" ;;
+            esac
             cat > "$PARCELIS_QA_PLAN" <<'JSON'
           {
             "kind": "test", "authenticated": false,
@@ -152,7 +158,13 @@ jobs:
           }
           JSON
           else
-            generate "$PARCELIS_QA_PLAN"
+            plan_exit=0
+            generate "$PARCELIS_QA_PLAN" || plan_exit=$?
+            if [[ "$plan_exit" == 75 ]]; then
+              echo 'kind=rate-limited' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [[ "$plan_exit" != 0 ]]; then exit "$plan_exit"; fi
           fi
           echo "kind=$(node -p 'require(process.env.PARCELIS_QA_PLAN).kind')" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v6
@@ -183,7 +195,8 @@ jobs:
         run: |
           export SEED_ADMIN_EMAIL=qa@example.test SEED_ADMIN_PASSWORD=Parcelis-Local-QA-Only-2026
           pnpm --filter @parcelis/api dev:fixed > "$RUNNER_TEMP/qa-api.log" 2>&1 &
-          PORT=30000 pnpm --filter @parcelis/web dev:fixed > "$RUNNER_TEMP/qa-web.log" 2>&1 &
+          pnpm --filter @parcelis/web build > "$RUNNER_TEMP/qa-web.log" 2>&1
+          PORT=30000 pnpm --filter @parcelis/web start >> "$RUNNER_TEMP/qa-web.log" 2>&1 &
           for attempt in {1..60}; do
             if curl -fsS --max-time 5 http://localhost:40010/api/v1/health >/dev/null &&
                curl -fsS --max-time 5 http://localhost:30000/login >/dev/null; then break; fi
@@ -203,8 +216,8 @@ jobs:
           KIND: ${{ steps.plan.outputs.kind }}
         run: |
           status=error
-          if [[ "$KIND" == needs-info ]]; then
-            status=needs-info
+          if [[ "$KIND" == needs-info || "$KIND" == rate-limited ]]; then
+            status="$KIND"
           elif [[ -f "$PARCELIS_QA_RESULT" ]]; then
             status=$(node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.env.PARCELIS_QA_RESULT)).status; console.log(["reproduced","not-reproduced","inconclusive"].includes(s)?s:"error")')
           fi
@@ -248,13 +261,14 @@ jobs:
           script: |
             const issue_number = Number(process.env.ISSUE_NUMBER);
             const repo = context.repo;
-            const allowed = ["reproduced","not-reproduced","needs-info","inconclusive","error"];
+            const allowed = ["reproduced","not-reproduced","needs-info","inconclusive","rate-limited","error"];
             const status = allowed.includes(process.env.QA_STATUS) ? process.env.QA_STATUS : "error";
             const messages = {
               reproduced: "The proposed expected assertion failed and the reported symptom assertion passed on synthetic local data. Maintainer review is required before confirming the bug.",
               "not-reproduced": "Expected behavior passed and the reported symptom was not observed in this scenario. This does not rule out the bug.",
               "needs-info": "A reliable bounded browser plan could not be generated. Please provide more specific steps, expected behavior and observed behavior.",
               inconclusive: "The attempted scenario did not distinguish the expected behavior from the reported symptom, or a setup/action failed. Manual review is needed.",
+              "rate-limited": "The free OpenCode model reached its usage limit. No browser investigation was run. A maintainer can request a retry later.",
               error: "The QA infrastructure or model failed; no determination was made."
             };
             const {data: issue} = await github.rest.issues.get({...repo, issue_number});

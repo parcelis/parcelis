@@ -21,11 +21,12 @@ const result = spawnSync("opencode", ["run", "--standalone", "--agent", "qa", "-
   cwd: sourceDir, encoding: "utf8", timeout: 180_000, maxBuffer: 4 * 1024 * 1024,
 });
 // Never print untrusted model output or issue text to Actions logs.
-const events = result.stdout.split("\n").flatMap((line) => {
+const events = (result.stdout ?? "").split("\n").flatMap((line) => {
   try { return [JSON.parse(line)]; } catch { return []; }
 });
 if (events.some((event) => event.type === "error" && event.error?.status === 429)) {
-  throw new Error("Free inference rate limit reached (HTTP 429); no paid fallback");
+  process.stderr.write("Free inference rate limit reached (HTTP 429)\n");
+  process.exit(75);
 }
 if (result.error || result.status !== 0 || events.some((event) => event.type === "error")) {
   throw new Error("Free model invocation failed or timed out");
