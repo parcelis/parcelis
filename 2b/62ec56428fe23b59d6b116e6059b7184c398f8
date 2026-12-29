@@ -1,0 +1,19 @@
+.github/workflows/scheduled-pr-merge.yml
+  s_4f79c06c83d536::t_7eae4c9a19f220 40-53,56-60,75-81,84-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2b62ec56428fe23b59d6b116e6059b7184c398f8",
+  "prompts": {},
+  "sessions": {
+    "s_4f79c06c83d536": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c30c-ddc6-74f2-a49c-6cd16c54a225",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
