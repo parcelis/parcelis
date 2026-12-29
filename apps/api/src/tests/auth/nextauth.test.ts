@@ -45,11 +45,41 @@ async function fixture(requestHeaders: Record<string, string> = {}) {
     passwordChangedAt: null as Date | null,
   };
   const tenantProfiles = [
-    { id: 1, firstName: "Demo", lastName: "Tenant", organization: { name: "First Portfolio" }, portalAccountId: 7 },
-    { id: 2, firstName: "Demo", lastName: "Tenant", organization: { name: "Second Portfolio" }, portalAccountId: 7 },
-    { id: 3, firstName: "Unlinked", lastName: "Tenant", organization: { name: "Third Portfolio" }, portalAccountId: 8 },
-    { id: 4, firstName: "Archived", lastName: "Tenant", organization: { name: "First Portfolio" }, portalAccountId: 7 },
-    { id: 5, firstName: "Disabled", lastName: "Tenant", organization: { name: "First Portfolio" }, portalAccountId: 7 },
+    {
+      id: 1,
+      firstName: "Demo",
+      lastName: "Tenant",
+      organization: { name: "First Portfolio", timeZone: "America/Chicago" },
+      portalAccountId: 7,
+    },
+    {
+      id: 2,
+      firstName: "Demo",
+      lastName: "Tenant",
+      organization: { name: "Second Portfolio", timeZone: "America/New_York" },
+      portalAccountId: 7,
+    },
+    {
+      id: 3,
+      firstName: "Unlinked",
+      lastName: "Tenant",
+      organization: { name: "Third Portfolio", timeZone: "UTC" },
+      portalAccountId: 8,
+    },
+    {
+      id: 4,
+      firstName: "Archived",
+      lastName: "Tenant",
+      organization: { name: "First Portfolio", timeZone: "America/Chicago" },
+      portalAccountId: 7,
+    },
+    {
+      id: 5,
+      firstName: "Disabled",
+      lastName: "Tenant",
+      organization: { name: "First Portfolio", timeZone: "America/Chicago" },
+      portalAccountId: 7,
+    },
   ].map((profile) => ({
     ...profile,
     email: tenantAccount.email,
@@ -78,6 +108,8 @@ async function fixture(requestHeaders: Record<string, string> = {}) {
       findUnique: async ({ where }: { where: { email?: string; id?: number } }) =>
         where.email === tenantAccount.email || where.id === tenantAccount.id ? tenantAccount : null,
     },
+    invoice: { findMany: async () => [] },
+    lease: { findMany: async () => [] },
     tenant: {
       findMany: async ({
         where,
@@ -355,9 +387,22 @@ test("tenant credentials establish a session scoped to explicitly linked, active
   await assert.rejects(caller.auth.me(), { code: "UNAUTHORIZED" });
   assert.deepEqual(await caller.tenantPortal.overview(), {
     name: state.tenantAccount.name,
+    payableInvoiceCount: 0,
+    payableInvoices: [],
+    leases: [],
     profiles: [
-      { id: 1, firstName: "Demo", lastName: "Tenant", organization: { name: "First Portfolio" } },
-      { id: 2, firstName: "Demo", lastName: "Tenant", organization: { name: "Second Portfolio" } },
+      {
+        id: 1,
+        firstName: "Demo",
+        lastName: "Tenant",
+        organization: { name: "First Portfolio", timeZone: "America/Chicago" },
+      },
+      {
+        id: 2,
+        firstName: "Demo",
+        lastName: "Tenant",
+        organization: { name: "Second Portfolio", timeZone: "America/New_York" },
+      },
     ],
   });
 });
