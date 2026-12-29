@@ -629,3 +629,10 @@ busy on your machine, run `docker network ls` and change the subnet in
 Parcelis uses shadcn/ui-style primitives through `@parcelis/ui`. Add or extend
 shared components in `packages/ui/src/components`, then import them into apps
 instead of hand-styling repeated controls in page files.
+
+### Automated bug investigation (maintainer pilot)
+
+The GitHub-first QA workflow is opt-in and disabled by default. Maintainers should screen bug
+reports for private information, then add `qa:requested` to a bug issue. See
+[`scripts/qa/README.md`](scripts/qa/README.md) for activation, status labels, evidence, retry,
+and regression testing. The tool does not edit application code, close issues, or merge fixes.

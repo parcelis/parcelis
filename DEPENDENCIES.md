@@ -127,3 +127,11 @@ entry point so TypeScript keeps the jobs output inside its own source boundary. 
 watch, test, and typecheck commands build schemas first, including on a clean checkout.
 `pnpm dev` also runs the schemas watcher alongside the jobs watcher so shared helper edits update
 the compiled files consumed by the worker.
+
+## Optional maintainer QA
+
+[OpenCode CLI](https://opencode.ai/docs/) 2.6.7 and the explicitly free
+`opencode/deepseek-v4.1-flash-free` inference model are used only by the disabled-by-default
+GitHub issue QA workflow. No provider keys, paid model fallback, additional deployed services,
+or application dependencies are required. Playwright executes bounded browser plans using the
+existing local development stack; see [the maintainer runbook](scripts/qa/README.md).

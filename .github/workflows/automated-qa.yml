@@ -1,0 +1,237 @@
+name: Automated bug investigation
+
+on:
+  issues:
+    types: [opened, labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Existing bug issue number (maintainer-approved retry)
+        required: true
+        type: number
+  push:
+    branches: [qa/github-first-reproduction]
+    paths:
+      - '.github/workflows/automated-qa.yml'
+      - 'scripts/qa/**'
+      - 'tests/qa/**'
+      - 'playwright.qa.config.ts'
+
+permissions: {}
+
+concurrency:
+  group: parcelis-qa-${{ github.event.issue.number || inputs.issue || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.15.1'
+      - run: node --test scripts/qa/*.test.mjs
+
+  intake:
+    if: >-
+      github.event_name != 'push' && vars.PARCELIS_QA_ENABLED == 'true' &&
+      github.event.repository.visibility == 'public' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'qa:requested') ||
+      (vars.PARCELIS_QA_AUTO_BUGS == 'true' &&
+      (github.event.action == 'opened' || github.event.label.name == 'bug')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    outputs:
+      run: ${{ steps.intake.outputs.run }}
+      issue: ${{ steps.intake.outputs.issue }}
+    steps:
+      - uses: actions/github-script@v9
+        id: intake
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue }}
+        with:
+          script: |
+            const issue_number = Number(process.env.ISSUE_NUMBER);
+            if (!Number.isSafeInteger(issue_number) || issue_number < 1) return;
+            const repo = context.repo;
+            const {data: issue} = await github.rest.issues.get({...repo, issue_number});
+            const labels = issue.labels.map(l => typeof l === "string" ? l : l.name);
+            const retry = context.eventName === "workflow_dispatch" || context.payload.label?.name === "qa:requested";
+            if (issue.state !== "open" || issue.pull_request || !labels.includes("bug") ||
+                labels.includes("qa:skip") || (retry && context.eventName !== "workflow_dispatch" && !labels.includes("qa:requested"))) return;
+            const states = ["qa:queued","qa:running","qa:reproduced","qa:not-reproduced","qa:needs-info","qa:inconclusive","qa:error"];
+            if (!retry && labels.some(l => states.includes(l))) return;
+            const definitions = {
+              "qa:queued":"FBCA04","qa:running":"1D76DB","qa:reproduced":"D73A4A",
+              "qa:not-reproduced":"0E8A16","qa:needs-info":"D4C5F9","qa:inconclusive":"FEF2C0",
+              "qa:error":"B60205","qa:requested":"5319E7","qa:skip":"CCCCCC"
+            };
+            for (const [name,color] of Object.entries(definitions)) {
+              try { await github.rest.issues.getLabel({...repo,name}); }
+              catch(e) { if(e.status !== 404) throw e; try { await github.rest.issues.createLabel({...repo,name,color}); } catch(e) { if(e.status !== 422) throw e; } }
+            }
+            for (const name of [...states, "qa:requested"]) {
+              if (labels.includes(name)) await github.rest.issues.removeLabel({...repo,issue_number,name});
+            }
+            await github.rest.issues.addLabels({...repo,issue_number,labels:["qa:running"]});
+            core.setOutput("issue", String(issue_number));
+            core.setOutput("run", "true");
+
+  investigate:
+    needs: intake
+    if: needs.intake.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      status: ${{ steps.result.outputs.status }}
+    env:
+      ISSUE_NUMBER: ${{ needs.intake.outputs.issue }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.15.1'
+      - name: Configure temporary paths
+        run: |
+          echo "PARCELIS_QA_PLAN=$RUNNER_TEMP/qa-plan.json" >> "$GITHUB_ENV"
+          echo "PARCELIS_QA_RESULT=$RUNNER_TEMP/qa-result.json" >> "$GITHUB_ENV"
+      - name: Read issue as data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" --jq '{title,body}' > "$RUNNER_TEMP/qa-issue.json"
+      - name: Install pinned OpenCode CLI (no provider credentials)
+        run: npm install --global --no-audit --no-fund @opencode/cli@2.6.7
+      - name: Generate constrained plan
+        id: plan
+        run: |
+          mkdir "$RUNNER_TEMP/qa-source"
+          git archive HEAD apps packages tests/e2e AGENTS.md playwright.config.ts | tar -x -C "$RUNNER_TEMP/qa-source"
+          cp scripts/qa/opencode.json "$RUNNER_TEMP/qa-source/opencode.json"
+          # Clean HOME and environment: no GitHub, Actions, or cloud provider tokens.
+          mkdir "$RUNNER_TEMP/qa-home"
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP/qa-home" CI=true \
+            node scripts/qa/generate.mjs "$RUNNER_TEMP/qa-issue.json" "$PARCELIS_QA_PLAN" "$RUNNER_TEMP/qa-source"
+          echo "kind=$(node -p 'require(process.env.PARCELIS_QA_PLAN).kind')" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v6
+        if: steps.plan.outputs.kind == 'test'
+      - name: Install application and browser
+        if: steps.plan.outputs.kind == 'test'
+        run: |
+          cp .env.example .env
+          sed -i -E '/^(NEXTAUTH_SECRET|NEXTAUTH_URL|WEB_ORIGIN|SEED_ADMIN_EMAIL|SEED_ADMIN_PASSWORD)=/d' .env
+          cat >> .env <<'ENV'
+          NEXTAUTH_SECRET=qa-local-synthetic-secret-not-for-production
+          NEXTAUTH_URL=http://localhost:30000
+          WEB_ORIGIN=http://localhost:30000
+          SEED_ADMIN_EMAIL=qa@example.test
+          SEED_ADMIN_PASSWORD=Parcelis-Local-QA-Only-2026
+          ENV
+          pnpm install --frozen-lockfile
+          pnpm --filter @parcelis/schemas --filter @parcelis/email --filter @parcelis/jobs build
+          pnpm exec playwright install --with-deps chromium
+      - name: Start disposable services and seed local data
+        if: steps.plan.outputs.kind == 'test'
+        run: |
+          docker compose -f docker-compose-dev.yml up -d --wait postgres-service redis-service minio-service
+          docker compose -f docker-compose-dev.yml run --rm minio-init-service
+          SEED_ADMIN_EMAIL=qa@example.test SEED_ADMIN_PASSWORD=Parcelis-Local-QA-Only-2026 pnpm db:demo:prepare
+      - name: Execute plan
+        if: steps.plan.outputs.kind == 'test'
+        run: |
+          export SEED_ADMIN_EMAIL=qa@example.test SEED_ADMIN_PASSWORD=Parcelis-Local-QA-Only-2026
+          pnpm --filter @parcelis/api dev:fixed > "$RUNNER_TEMP/qa-api.log" 2>&1 &
+          PORT=30000 pnpm --filter @parcelis/web dev:fixed > "$RUNNER_TEMP/qa-web.log" 2>&1 &
+          for attempt in {1..60}; do
+            if curl -fsS --max-time 5 http://localhost:40010/api/v1/health >/dev/null &&
+               curl -fsS --max-time 5 http://localhost:30000/login >/dev/null; then break; fi
+            sleep 3
+          done
+          curl -fsS --max-time 10 http://localhost:40010/api/v1/health >/dev/null
+          curl -fsS --max-time 10 http://localhost:30000/login >/dev/null
+          pnpm exec playwright test --config playwright.qa.config.ts || true
+      - name: Determine status
+        id: result
+        if: always()
+        env:
+          KIND: ${{ steps.plan.outputs.kind }}
+        run: |
+          status=error
+          if [[ "$KIND" == needs-info ]]; then
+            status=needs-info
+          elif [[ -f "$PARCELIS_QA_RESULT" ]]; then
+            status=$(node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.env.PARCELIS_QA_RESULT)).status; console.log(["reproduced","not-reproduced","inconclusive"].includes(s)?s:"error")')
+          fi
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      - name: Collect synthetic evidence and regression candidate
+        if: always() && steps.plan.outputs.kind == 'test'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: parcelis-qa-issue-${{ needs.intake.outputs.issue }}
+          path: |
+            ${{ runner.temp }}/qa-plan.json
+            ${{ runner.temp }}/qa-result.json
+            ${{ runner.temp }}/qa-api.log
+            ${{ runner.temp }}/qa-web.log
+            test-results/
+            playwright-report/
+          retention-days: 3
+          if-no-files-found: ignore
+      - name: Clean disposable services
+        if: always() && steps.plan.outputs.kind == 'test'
+        run: docker compose -f docker-compose-dev.yml down -v --remove-orphans
+
+  report:
+    needs: [intake, investigate]
+    if: always() && needs.intake.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@v9
+        env:
+          ISSUE_NUMBER: ${{ needs.intake.outputs.issue }}
+          QA_STATUS: ${{ needs.investigate.outputs.status }}
+        with:
+          script: |
+            const issue_number = Number(process.env.ISSUE_NUMBER);
+            const repo = context.repo;
+            const allowed = ["reproduced","not-reproduced","needs-info","inconclusive","error"];
+            const status = allowed.includes(process.env.QA_STATUS) ? process.env.QA_STATUS : "error";
+            const messages = {
+              reproduced: "The proposed expected assertion failed and the reported symptom assertion passed on synthetic local data. Maintainer review is required before confirming the bug.",
+              "not-reproduced": "Expected behavior passed and the reported symptom was not observed in this scenario. This does not rule out the bug.",
+              "needs-info": "A reliable bounded browser plan could not be generated. Please provide more specific steps, expected behavior and observed behavior.",
+              inconclusive: "The attempted scenario did not distinguish the expected behavior from the reported symptom, or a setup/action failed. Manual review is needed.",
+              error: "The QA infrastructure or model failed; no determination was made."
+            };
+            const {data: issue} = await github.rest.issues.get({...repo, issue_number});
+            for (const label of issue.labels) {
+              const name = typeof label === "string" ? label : label.name;
+              if (["qa:queued","qa:running",...allowed.map(s=>"qa:"+s)].includes(name))
+                await github.rest.issues.removeLabel({...repo,issue_number,name});
+            }
+            await github.rest.issues.addLabels({...repo,issue_number,labels:["qa:"+status]});
+            const marker = "<!-- parcelis-qa-run:"+context.runId+" -->";
+            const run = context.serverUrl + "/" + repo.owner + "/" + repo.repo + "/actions/runs/" + context.runId;
+            const body = marker + "\n### Automated QA: " + status + "\n\n" + messages[status] +
+              "\n\n[Workflow run and available evidence](" + run + ") · Tested commit: `" + context.sha + "`." +
+              "\n\nNo application code was modified. Review any plan and artifacts before promoting a regression test.";
+            const comments = await github.paginate(github.rest.issues.listComments, {...repo,issue_number,per_page:100});
+            const existing = comments.find(c => c.user?.login === "github-actions[bot]" && c.body?.includes(marker));
+            if(existing) await github.rest.issues.updateComment({...repo,comment_id:existing.id,body});
+            else await github.rest.issues.createComment({...repo,issue_number,body});
