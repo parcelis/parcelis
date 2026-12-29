@@ -8,9 +8,9 @@
     {"action":"external_directory","resource":"*","effect":"deny"}
   ],
   "agents": {
-    "qa": {
+    "bug-repro": {
       "mode":"primary",
-      "description":"Read-only public source QA planner",
+      "description":"Read-only public source bug reproduction planner",
       "steps":12
     }
   }

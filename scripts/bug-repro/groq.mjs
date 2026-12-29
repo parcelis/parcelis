@@ -39,7 +39,7 @@ function sourceContext(sourceDir, issueTitle, issueBody) {
 
 export async function generateWithGroq(prompt, sourceDir, issueTitle, issueBody) {
   const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) throw new Error("GROQ_API_KEY is not configured for Parcelis QA");
+  if (!apiKey) throw new Error("GROQ_API_KEY is not configured for Parcelis bug reproduction");
   const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -49,7 +49,7 @@ export async function generateWithGroq(prompt, sourceDir, issueTitle, issueBody)
       max_completion_tokens: 1500,
       response_format: {
         type: "json_schema",
-        json_schema: { name: "parcelis_qa_plan", strict: true, schema: structuredPlanSchema },
+        json_schema: { name: "parcelis_bug_repro_plan", strict: true, schema: structuredPlanSchema },
       },
       messages: [
         {

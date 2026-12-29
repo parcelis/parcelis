@@ -1,6 +1,6 @@
-import { test, expect, type Page, type Locator } from "@playwright/test";
+import { test, expect, errors, type Page, type Locator } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
-import { validatePlan, classify } from "../../scripts/qa/plan.mjs";
+import { validatePlan, classify } from "../../scripts/bug-repro/plan.mjs";
 
 const origin = "http://localhost:30000";
 const allowed = new Set([origin, "http://localhost:9001"]);
@@ -11,8 +11,8 @@ type Selector = {
   op: string;
   value: string;
 };
-const planPath = process.env.PARCELIS_QA_PLAN;
-test.skip(!planPath, "QA plans are run explicitly");
+const planPath = process.env.PARCELIS_BUG_REPRO_PLAN;
+test.skip(!planPath, "bug reproduction plans are run explicitly");
 
 function locate(page: Page, s: Selector): Locator {
   if (s.by === "role") return page.getByRole(s.role, { name: s.name, exact: true });
@@ -22,9 +22,15 @@ function locate(page: Page, s: Selector): Locator {
 }
 async function assertion(page: Page, s: Selector) {
   const locator = locate(page, s);
-  if (s.op === "visible") await expect(locator).toBeVisible({ timeout: 5000 });
-  if (s.op === "hidden") await expect(locator).toBeHidden({ timeout: 5000 });
-  if (s.op === "text") await expect(locator).toHaveText(s.value, { timeout: 5000 });
+  try {
+    if (s.op === "visible") await expect(locator).toBeVisible({ timeout: 5000 });
+    if (s.op === "hidden") await expect(locator).toBeHidden({ timeout: 5000 });
+    if (s.op === "text") await expect(locator).toHaveText(s.value, { timeout: 5000 });
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "matcherResult" in error && !page.isClosed()) return false;
+    throw error;
+  }
 }
 
 test("investigate issue plan", async ({ page, context }, info) => {
@@ -36,16 +42,16 @@ test("investigate issue plan", async ({ page, context }, info) => {
     return allowed.has(url.origin) ? route.continue() : route.abort();
   });
   await context.routeWebSocket("**/*", (ws) => ws.close());
+  await page.goto(origin + "/login");
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  if (plan.authenticated) {
+    await page.getByRole("textbox", { name: "Email address" }).fill(process.env.SEED_ADMIN_EMAIL!);
+    await page.getByLabel("Password", { exact: true }).fill(process.env.SEED_ADMIN_PASSWORD!);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).not.toHaveURL(/\/login/, { timeout: 15000 });
+  }
   let status = "inconclusive";
   try {
-    await page.goto(origin + "/login");
-    await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
-    if (plan.authenticated) {
-      await page.getByRole("textbox", { name: "Email address" }).fill(process.env.SEED_ADMIN_EMAIL!);
-      await page.getByLabel("Password", { exact: true }).fill(process.env.SEED_ADMIN_PASSWORD!);
-      await page.getByRole("button", { name: "Sign in" }).click();
-      await expect(page).not.toHaveURL(/\/login/, { timeout: 15000 });
-    }
     for (const step of plan.steps) {
       if (step.op === "goto") {
         const response = await page.goto(origin + step.path);
@@ -59,12 +65,15 @@ test("investigate issue plan", async ({ page, context }, info) => {
         if (step.op === "press") await locator.press(step.value, { timeout: 5000 });
       }
     }
-    const expected = await assertion(page, plan.expected as Selector).then(() => true, () => false);
-    const observed = await assertion(page, plan.observed as Selector).then(() => true, () => false);
-    await page.screenshot({ path: info.outputPath("state.png"), fullPage: true });
+    const expected = await assertion(page, plan.expected as Selector);
+    const observed = await assertion(page, plan.observed as Selector);
     status = classify({ expected, observed });
-  } finally {
-    writeFileSync(process.env.PARCELIS_QA_RESULT!, JSON.stringify({ status }) + "\n");
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
   }
-  expect(status, "Expected behavior regression check (review the plan before adopting)").toBe("not-reproduced");
+  await page.screenshot({ path: info.outputPath("state.png"), fullPage: true });
+  writeFileSync(process.env.PARCELIS_BUG_REPRO_RESULT!, JSON.stringify({ status }) + "\n");
+  if (process.env.PARCELIS_BUG_REPRO_INVESTIGATION !== "1") {
+    expect(status, "Expected behavior regression check").toBe("not-reproduced");
+  }
 });

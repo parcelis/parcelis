@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.skip(process.env.PARCELIS_QA_ISSUE_825 !== "1", "Requires disposable QA demo data");
+test.skip(process.env.PARCELIS_BUG_REPRO_ISSUE_825 !== "1", "Requires disposable bug reproduction demo data");
 test.use({ actionTimeout: 15_000 });
 
 for (const [type, requester] of [
@@ -20,7 +20,7 @@ for (const [type, requester] of [
     const drawer = page.getByRole("dialog").filter({
       has: page.getByRole("heading", { name: "New Maintenance Item", exact: true }),
     });
-    const title = `QA #825 ${type} requester`;
+    const title = `Bug reproduction #825 ${type} requester`;
     await drawer.getByLabel("Ticket Title", { exact: false }).fill(title);
     await drawer.getByLabel("Property", { exact: false }).selectOption({ label: "Hawthorne Flats" });
     await drawer.getByRole("button", { name: "Select units", exact: true }).click();

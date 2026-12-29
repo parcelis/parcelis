@@ -21,7 +21,18 @@ test("rejects executable code, external navigation, unsupported actions, extra k
   }
   const plan = sample(); plan.observed = plan.expected;
   assert.throws(() => validatePlan(plan));
+  const { name, role, by, op } = plan.expected;
+  plan.observed = { name, role, by, op };
+  assert.throws(() => validatePlan(plan), /assertions must differ/);
   assert.throws(() => parsePlan("not JSON"));
+});
+test("fill values allow only complete synthetic email domains", () => {
+  const plan = sample();
+  const step = { op: "fill", by: "label", name: "Email", value: "user@example.com" };
+  plan.steps.push(step);
+  assert.doesNotThrow(() => validatePlan(plan));
+  step.value = "user@example.com.attacker.org";
+  assert.throws(() => validatePlan(plan), /synthetic values/);
 });
 test("only corroborated assertions count as reproduced", () => {
   assert.equal(classify({ expected: false, observed: true }), "reproduced");

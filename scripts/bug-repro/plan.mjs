@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 // Treat model output as data, never executable code.
 const roles = new Set(["button", "link", "heading", "textbox", "checkbox", "radio", "combobox", "tab", "menuitem", "option", "dialog", "row", "cell", "listitem", "switch"]);
 const actions = ["click", "fill", "check", "uncheck", "press"];
@@ -55,7 +57,7 @@ export function validatePlan(plan) {
     requireThat(!("path" in step) && ["role", ...locatorKinds].includes(step.by) && text(step.name, 200), "Invalid locator");
     requireThat(step.by === "role" ? roles.has(step.role) : !("role" in step), "Invalid role");
     if (["fill", "text"].includes(step.op)) {
-      requireThat(text(step.value) && (step.op !== "fill" || !/https?:|www\.|@(?!(?:example\.(?:com|test)|parcelis\.test)\b)/i.test(step.value)), "Use synthetic values, not external URLs or addresses");
+      requireThat(text(step.value) && (step.op !== "fill" || !/https?:|www\.|@(?!(?:example\.(?:com|test)|parcelis\.test)(?![\w.-]))/i.test(step.value)), "Use synthetic values, not external URLs or addresses");
     } else if (step.op === "press") {
       requireThat(pressKeys.includes(step.value), "Unsupported key");
     } else requireThat(!("value" in step), "Unexpected value");
@@ -65,7 +67,7 @@ export function validatePlan(plan) {
   validateStep(plan.expected, true);
   validateStep(plan.observed, true);
   requireThat(plan.observed.op !== "hidden", "Observed symptom must be positive evidence");
-  requireThat(JSON.stringify(plan.expected) !== JSON.stringify(plan.observed), "Expected and observed assertions must differ");
+  requireThat(!isDeepStrictEqual(plan.expected, plan.observed), "Expected and observed assertions must differ");
   return plan;
 }
 

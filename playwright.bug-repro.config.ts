@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
-  testDir: "./tests/qa",
+  testDir: "./tests/bug-repro",
   workers: 1,
   retries: 0,
   forbidOnly: true,
