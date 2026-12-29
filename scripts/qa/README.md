@@ -67,6 +67,7 @@ The replay exits nonzero unless expected behavior passes and reported symptom is
 No regression PR or code fix is opened automatically. Run `node --test scripts/qa/*.test.mjs`
 for plan validation tests. QA branch pushes probe the configured provider with a synthetic
 report and replay both a fixed password reset plan and any validated probe plan in Playwright.
-A missing Groq secret or provider
-rate limit is a warning on QA branch pushes. Rerun the branch investigation job after adding
+The branch run also compares tenant and landlord maintenance requests for issue #825 using
+seeded demo records. A missing Groq secret or provider rate limit is a warning on QA branch
+pushes. Rerun the branch investigation job after adding
 the secret. Run the issue pilot after activation to verify GitHub intake and reporting.
