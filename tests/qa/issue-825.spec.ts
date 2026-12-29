@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test.skip(process.env.PARCELIS_QA_ISSUE_825 !== "1", "Requires disposable QA demo data");
+test.use({ actionTimeout: 15_000 });
 
 for (const [type, requester] of [
   ["landlord", "Avery Mitchell"],
@@ -28,7 +29,9 @@ for (const [type, requester] of [
     await drawer.getByRole("button", { name: "Plumbing", exact: true }).click();
     await drawer.getByLabel("Description", { exact: false }).fill("Synthetic request for issue #825.");
     await drawer.getByLabel("Requested By Type", { exact: false }).selectOption(type);
-    await drawer.getByLabel("Requested By *", { exact: true }).selectOption({ label: requester });
+    await drawer.locator("select").filter({
+      has: page.locator("option").filter({ hasText: "Select requester" }),
+    }).selectOption({ label: requester });
     await drawer.getByLabel("Priority", { exact: false }).selectOption("urgent");
     await drawer.getByRole("button", { name: "Next", exact: true }).click();
     await expect(drawer.getByRole("heading", { name: "Maintenance images" })).toBeVisible();
