@@ -1,0 +1,139 @@
+name: Merge Approved Pull Requests
+
+on:
+  schedule:
+    - cron: "0 6,18 * * *"
+      timezone: America/Chicago
+
+permissions: {}
+
+concurrency:
+  group: scheduled-pr-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create Parcelis Bot token
+        id: merge-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.ASSIGNMENT_APP_ID }}
+          private-key: ${{ secrets.ASSIGNMENT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Squash merge approved pull requests
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ steps.merge-token.outputs.token }}
+          script: |
+            const repo = context.repo;
+            const base = context.payload.repository.default_branch;
+            const pulls = await github.paginate(github.rest.pulls.list, {
+              ...repo, base, state: "open", sort: "created", direction: "asc", per_page: 100,
+            });
+
+            async function getPullRequest(number) {
+              const { repository: { pullRequest } } = await github.graphql(
+                `query ($owner: String!, $repo: String!, $number: Int!) {
+                  repository(owner: $owner, name: $repo) {
+                    pullRequest(number: $number) {
+                      state isDraft baseRefName reviewDecision mergeStateStatus headRefOid
+                    }
+                  }
+                }`,
+                { ...repo, number },
+              );
+              return pullRequest;
+            }
+
+            for (const { number } of pulls) {
+              let mergedSha;
+              try {
+                let pr = await getPullRequest(number);
+                for (let attempt = 0; attempt < 3 && pr.mergeStateStatus === "UNKNOWN"; attempt++) {
+                  await new Promise((resolve) => setTimeout(resolve, 2000));
+                  pr = await getPullRequest(number);
+                }
+
+                if (
+                  pr.state !== "OPEN" || pr.isDraft || pr.baseRefName !== base ||
+                  pr.reviewDecision !== "APPROVED" || pr.mergeStateStatus !== "CLEAN"
+                ) {
+                  core.info(`Skipped #${number} (${pr.reviewDecision}, ${pr.mergeStateStatus})`);
+                  continue;
+                }
+
+                const { data } = await github.rest.pulls.merge({
+                  ...repo, pull_number: number, sha: pr.headRefOid, merge_method: "squash",
+                });
+                if (!data.merged) throw new Error(data.message);
+                mergedSha = data.sha;
+                core.info(`Merged #${number}`);
+              } catch (error) {
+                core.setFailed(`Could not process #${number}: ${error.message}`);
+                continue;
+              }
+
+              try {
+                const mergedBase = (await getPullRequest(number)).baseRefName;
+                if (mergedBase !== base) {
+                  core.setFailed(
+                    `PR #${number} merged into ${mergedBase}, expected ${base}. Manual recovery required.`,
+                  );
+                  continue;
+                }
+              } catch (error) {
+                core.setFailed(`Could not verify the base of merged PR #${number}: ${error.message}`);
+              }
+
+              const marker = `<!-- parcelis-scheduled-merge:${mergedSha} -->`;
+              const maxCommentAttempts = 3;
+              for (let attempt = 1; attempt <= maxCommentAttempts; attempt++) {
+                try {
+                  await github.rest.issues.createComment({
+                    ...repo,
+                    issue_number: number,
+                    body:
+                      "Parcelis Bot automatically squash-merged this approved PR during the scheduled merge run." +
+                      `\n\n${marker}`,
+                  });
+                  break;
+                } catch (error) {
+                  const status = error.status;
+                  const retryAfter = Number(error.response?.headers?.["retry-after"]);
+                  const transient =
+                    !status || status === 408 || status === 429 || status >= 500 ||
+                    (status === 403 && retryAfter > 0);
+                  if (transient && attempt < maxCommentAttempts) {
+                    const delaySeconds = Math.max(2 * attempt, retryAfter || 0);
+                    await new Promise((resolve) => setTimeout(resolve, delaySeconds * 1000));
+                  }
+                  if (!status) {
+                    try {
+                      const comments = await github.paginate(github.rest.issues.listComments, {
+                        ...repo, issue_number: number, per_page: 100,
+                      });
+                      if (comments.some((comment) => comment.body?.includes(marker))) break;
+                    } catch (lookupError) {
+                      core.setFailed(
+                        `PR #${number} merged successfully, but the confirmation comment could not be verified: ` +
+                        lookupError.message,
+                      );
+                      break;
+                    }
+                  }
+                  if (!transient || attempt === maxCommentAttempts) {
+                    core.setFailed(
+                      `PR #${number} merged successfully, but posting the confirmation comment failed ` +
+                      `after ${attempt} attempt(s): ${error.message}`,
+                    );
+                    break;
+                  }
+                }
+              }
+            }

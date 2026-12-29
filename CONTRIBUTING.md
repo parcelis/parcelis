@@ -59,6 +59,19 @@ BREAKING CHANGE: clients must use the new endpoint name.
 
 Pull requests validate every commit message in CI. If the repository uses squash merging, make the pull-request title follow the same format because it becomes the final commit message.
 
+## Scheduled PR merges
+
+At 6 a.m. and 6 p.m. Central time, GitHub Actions checks open PRs targeting the default branch,
+oldest first. It squash-merges approved PRs that are ready under GitHub's branch rules. Drafts and
+blocked PRs are skipped and reconsidered at the next run. Parcelis Bot comments on each PR
+after a successful scheduled merge.
+
+Scheduled merges reuse the Parcelis Bot credentials used by assignment automation and the
+documentation check (`ASSIGNMENT_APP_ID` and `ASSIGNMENT_APP_PRIVATE_KEY`). Allow squash
+merging and grant the bot Contents write and Pull requests write permissions. Keep the bot off
+branch-rule bypass lists and enforce required reviews and checks on the default branch. The
+app token lets merges trigger the repository's push workflows.
+
 ## Development
 
 Keep changes focused, run the relevant checks, and update user-facing documentation with workflow changes.
