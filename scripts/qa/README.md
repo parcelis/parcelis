@@ -65,7 +65,8 @@ pnpm exec playwright test --config playwright.qa.config.ts
 Use the seeded local admin via SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD when required.
 The replay exits nonzero unless expected behavior passes and reported symptom is absent.
 No regression PR or code fix is opened automatically. Run `node --test scripts/qa/*.test.mjs`
-for plan validation tests. QA branch pushes also probe the configured provider with a synthetic
-report and replay a fixed password reset plan in Playwright. A missing Groq secret or provider
+for plan validation tests. QA branch pushes probe the configured provider with a synthetic
+report and replay both a fixed password reset plan and any validated probe plan in Playwright.
+A missing Groq secret or provider
 rate limit is a warning on QA branch pushes. Rerun the branch investigation job after adding
 the secret. Run the issue pilot after activation to verify GitHub intake and reporting.

@@ -143,7 +143,7 @@ jobs:
           }
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             cat > "$RUNNER_TEMP/qa-issue.json" <<'JSON'
-          {"title":"Synthetic QA probe: login password reset form does not open","body":"Visit /login?mode=reset. Expect the Choose a new password heading. The reported symptom is that Welcome back stays visible."}
+          {"title":"Synthetic QA probe: login password reset form does not open","body":"Visit /login?mode=reset. Expect the \"Choose a new password\" heading. The reported symptom is that the \"Welcome back\" heading stays visible. This is an unauthenticated check and does not submit the form."}
           JSON
             probe_exit=0
             if [[ "$PARCELIS_QA_PROVIDER" == groq && -z "$GROQ_API_KEY" ]]; then
@@ -214,6 +214,8 @@ jobs:
           SEED_ADMIN_EMAIL=qa@example.test SEED_ADMIN_PASSWORD=Parcelis-Local-QA-Only-2026 pnpm db:demo:prepare
       - name: Execute plan
         if: steps.plan.outputs.kind == 'test'
+        env:
+          QA_PROBE: ${{ steps.plan.outputs.probe }}
         run: |
           export SEED_ADMIN_EMAIL=qa@example.test SEED_ADMIN_PASSWORD=Parcelis-Local-QA-Only-2026
           pnpm --filter @parcelis/api dev:fixed > "$RUNNER_TEMP/qa-api.log" 2>&1 &
@@ -228,6 +230,12 @@ jobs:
           curl -fsS --max-time 10 http://localhost:30000/login >/dev/null
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             pnpm exec playwright test --config playwright.qa.config.ts
+            if [[ "$QA_PROBE" == success ]]; then
+              PARCELIS_QA_PLAN="$RUNNER_TEMP/qa-probe-plan.json" \
+                PARCELIS_QA_RESULT="$RUNNER_TEMP/qa-probe-result.json" \
+                PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report-probe \
+                pnpm exec playwright test --config playwright.qa.config.ts --output test-results-probe
+            fi
           else
             pnpm exec playwright test --config playwright.qa.config.ts || true
           fi
@@ -252,10 +260,14 @@ jobs:
           path: |
             ${{ runner.temp }}/qa-plan.json
             ${{ runner.temp }}/qa-result.json
+            ${{ runner.temp }}/qa-probe-plan.json
+            ${{ runner.temp }}/qa-probe-result.json
             ${{ runner.temp }}/qa-api.log
             ${{ runner.temp }}/qa-web.log
             test-results/
             playwright-report/
+            test-results-probe/
+            playwright-report-probe/
           retention-days: 3
           if-no-files-found: ignore
       - name: Clean disposable services
