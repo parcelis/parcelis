@@ -52,6 +52,7 @@ jobs:
             }
 
             for (const { number } of pulls) {
+              let mergedSha;
               try {
                 let pr = await getPullRequest(number);
                 for (let attempt = 0; attempt < 3 && pr.mergeStateStatus === "UNKNOWN"; attempt++) {
@@ -71,7 +72,14 @@ jobs:
                   ...repo, pull_number: number, sha: pr.headRefOid, merge_method: "squash",
                 });
                 if (!data.merged) throw new Error(data.message);
+                mergedSha = data.sha;
                 core.info(`Merged #${number}`);
+              } catch (error) {
+                core.setFailed(`Could not process #${number}: ${error.message}`);
+                continue;
+              }
+
+              try {
                 const mergedBase = (await getPullRequest(number)).baseRefName;
                 if (mergedBase !== base) {
                   core.setFailed(
@@ -80,17 +88,19 @@ jobs:
                   continue;
                 }
               } catch (error) {
-                core.setFailed(`Could not process #${number}: ${error.message}`);
-                continue;
+                core.setFailed(`Could not verify the base of merged PR #${number}: ${error.message}`);
               }
 
+              const marker = `<!-- parcelis-scheduled-merge:${mergedSha} -->`;
               const maxCommentAttempts = 3;
               for (let attempt = 1; attempt <= maxCommentAttempts; attempt++) {
                 try {
                   await github.rest.issues.createComment({
                     ...repo,
                     issue_number: number,
-                    body: "Parcelis Bot automatically squash-merged this approved PR during the scheduled merge run.",
+                    body:
+                      "Parcelis Bot automatically squash-merged this approved PR during the scheduled merge run." +
+                      `\n\n${marker}`,
                   });
                   break;
                 } catch (error) {
@@ -99,6 +109,24 @@ jobs:
                   const transient =
                     !status || status === 408 || status === 429 || status >= 500 ||
                     (status === 403 && retryAfter > 0);
+                  if (transient && attempt < maxCommentAttempts) {
+                    const delaySeconds = Math.max(2 * attempt, retryAfter || 0);
+                    await new Promise((resolve) => setTimeout(resolve, delaySeconds * 1000));
+                  }
+                  if (!status) {
+                    try {
+                      const comments = await github.paginate(github.rest.issues.listComments, {
+                        ...repo, issue_number: number, per_page: 100,
+                      });
+                      if (comments.some((comment) => comment.body?.includes(marker))) break;
+                    } catch (lookupError) {
+                      core.setFailed(
+                        `PR #${number} merged successfully, but the confirmation comment could not be verified: ` +
+                        lookupError.message,
+                      );
+                      break;
+                    }
+                  }
                   if (!transient || attempt === maxCommentAttempts) {
                     core.setFailed(
                       `PR #${number} merged successfully, but posting the confirmation comment failed ` +
@@ -106,9 +134,6 @@ jobs:
                     );
                     break;
                   }
-
-                  const delaySeconds = Math.max(2 * attempt, retryAfter || 0);
-                  await new Promise((resolve) => setTimeout(resolve, delaySeconds * 1000));
                 }
               }
             }
