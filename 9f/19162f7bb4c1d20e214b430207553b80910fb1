@@ -1,0 +1,23 @@
+.github/workflows/automated-qa.yml
+  s_3cd7cae0b8c7d5::t_ec8ec5cd7f5d26 71,76,141-143,145,147-151,161-167,198-199,219-220,264,271
+scripts/qa/README.md
+  s_3cd7cae0b8c7d5::t_ec8ec5cd7f5d26 32-33,66-67
+scripts/qa/generate.mjs
+  s_3cd7cae0b8c7d5::t_ec8ec5cd7f5d26 24,28-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f19162f7bb4c1d20e214b430207553b80910fb1",
+  "prompts": {},
+  "sessions": {
+    "s_3cd7cae0b8c7d5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c08c-8928-7b51-ae5c-9bfb9cb47fd3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
