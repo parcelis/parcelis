@@ -157,7 +157,7 @@ jobs:
               0)
                 if [[ "$(node -p 'require(process.argv[1]).kind' "$RUNNER_TEMP/qa-probe-plan.json")" == test ]]; then
                   echo 'probe=success' >> "$GITHUB_OUTPUT"
-                  echo 'QA inference returned a validated test plan.'
+                  echo '::notice::QA inference returned a validated test plan.'
                 else
                   echo '::warning::QA inference answered but did not return a test plan for the synthetic probe.'
                   echo 'probe=failure' >> "$GITHUB_OUTPUT"
@@ -165,7 +165,10 @@ jobs:
                 ;;
               75) echo '::warning::QA inference was rate limited. The browser smoke uses its fixed plan.' ;;
               78) echo '::warning::GROQ_API_KEY is missing. The browser smoke uses its fixed plan.' ;;
-              *) echo 'probe=failure' >> "$GITHUB_OUTPUT" ;;
+              *)
+                echo '::warning::The QA inference request or plan validation failed.'
+                echo 'probe=failure' >> "$GITHUB_OUTPUT"
+                ;;
             esac
             cat > "$PARCELIS_QA_PLAN" <<'JSON'
           {
@@ -189,6 +192,7 @@ jobs:
         if: steps.plan.outputs.kind == 'test'
       - name: Install application and browser
         if: steps.plan.outputs.kind == 'test'
+        timeout-minutes: 5
         run: |
           cp .env.example .env
           sed -i -E '/^(NEXTAUTH_SECRET|NEXTAUTH_URL|WEB_ORIGIN|SEED_ADMIN_EMAIL|SEED_ADMIN_PASSWORD)=/d' .env

@@ -10,33 +10,19 @@ const choices = (...values) => ({ ...string, enum: values });
 const object = (properties) => ({
   type: "object", properties, required: Object.keys(properties), additionalProperties: false,
 });
-const locatorOptions = (ops, extra = {}) => [
-  object({ op: choices(...ops), by: choices("role"), role: choices(...roles), name: string, ...extra }),
-  object({ op: choices(...ops), by: choices(...locatorKinds), name: string, ...extra }),
-];
+const structuredStep = object({
+  op: choices("goto", ...operations),
+  path: string,
+  by: choices("", "role", ...locatorKinds),
+  role: choices("", ...roles),
+  name: string,
+  value: string,
+});
 export const structuredPlanSchema = object({
-  plan: {
-    anyOf: [
-      object({ kind: choices("needs-info") }),
-      object({
-        kind: choices("test"),
-        authenticated: { type: "boolean" },
-        steps: {
-          type: "array",
-          items: {
-            anyOf: [
-              object({ op: choices("goto"), path: string }),
-              ...locatorOptions(actions.filter((op) => op !== "fill" && op !== "press")),
-              ...locatorOptions(["fill"], { value: string }),
-              ...locatorOptions(["press"], { value: choices(...pressKeys) }),
-            ],
-          },
-        },
-        expected: { anyOf: [...locatorOptions(["visible", "hidden"]), ...locatorOptions(["text"], { value: string })] },
-        observed: { anyOf: [...locatorOptions(["visible"]), ...locatorOptions(["text"], { value: string })] },
-      }),
-    ],
-  },
+  kind: choices("test", "needs-info"),
+  authenticated: { type: "boolean" },
+  steps: { type: "array", items: structuredStep },
+  assertions: { type: "array", items: structuredStep },
 });
 const text = (value, max = 500) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
 const keys = (object, allowed) => object && typeof object === "object" && !Array.isArray(object) && Object.keys(object).every((key) => allowed.includes(key));
