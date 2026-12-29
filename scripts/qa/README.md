@@ -60,5 +60,6 @@ pnpm exec playwright test --config playwright.qa.config.ts
 Use the seeded local admin via SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD when required.
 The replay exits nonzero unless expected behavior passes and reported symptom is absent.
 No regression PR or code fix is opened automatically. Run `node --test scripts/qa/*.test.mjs`
-for plan validation tests. Full end-to-end validation requires the GitHub runner or a local
-Docker-enabled machine, including a successful free model request.
+for plan validation tests. QA branch pushes also probe free inference with a synthetic report
+and replay a fixed password reset plan in Playwright. The browser result is available even
+when inference fails. Run the issue pilot after activation to verify GitHub intake and reporting.

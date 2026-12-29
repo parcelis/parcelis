@@ -87,8 +87,10 @@ jobs:
             core.setOutput("run", "true");
 
   investigate:
-    needs: intake
-    if: needs.intake.outputs.run == 'true'
+    needs: [validate, intake]
+    if: >-
+      ${{ !cancelled() && ((github.event_name == 'push' && needs.validate.result == 'success') ||
+      needs.intake.outputs.run == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -110,21 +112,51 @@ jobs:
           echo "PARCELIS_QA_PLAN=$RUNNER_TEMP/qa-plan.json" >> "$GITHUB_ENV"
           echo "PARCELIS_QA_RESULT=$RUNNER_TEMP/qa-result.json" >> "$GITHUB_ENV"
       - name: Read issue as data
+        if: github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" --jq '{title,body}' > "$RUNNER_TEMP/qa-issue.json"
       - name: Install pinned OpenCode CLI (no provider credentials)
+        id: opencode
+        continue-on-error: ${{ github.event_name == 'push' }}
         run: npm install --global --no-audit --no-fund @opencode/cli@2.6.7
       - name: Generate constrained plan
         id: plan
+        env:
+          OPENCODE_INSTALL: ${{ steps.opencode.outcome }}
         run: |
           mkdir "$RUNNER_TEMP/qa-source"
           git archive HEAD apps packages tests/e2e AGENTS.md playwright.config.ts | tar -x -C "$RUNNER_TEMP/qa-source"
           cp scripts/qa/opencode.json "$RUNNER_TEMP/qa-source/opencode.json"
           # Clean HOME and environment: no GitHub, Actions, or cloud provider tokens.
           mkdir "$RUNNER_TEMP/qa-home"
-          env -i PATH="$PATH" HOME="$RUNNER_TEMP/qa-home" CI=true \
-            node scripts/qa/generate.mjs "$RUNNER_TEMP/qa-issue.json" "$PARCELIS_QA_PLAN" "$RUNNER_TEMP/qa-source"
+          generate() {
+            env -i PATH="$PATH" HOME="$RUNNER_TEMP/qa-home" CI=true \
+              node scripts/qa/generate.mjs "$RUNNER_TEMP/qa-issue.json" "$1" "$RUNNER_TEMP/qa-source"
+          }
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            cat > "$RUNNER_TEMP/qa-issue.json" <<'JSON'
+          {"title":"Synthetic QA probe: password reset form does not open","body":"On /login, click Forgot your password?. Expect the Reset your password heading. The reported symptom is that Welcome back stays visible."}
+          JSON
+            if [[ "$OPENCODE_INSTALL" == success ]] && generate "$RUNNER_TEMP/qa-probe-plan.json"; then
+              echo 'probe=success' >> "$GITHUB_OUTPUT"
+            else
+              echo 'probe=failure' >> "$GITHUB_OUTPUT"
+            fi
+            cat > "$PARCELIS_QA_PLAN" <<'JSON'
+          {
+            "kind": "test", "authenticated": false,
+            "steps": [
+              {"op":"goto","path":"/login"},
+              {"op":"click","by":"role","role":"button","name":"Forgot your password?"}
+            ],
+            "expected":{"op":"visible","by":"role","role":"heading","name":"Reset your password"},
+            "observed":{"op":"visible","by":"role","role":"heading","name":"Welcome back"}
+          }
+          JSON
+          else
+            generate "$PARCELIS_QA_PLAN"
+          fi
           echo "kind=$(node -p 'require(process.env.PARCELIS_QA_PLAN).kind')" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v6
         if: steps.plan.outputs.kind == 'test'
@@ -162,7 +194,11 @@ jobs:
           done
           curl -fsS --max-time 10 http://localhost:40010/api/v1/health >/dev/null
           curl -fsS --max-time 10 http://localhost:30000/login >/dev/null
-          pnpm exec playwright test --config playwright.qa.config.ts || true
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            pnpm exec playwright test --config playwright.qa.config.ts
+          else
+            pnpm exec playwright test --config playwright.qa.config.ts || true
+          fi
       - name: Determine status
         id: result
         if: always()
@@ -180,7 +216,7 @@ jobs:
         if: always() && steps.plan.outputs.kind == 'test'
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: parcelis-qa-issue-${{ needs.intake.outputs.issue }}
+          name: parcelis-qa-${{ needs.intake.outputs.issue || 'smoke' }}
           path: |
             ${{ runner.temp }}/qa-plan.json
             ${{ runner.temp }}/qa-result.json
@@ -193,6 +229,11 @@ jobs:
       - name: Clean disposable services
         if: always() && steps.plan.outputs.kind == 'test'
         run: docker compose -f docker-compose-dev.yml down -v --remove-orphans
+      - name: Report OpenCode probe failure
+        if: always() && steps.plan.outputs.probe == 'failure'
+        run: |
+          echo '::error::Free OpenCode probe failed. Check the install and plan steps for details.'
+          exit 1
 
   report:
     needs: [intake, investigate]
