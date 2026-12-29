@@ -136,7 +136,7 @@ jobs:
           }
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             cat > "$RUNNER_TEMP/qa-issue.json" <<'JSON'
-          {"title":"Synthetic QA probe: password reset form does not open","body":"On /login, click Forgot your password?. Expect the Reset your password heading. The reported symptom is that Welcome back stays visible."}
+          {"title":"Synthetic QA probe: password reset form does not open","body":"Visit /login?mode=reset. Expect the Choose a new password heading. The reported symptom is that Welcome back stays visible."}
           JSON
             if [[ "$OPENCODE_INSTALL" == success ]] && generate "$RUNNER_TEMP/qa-probe-plan.json"; then
               echo 'probe=success' >> "$GITHUB_OUTPUT"
@@ -146,11 +146,8 @@ jobs:
             cat > "$PARCELIS_QA_PLAN" <<'JSON'
           {
             "kind": "test", "authenticated": false,
-            "steps": [
-              {"op":"goto","path":"/login"},
-              {"op":"click","by":"role","role":"button","name":"Forgot your password?"}
-            ],
-            "expected":{"op":"visible","by":"role","role":"heading","name":"Reset your password"},
+            "steps":[{"op":"goto","path":"/login?mode=reset"}],
+            "expected":{"op":"visible","by":"role","role":"heading","name":"Choose a new password"},
             "observed":{"op":"visible","by":"role","role":"heading","name":"Welcome back"}
           }
           JSON
