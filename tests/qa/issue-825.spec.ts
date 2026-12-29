@@ -56,6 +56,6 @@ for (const [type, requester] of [
     });
     expect(status, `maintenance.create status for ${type}`).toBe(200);
     await expect(drawer).toBeHidden();
-    await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: title })).toBeVisible();
   });
 }
