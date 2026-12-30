@@ -4,8 +4,12 @@ export function getPortalLoginDestination(nextPath: string | null) {
   }
 
   const base = "https://parcelis.invalid";
-  const { origin, pathname, search } = new URL(nextPath, base);
-  const isPortalPath = pathname === "/portal" || pathname.startsWith("/portal/");
-  const isLoginPath = pathname === "/portal/login" || pathname.startsWith("/portal/login/");
-  return origin === base && isPortalPath && !isLoginPath ? `${pathname}${search}` : "/portal";
+  try {
+    const { origin, pathname, search } = new URL(nextPath, base);
+    const isPortalPath = pathname === "/portal" || pathname.startsWith("/portal/");
+    const isLoginPath = pathname === "/portal/login" || pathname.startsWith("/portal/login/");
+    return origin === base && isPortalPath && !isLoginPath ? `${pathname}${search}` : "/portal";
+  } catch {
+    return "/portal";
+  }
 }

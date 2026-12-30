@@ -36,12 +36,23 @@ export async function loginWithCredentials(
   consumeLoginIpRateLimit(ip);
   const staffKey = getLoginRateLimitKey(ip, input.email, "staff");
   const tenantKey = getLoginRateLimitKey(ip, input.email, "tenant");
-  if (kind !== "tenant") consumeLoginRateLimit(staffKey);
-  if (kind !== "staff") consumeLoginRateLimit(tenantKey);
+  let limited = false;
+  function canAttempt(key: string) {
+    try {
+      consumeLoginRateLimit(key);
+      return true;
+    } catch (error) {
+      if (kind !== "automatic" || !(error instanceof TRPCError) || error.code !== "TOO_MANY_REQUESTS") throw error;
+      limited = true;
+      return false;
+    }
+  }
+  const tryStaff = kind !== "tenant" && canAttempt(staffKey);
+  const tryTenant = kind !== "staff" && canAttempt(tenantKey);
   const where = { email: input.email };
   const [staff, tenant] = await Promise.all([
-    kind === "tenant" ? null : matchCredentials(prisma.user.findUnique({ where }), input.password),
-    kind === "staff" ? null : matchCredentials(prisma.tenantPortalAccount.findUnique({ where }), input.password),
+    tryStaff ? matchCredentials(prisma.user.findUnique({ where }), input.password) : null,
+    tryTenant ? matchCredentials(prisma.tenantPortalAccount.findUnique({ where }), input.password) : null,
   ]);
   if (staff?.accountStatus === "active" && tenant?.accountStatus === "active") {
     throw new TRPCError({ code: "CONFLICT", message: signInAccountChoiceRequired });
@@ -49,11 +60,12 @@ export async function loginWithCredentials(
   const useTenant = tenant && (!staff || tenant.accountStatus === "active");
   const user = useTenant ? tenant : staff;
   if (!user) {
+    if (limited) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many attempts. Please try again later." });
     throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid email or password." });
   }
   if (user.accountStatus === "pending") {
     const message =
-      useTenant && kind === "automatic"
+      useTenant
         ? "This tenant portal account is pending. Contact your property manager."
         : "Please verify your email before signing in.";
     throw new TRPCError({ code: "UNAUTHORIZED", message });

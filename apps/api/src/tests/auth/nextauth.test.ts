@@ -466,10 +466,41 @@ test("automatic tenant sign-in does not clear staff failures", async () => {
   assert.match(JSON.stringify((await state.signIn()).body), /Too.*many.*attempts/);
 });
 
+test("automatic sign-in continues when only the other account is rate limited", async () => {
+  for (const account of ["staff", "tenant"] as const) {
+    const state = await fixture();
+    const tenantPassword = ["fixture", "tenant", randomUUID()].join("-");
+    state.tenantAccount.email = state.user.email;
+    state.tenantAccount.passwordHash = await hashPassword(tenantPassword);
+    const password = account === "staff" ? credentialPassword : tenantPassword;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const result = await state.signIn({ email: state.user.email, password }, "automatic-credentials");
+      assert.deepEqual(result.body, { url: "http://localhost:30000/" });
+      if (account === "staff") {
+        assert.ok(await readSession(state.prisma, state.sessionRequest()));
+      } else {
+        assert.equal((await (await state.caller()).tenantPortal.overview()).name, state.tenantAccount.name);
+      }
+    }
+    const blocked = account === "staff" ? await state.signInTenant(state.user.email, tenantPassword) : await state.signIn();
+    assert.match(JSON.stringify(blocked.body), /Too.*many.*attempts/);
+  }
+});
+
 test("pending and disabled tenant accounts cannot sign in", async () => {
   const state = await fixture();
   state.tenantAccount.accountStatus = "pending";
-  assert.match(JSON.stringify((await state.signInTenant()).body), /Please.*verify.*email/);
+  const direct = await state.signInTenant();
+  const automatic = await state.signIn(
+    { email: state.tenantAccount.email, password: credentialPassword },
+    "automatic-credentials",
+  );
+  for (const result of [direct, automatic]) {
+    assert.equal(
+      new URL((result.body as { url: string }).url).searchParams.get("error"),
+      "This tenant portal account is pending. Contact your property manager.",
+    );
+  }
   state.tenantAccount.accountStatus = "disabled";
   assert.match(JSON.stringify((await state.signInTenant()).body), /disabled/);
   assert.equal(state.cookies[nextAuthCookieName], undefined);

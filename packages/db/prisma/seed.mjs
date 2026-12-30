@@ -391,11 +391,14 @@ async function main() {
       where: { id: tenant.id, portalAccountId: null },
       data: {
         portalAccount: {
-          create: {
-            email: credentials.data.email,
-            name: `${tenant.firstName} ${tenant.lastName}`,
-            passwordHash,
-            accountStatus: "active",
+          connectOrCreate: {
+            where: { email: credentials.data.email },
+            create: {
+              email: credentials.data.email,
+              name: `${tenant.firstName} ${tenant.lastName}`,
+              passwordHash,
+              accountStatus: "active",
+            },
           },
         },
       },

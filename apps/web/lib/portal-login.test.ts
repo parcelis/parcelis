@@ -13,6 +13,7 @@ test("falls back to the portal home for external, staff, and login destinations"
     "https://other.example/portal",
     "//other.example/portal",
     "/\t/other.example/portal",
+    "/\t/[::1",
     "/properties",
     "/portal/../properties",
     "/portal/%2e%2e/properties",
