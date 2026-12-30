@@ -1,5 +1,6 @@
 import { getToken } from "next-auth/jwt";
 import { NextResponse, type NextRequest } from "next/server";
+import { isDisabledPortalPath } from "./lib/portal-feature-flag";
 
 const organizationCookieName = "parcelis-organization-slug";
 function redirectToLogin(request: NextRequest) {
@@ -31,6 +32,11 @@ async function hasValidSession(request: NextRequest) {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  if (isDisabledPortalPath(pathname, process.env)) {
+    return new NextResponse("Not Found", { status: 404 });
+  }
+  if (pathname === "/portal" || pathname.startsWith("/portal/")) return NextResponse.next();
+
   if (pathname.startsWith("/admin/jobs/") && pathname !== "/admin/jobs/") {
     return NextResponse.next();
   }
@@ -86,6 +92,7 @@ export const config = {
     "/applications/:path*",
     "/admin/jobs/:path*",
     "/o/:path*",
+    "/portal/:path*",
     "/income/:path*",
     "/maintenance/:path*",
     "/properties/:path*",
