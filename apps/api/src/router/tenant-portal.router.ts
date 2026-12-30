@@ -1,8 +1,32 @@
 import type { Prisma } from "@parcelis/db";
-import { acceptTenantPortalInvitationInputSchema, tenantPortalInvitationInputSchema } from "@parcelis/schemas";
+import {
+  acceptTenantPortalInvitationInputSchema,
+  invoiceByIdInputSchema,
+  imageUploadMaxSizeBytes,
+  tenantPortalInvitationInputSchema,
+} from "@parcelis/schemas";
+import { TRPCError } from "@trpc/server";
 import { getInvoiceStatus } from "../invoices/invoice-status";
+import { markRentInvoiceIssued } from "../leases/lease-amendments";
+import { getObjectBuffer } from "../modules/object-storage.config";
 import { acceptTenantPortalInvitation, getTenantPortalInvitationDetails } from "../tenants/portal-invitations";
 import { publicProcedure, router, tenantProcedure } from "./trpc";
+
+function portalTenantWhere(accountId: number) {
+  return {
+    portalAccountId: accountId,
+    accountStatus: "activated" as const,
+    archivedAt: null,
+  } satisfies Prisma.TenantWhereInput;
+}
+
+function resolveInvoiceStatus(
+  invoice: { dueOn: Date; balanceCents: number; status: string },
+  timeZone: string,
+) {
+  if (invoice.status === "void") return "void";
+  return getInvoiceStatus(invoice.dueOn, invoice.balanceCents, timeZone);
+}
 
 export const tenantPortalRouter = router({
   invitationDetails: publicProcedure
@@ -37,6 +61,7 @@ export const tenantPortalRouter = router({
           balanceCents: { gt: 0 },
         },
         select: {
+          id: true,
           invoiceNumber: true,
           balanceCents: true,
           currencyCode: true,
@@ -71,5 +96,116 @@ export const tenantPortalRouter = router({
       payableInvoices,
       leases,
     };
+  }),
+  invoices: tenantProcedure.query(async ({ ctx }) => {
+    const tenant = portalTenantWhere(ctx.tenantSession.accountId);
+    const invoices = await ctx.prisma.invoice.findMany({
+      where: { recipients: { some: { tenant } } },
+      select: {
+        id: true,
+        invoiceNumber: true,
+        leaseId: true,
+        currencyCode: true,
+        dueOn: true,
+        paidOn: true,
+        periodStartsOn: true,
+        periodEndsOn: true,
+        amountCents: true,
+        balanceCents: true,
+        status: true,
+        isSecurityDeposit: true,
+        createdAt: true,
+        organization: { select: { timeZone: true } },
+        property: { select: { id: true, name: true } },
+        lease: { select: { unitId: true, unit: { select: { name: true } } } },
+      },
+      orderBy: [{ dueOn: "desc" }, { invoiceNumber: "desc" }],
+    });
+    return invoices.map(({ organization, lease, ...invoice }) => ({
+      ...invoice,
+      status: resolveInvoiceStatus(invoice, organization.timeZone),
+      timeZone: organization.timeZone,
+      lease: { unitId: lease.unitId, unitLabel: lease.unit?.name ?? "Not set" },
+    }));
+  }),
+  invoiceById: tenantProcedure.input(invoiceByIdInputSchema).query(async ({ ctx, input }) => {
+    const tenant = portalTenantWhere(ctx.tenantSession.accountId);
+    const invoice = await ctx.prisma.invoice.findFirst({
+      where: { id: input.id, recipients: { some: { tenant } } },
+      include: {
+        organization: { select: { timeZone: true } },
+        property: { select: { id: true, name: true } },
+        lease: { select: { startsOn: true, endsOn: true, unit: { select: { name: true } } } },
+        items: { orderBy: { id: "asc" } },
+        tenant: { select: { id: true, firstName: true, lastName: true } },
+        recipients: { include: { tenant: { select: { id: true, firstName: true, lastName: true } } } },
+        payments: {
+          orderBy: { paidOn: "desc" },
+          include: { tenant: { select: { id: true, firstName: true, lastName: true } } },
+        },
+      },
+    });
+    if (!invoice) return null;
+    const { organization, lease, ...rest } = invoice;
+    return {
+      ...rest,
+      status: resolveInvoiceStatus(invoice, organization.timeZone),
+      lease: {
+        startsOn: lease.startsOn,
+        endsOn: lease.endsOn,
+        unitLabel: lease.unit?.name ?? "Not set",
+      },
+    };
+  }),
+  invoicePdf: tenantProcedure.input(invoiceByIdInputSchema).query(async ({ ctx, input }) => {
+    const tenant = portalTenantWhere(ctx.tenantSession.accountId);
+    const invoice = await ctx.prisma.invoice.findFirst({
+      where: { id: input.id, recipients: { some: { tenant } } },
+      include: {
+        organization: {
+          select: {
+            avatarObjectKey: true,
+            addressLine1: true,
+            addressLine2: true,
+            city: true,
+            region: true,
+            postalCode: true,
+            phone: true,
+            timeZone: true,
+          },
+        },
+        property: {
+          select: { name: true, line1: true, line2: true, city: true, region: true, postalCode: true },
+        },
+        tenant: { select: { firstName: true, lastName: true } },
+        lease: { select: { unit: { select: { name: true } } } },
+        items: { orderBy: { id: "asc" } },
+        payments: {
+          where: { reversedAt: null },
+          orderBy: { paidOn: "desc" },
+          include: { tenant: { select: { firstName: true, lastName: true } } },
+        },
+      },
+    });
+    if (!invoice) throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
+
+    const organizationLogo = await getObjectBuffer(invoice.organization.avatarObjectKey, imageUploadMaxSizeBytes);
+    const organization = {
+      addressLine1: invoice.organization.addressLine1,
+      addressLine2: invoice.organization.addressLine2,
+      city: invoice.organization.city,
+      region: invoice.organization.region,
+      postalCode: invoice.organization.postalCode,
+      phone: invoice.organization.phone,
+    };
+    const fileName = `invoice-${String(invoice.invoiceNumber).padStart(7, "0")}.pdf`;
+    const pdfInvoice = {
+      ...invoice,
+      lease: { unitLabel: invoice.lease.unit?.name ?? "Not set" },
+    };
+    const { renderInvoicePdf } = await import("../modules/invoice-pdf");
+    const content = await renderInvoicePdf(pdfInvoice, organizationLogo, organization);
+    await markRentInvoiceIssued(ctx.prisma, invoice);
+    return { contentBase64: content.toString("base64"), fileName };
   }),
 });

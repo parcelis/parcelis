@@ -18,6 +18,7 @@ import {
 } from "@parcelis/ui";
 import { createTRPCProxyClient, httpLink, TRPCClientError } from "@trpc/client";
 import { Coins, Info, ScrollText } from "lucide-react";
+import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { formatDate } from "@/lib/date";
@@ -152,7 +153,9 @@ export default async function PortalDashboardPage() {
                     overview.payableInvoices.map((invoice) => (
                       <TableRow className="border-parcelis-border" key={invoice.invoiceNumber}>
                         <TableCell className="font-medium text-parcelis-charcoal">
-                          {formatInvoiceNumber(invoice.invoiceNumber)}
+                          <Link className="hover:text-parcelis-green" href={`/portal/invoices/${invoice.id}`}>
+                            {formatInvoiceNumber(invoice.invoiceNumber)}
+                          </Link>
                         </TableCell>
                         <TableCell className="text-right font-semibold tabular-nums text-parcelis-charcoal">
                           {formatCurrency(invoice.balanceCents, invoice.currencyCode)}

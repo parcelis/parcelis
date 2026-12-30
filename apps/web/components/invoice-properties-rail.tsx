@@ -6,19 +6,32 @@ import { Building2, ChevronRight, DoorOpen, FileText, ListTree, Search, X } from
 import { formatInvoiceNumber } from "@parcelis/schemas";
 import { Button, Input } from "@parcelis/ui";
 import { getInvoiceLink, getPropertyLink } from "../lib/entity-links";
-import type { apiClient } from "./api-client";
 import { NavigationRail } from "./navigation-rail";
 
-type InvoiceRow = Awaited<ReturnType<typeof apiClient.invoices.list.query>>[number];
+type InvoiceRow = {
+  id: number;
+  invoiceNumber: number;
+  property: { id: number; name: string };
+  lease: { unitLabel: string };
+};
 
 type InvoicePropertiesRailProps = {
   invoiceId: number;
   invoices: InvoiceRow[];
   loading: boolean;
   onRetry?: () => void;
+  getInvoiceHref?: (invoiceId: number) => string;
+  propertyLinks?: boolean;
 };
 
-export function InvoicePropertiesRail({ invoiceId, invoices, loading, onRetry }: InvoicePropertiesRailProps) {
+export function InvoicePropertiesRail({
+  invoiceId,
+  invoices,
+  loading,
+  onRetry,
+  getInvoiceHref = getInvoiceLink,
+  propertyLinks = true,
+}: InvoicePropertiesRailProps) {
   const [search, setSearch] = useState("");
   const [collapsedPropertyIds, setCollapsedPropertyIds] = useState<Set<number>>(new Set());
   const searchInput = useRef<HTMLInputElement>(null);
@@ -111,16 +124,26 @@ export function InvoicePropertiesRail({ invoiceId, invoices, loading, onRetry }:
             return (
               <div aria-label={property.name} key={propertyId} role="group">
                 <div className="flex items-center gap-1 rounded-lg px-1 not-dark:bg-white not-dark:inset-ring not-dark:inset-ring-parcelis-border dark:bg-white/5">
-                  <Link
-                    className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-parcelis-green not-dark:text-parcelis-charcoal not-dark:hover:bg-parcelis-green/10 dark:text-white dark:hover:bg-white/10"
-                    href={getPropertyLink(propertyId)}
-                  >
-                    <Building2
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-parcelis-green not-dark:text-parcelis-green-hover"
-                    />
-                    <span className="min-w-0 wrap-break-word">{property.name}</span>
-                  </Link>
+                  {propertyLinks ? (
+                    <Link
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-parcelis-green not-dark:text-parcelis-charcoal not-dark:hover:bg-parcelis-green/10 dark:text-white dark:hover:bg-white/10"
+                      href={getPropertyLink(propertyId)}
+                    >
+                      <Building2
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-parcelis-green not-dark:text-parcelis-green-hover"
+                      />
+                      <span className="min-w-0 wrap-break-word">{property.name}</span>
+                    </Link>
+                  ) : (
+                    <span className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2.5 text-sm font-semibold not-dark:text-parcelis-charcoal dark:text-white">
+                      <Building2
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-parcelis-green not-dark:text-parcelis-green-hover"
+                      />
+                      <span className="min-w-0 wrap-break-word">{property.name}</span>
+                    </span>
+                  )}
                   {isSearching ? null : (
                     <button
                       aria-expanded={isExpanded}
@@ -152,7 +175,7 @@ export function InvoicePropertiesRail({ invoiceId, invoices, loading, onRetry }:
                             <Link
                               aria-current={invoice.id === invoiceId ? "page" : undefined}
                               className="flex items-center gap-2 rounded-md px-2 py-2 text-xs font-medium tabular-nums focus-visible:outline-2 focus-visible:outline-parcelis-green aria-[current=page]:font-bold not-dark:text-parcelis-gray not-dark:hover:bg-parcelis-green/10 not-dark:aria-[current=page]:bg-parcelis-green/20 not-dark:aria-[current=page]:text-parcelis-charcoal not-dark:aria-[current=page]:shadow-[inset_3px_0_0_var(--parcelis-green)] not-dark:aria-[current=page]:hover:bg-parcelis-green/25 dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-white dark:aria-[current=page]:bg-parcelis-green dark:aria-[current=page]:text-parcelis-charcoal dark:aria-[current=page]:hover:bg-parcelis-green"
-                              href={getInvoiceLink(invoice.id)}
+                              href={getInvoiceHref(invoice.id)}
                               key={invoice.id}
                             >
                               <FileText aria-hidden="true" className="size-3.5 shrink-0 opacity-75" />

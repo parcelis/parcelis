@@ -3,14 +3,17 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeftToLine, ArrowRightToLine, Home } from "lucide-react";
+import { ArrowLeftToLine, ArrowRightToLine, Home, ReceiptText } from "lucide-react";
 import { useShortcut } from "../shortcut-provider";
 import { shortcuts } from "../shortcuts";
 import { ThemeSelector } from "../theme-selector";
 import { Lettermark } from "../brand/lettermark";
 import { Fullmark } from "../brand/fullmark";
 
-const navItems = [{ label: "Overview", href: "/portal", key: "overview", icon: Home }] as const;
+const navItems = [
+  { label: "Overview", href: "/portal", key: "overview", icon: Home },
+  { label: "Payment History", href: "/portal/invoices", key: "invoices", icon: ReceiptText },
+] as const;
 
 type PortalNavKey = (typeof navItems)[number]["key"];
 
