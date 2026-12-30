@@ -104,9 +104,9 @@ export function resetRateLimits() {
   lastSweepAt = 0;
 }
 
-export function getLoginRateLimitKey(ip: string | undefined, email: string) {
+export function getLoginRateLimitKey(ip: string | undefined, email: string, kind: "staff" | "tenant" | "registration") {
   const normalizedEmail = email.trim().toLowerCase();
-  return getRateLimitKey(ip, normalizedEmail);
+  return getRateLimitKey(ip, `login:${kind}:${normalizedEmail}`);
 }
 
 export function getPasswordChangeRateLimitKey(ip: string | undefined, userId: number) {

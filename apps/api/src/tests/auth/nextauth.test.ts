@@ -420,6 +420,52 @@ test("automatic and direct sign-in share the same attempt limit", async () => {
   assert.equal(state.cookies[nextAuthCookieName], undefined);
 });
 
+test("successful sign-ins do not clear the other account's failures", async () => {
+  for (const target of ["staff", "tenant"] as const) {
+    const state = await fixture();
+    state.tenantAccount.email = state.user.email;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const failure = target === "staff"
+        ? await state.signIn({ email: state.user.email, password: "wrong-password-123" })
+        : await state.signInTenant(state.user.email, "wrong-password-123");
+      assert.match(JSON.stringify(failure.body), /Invalid.*email.*password/);
+      const success = target === "staff" ? await state.signInTenant(state.user.email) : await state.signIn();
+      assert.doesNotMatch(JSON.stringify(success.body), /Too.*many.*attempts/);
+    }
+    const blocked = target === "staff" ? await state.signIn() : await state.signInTenant(state.user.email);
+    assert.match(JSON.stringify(blocked.body), /Too.*many.*attempts/);
+  }
+});
+
+test("automatic failures count toward both direct sign-in limits", async () => {
+  const state = await fixture();
+  state.tenantAccount.email = state.user.email;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const result = await state.signIn(
+      { email: state.user.email, password: "wrong-password-123" },
+      "automatic-credentials",
+    );
+    assert.match(JSON.stringify(result.body), /Invalid.*email.*password/);
+  }
+  assert.match(JSON.stringify((await state.signIn()).body), /Too.*many.*attempts/);
+  assert.match(JSON.stringify((await state.signInTenant(state.user.email)).body), /Too.*many.*attempts/);
+});
+
+test("automatic tenant sign-in does not clear staff failures", async () => {
+  const state = await fixture();
+  const tenantPassword = ["fixture", "tenant", randomUUID()].join("-");
+  state.tenantAccount.email = state.user.email;
+  state.tenantAccount.passwordHash = await hashPassword(tenantPassword);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const result = await state.signIn({ email: state.user.email, password: "wrong-password-123" });
+    assert.match(JSON.stringify(result.body), /Invalid.*email.*password/);
+  }
+  const success = await state.signIn({ email: state.user.email, password: tenantPassword }, "automatic-credentials");
+  assert.deepEqual(success.body, { url: "http://localhost:30000/" });
+  assert.equal((await (await state.caller()).tenantPortal.overview()).name, state.tenantAccount.name);
+  assert.match(JSON.stringify((await state.signIn()).body), /Too.*many.*attempts/);
+});
+
 test("pending and disabled tenant accounts cannot sign in", async () => {
   const state = await fixture();
   state.tenantAccount.accountStatus = "pending";

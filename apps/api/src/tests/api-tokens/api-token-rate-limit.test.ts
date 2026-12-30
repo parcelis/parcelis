@@ -19,7 +19,7 @@ test("token creation budgets are separate by user, organization, and sign-in", (
   assert.doesNotThrow(() => consumeApiTokenCreationRateLimit(2, 7));
   assert.doesNotThrow(() => consumeApiTokenCreationRateLimit(1, 8));
 
-  const loginKey = getLoginRateLimitKey(undefined, "owner@example.test");
+  const loginKey = getLoginRateLimitKey(undefined, "owner@example.test", "staff");
   for (let attempt = 0; attempt < 5; attempt++) {
     assert.doesNotThrow(() => consumeLoginRateLimit(loginKey));
   }

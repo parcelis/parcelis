@@ -34,15 +34,16 @@ export async function loginWithCredentials(
 ) {
   const input = authLoginInputSchema.parse(credentials);
   consumeLoginIpRateLimit(ip);
-  const rateLimitKey = getLoginRateLimitKey(ip, input.email);
-  consumeLoginRateLimit(rateLimitKey);
+  const staffKey = getLoginRateLimitKey(ip, input.email, "staff");
+  const tenantKey = getLoginRateLimitKey(ip, input.email, "tenant");
+  if (kind !== "tenant") consumeLoginRateLimit(staffKey);
+  if (kind !== "staff") consumeLoginRateLimit(tenantKey);
   const where = { email: input.email };
   const [staff, tenant] = await Promise.all([
     kind === "tenant" ? null : matchCredentials(prisma.user.findUnique({ where }), input.password),
     kind === "staff" ? null : matchCredentials(prisma.tenantPortalAccount.findUnique({ where }), input.password),
   ]);
   if (staff?.accountStatus === "active" && tenant?.accountStatus === "active") {
-    clearLoginRateLimit(rateLimitKey);
     throw new TRPCError({ code: "CONFLICT", message: signInAccountChoiceRequired });
   }
   const useTenant = tenant && (!staff || tenant.accountStatus === "active");
@@ -61,7 +62,7 @@ export async function loginWithCredentials(
     throw new TRPCError({ code: "UNAUTHORIZED", message: "This account has been disabled." });
   }
 
-  clearLoginRateLimit(rateLimitKey);
+  clearLoginRateLimit(useTenant ? tenantKey : staffKey);
   return {
     id: String(user.id),
     name: user.name,
