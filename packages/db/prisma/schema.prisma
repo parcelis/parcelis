@@ -71,6 +71,12 @@ enum InvoiceStatus {
   void
 }
 
+enum InvoicePaymentReportStatus {
+  pending
+  confirmed
+  rejected
+}
+
 enum MaintenanceTicketStatus {
   new
   in_progress
@@ -249,6 +255,7 @@ model Organization {
   invoices              Invoice[]
   invoiceCharges        InvoiceCharge[]
   invoiceRecipients     InvoiceRecipient[]
+  invoicePaymentReports InvoicePaymentReport[]
   maintenanceTickets    MaintenanceTicket[]
   activityEvents        ActivityEvent[]
   outboxEvents          OutboxEvent[]
@@ -557,6 +564,7 @@ model Tenant {
   invoiceRecipients      InvoiceRecipient[]    @relation("InvoiceRecipient")
   paymentsMade           Invoice[]             @relation("InvoicePaidByTenant")
   invoicePayments        InvoicePayment[]
+  invoicePaymentReports  InvoicePaymentReport[] @relation("InvoicePaymentReportTenant")
   notes                  Note[]
   maintenanceRequests    MaintenanceTicket[]   @relation("MaintenanceRequesterTenant")
   createdAt              DateTime              @default(now())
@@ -843,6 +851,7 @@ model Invoice {
   paymentMethod  String?
   items          InvoiceItem[]
   payments       InvoicePayment[]   @relation("InvoicePaymentInvoice")
+  paymentReports InvoicePaymentReport[] @relation("InvoicePaymentReportInvoice")
   recipients     InvoiceRecipient[]
   notes          Note[]
   lease          Lease              @relation("InvoiceLease", fields: [organizationId, leaseId, propertyId], references: [organizationId, id, propertyId], onDelete: Cascade)
@@ -910,11 +919,41 @@ model InvoicePayment {
   invoice       Invoice  @relation("InvoicePaymentInvoice", fields: [invoiceId], references: [id], onDelete: Restrict)
   recipient     InvoiceRecipient @relation("InvoicePaymentRecipient", fields: [organizationId, invoiceId, tenantId], references: [organizationId, invoiceId, tenantId], onDelete: Restrict)
   tenant        Tenant   @relation(fields: [tenantId], references: [id])
+  paymentReport InvoicePaymentReport? @relation("InvoicePaymentReportPayment")
   createdAt     DateTime @default(now())
 
   @@index([invoiceId, paidOn])
   @@index([tenantId])
   @@index([organizationId])
+}
+
+model InvoicePaymentReport {
+  id              Int                          @id @default(autoincrement())
+  organizationId  Int
+  invoiceId       Int
+  tenantId        Int
+  amountCents     Int
+  paymentMethod   String
+  paidOn          DateTime
+  note            String?
+  status          InvoicePaymentReportStatus   @default(pending)
+  idempotencyKey  String
+  reviewedAt      DateTime?
+  reviewedById    String?
+  reviewedByName  String?
+  rejectionReason String?
+  paymentId       Int?                         @unique
+  invoice         Invoice                      @relation("InvoicePaymentReportInvoice", fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  tenant          Tenant                       @relation("InvoicePaymentReportTenant", fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  payment         InvoicePayment?              @relation("InvoicePaymentReportPayment", fields: [paymentId], references: [id], onDelete: SetNull)
+  organization    Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdAt       DateTime                     @default(now())
+  updatedAt       DateTime                     @updatedAt
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([invoiceId])
+  @@index([tenantId])
+  @@index([organizationId, status])
 }
 
 model MaintenanceTicket {
