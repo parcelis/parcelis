@@ -1,0 +1,24 @@
+apps/web/lib/portal-feature-flag.test.ts
+  s_92416a8e2d057b::t_6fd24eaed1e54e 4,12-20
+  s_92416a8e2d057b::t_745d42083f783b 21
+apps/web/proxy.ts
+  s_92416a8e2d057b::t_6fd24eaed1e54e 3,35-39,95
+apps/web/lib/portal-feature-flag.ts
+  s_92416a8e2d057b::t_6fd24eaed1e54e 1-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d0ef18442b7562b42b3120477a24118ded25a632",
+  "prompts": {},
+  "sessions": {
+    "s_92416a8e2d057b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c564-6eba-7902-bd04-093f1109a195",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
