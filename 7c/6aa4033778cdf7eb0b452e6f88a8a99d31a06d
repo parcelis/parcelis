@@ -1,0 +1,41 @@
+apps/web/app/portal/layout.tsx
+  h_a5ff85794783c2 3-6,9,12-21
+  s_92416a8e2d057b::t_51d61d8a2f0f62 1-2,7-8,10-11
+apps/web/components/portal/portal-sidebar.tsx
+  h_a5ff85794783c2 1-254
+apps/web/app/portal/page.tsx
+  h_a5ff85794783c2 1-12
+turbo.json
+  s_92416a8e2d057b::t_51d61d8a2f0f62 3
+.env.example
+  s_92416a8e2d057b::t_25cfc7ea89410a 71
+apps/web/components/feature-flags.tsx
+  s_92416a8e2d057b::t_51d61d8a2f0f62 6
+apps/web/lib/portal-feature-flag.test.ts
+  s_92416a8e2d057b::t_bd7529a24ac4d2 1-10
+packages/schemas/src/index.ts
+  s_92416a8e2d057b::t_51d61d8a2f0f62 3,6-9
+docker-compose.yml
+  s_92416a8e2d057b::t_51d61d8a2f0f62 123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c6aa4033778cdf7eb0b452e6f88a8a99d31a06d",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_92416a8e2d057b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c564-6eba-7902-bd04-093f1109a195",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
