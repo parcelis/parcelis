@@ -1,6 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalPassThroughEnv": ["FEATURE_FLAG_APPLICATIONS_ENABLED"],
+  "globalPassThroughEnv": ["FEATURE_FLAG_APPLICATIONS_ENABLED", "FEATURE_FLAG_PORTAL_ENABLED"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
