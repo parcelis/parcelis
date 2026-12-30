@@ -126,7 +126,12 @@ test("a seeded tenant can sign in, use mobile navigation, and sign out", async (
   await page.getByLabel("Password", { exact: true }).fill(password!);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Welcome, Maya Ellis" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Linked tenant profiles" })).toBeVisible();
+  const overview = await page.request.get("/trpc/tenantPortal.overview");
+  expect(overview.ok()).toBe(true);
+  const { profiles } = (await overview.json()).result.data as { profiles: { organization: { name: string } }[] };
+  const organizationNames = [...new Set(profiles.map(({ organization }) => organization.name))].join(" · ");
+  expect(organizationNames).not.toBe("");
+  await expect(page.locator("main > header > p")).toHaveText(organizationNames);
 
   const openNavigation = page.getByRole("button", { name: "Open navigation" });
   await openNavigation.click();

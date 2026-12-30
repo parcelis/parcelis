@@ -175,5 +175,110 @@ test(
     });
     await assert.rejects(publicPortal.invitationDetails({ token: expiringToken }), { code: "NOT_FOUND" });
     assert.equal((await prisma.tenant.findUniqueOrThrow({ where: { id: unlinked.id } })).portalAccountId, null);
+
+    await t.test("portal overview shows only the signed-in tenant's payable invoices and leases", async () => {
+      const organizationId = firstOrg.id;
+      const roommate = await profile(organizationId, "roommate@example.test");
+      const otherTenant = await profile(secondOrg.id, "other-tenant@example.test");
+      const property = await prisma.property.create({
+        data: {
+          organizationId,
+          name: "Test Property",
+          line1: "1 Test Street",
+          city: "Test",
+          region: "IL",
+          postalCode: "60000",
+          unitCount: 1,
+        },
+      });
+      const unit = await prisma.unit.create({
+        data: { propertyId: property.id, name: "1A", marketRateCents: 50_000 },
+      });
+      const startsOn = new Date("2026-01-01");
+      const endsOn = new Date("2026-12-31");
+      const lease = await prisma.lease.create({
+        data: {
+          organizationId,
+          propertyId: property.id,
+          unitId: unit.id,
+          startsOn,
+          endsOn,
+          termType: "fixed",
+          status: "active",
+        },
+      });
+      const draft = await prisma.lease.create({ data: { organizationId } });
+      const secondLease = await prisma.lease.create({
+        data: {
+          organizationId: secondOrg.id,
+          startsOn: new Date("2025-12-01"),
+          termType: "month_to_month",
+          status: "active",
+        },
+      });
+      const otherLease = await prisma.lease.create({ data: { organizationId: secondOrg.id, status: "active" } });
+      await prisma.leaseTenant.createMany({
+        data: [
+          { organizationId, leaseId: lease.id, tenantId: firstTenant.id },
+          { organizationId, leaseId: lease.id, tenantId: roommate.id },
+          { organizationId, leaseId: draft.id, tenantId: firstTenant.id },
+          { organizationId: secondOrg.id, leaseId: secondLease.id, tenantId: secondTenant.id },
+          { organizationId: secondOrg.id, leaseId: otherLease.id, tenantId: otherTenant.id },
+        ],
+      });
+
+      const cases = [
+        { status: "overdue", balanceCents: 1000, recipients: [firstTenant.id, roommate.id] },
+        { status: "open", balanceCents: 500, recipients: [firstTenant.id] },
+        { status: "open", balanceCents: 1000, recipients: [roommate.id] },
+        { status: "open", balanceCents: 0, recipients: [firstTenant.id] },
+        { status: "paid", balanceCents: 0, recipients: [firstTenant.id] },
+        { status: "void", balanceCents: 1000, recipients: [firstTenant.id] },
+      ] as const;
+      const invoices = [];
+      for (const [index, invoice] of cases.entries()) {
+        const dueOn = new Date(Date.UTC(index === 0 ? 2099 : 2020, index, 1));
+        invoices.push(
+          await prisma.invoice.create({
+            data: {
+              organizationId,
+              propertyId: property.id,
+              leaseId: lease.id,
+              tenantId: roommate.id,
+              dueOn,
+              periodStartsOn: dueOn,
+              periodEndsOn: dueOn,
+              amountCents: 1000,
+              balanceCents: invoice.balanceCents,
+              currencyCode: index === 1 ? "CAD" : "USD",
+              status: invoice.status,
+              recipients: { create: invoice.recipients.map((tenantId) => ({ tenantId })) },
+            },
+            select: { invoiceNumber: true, dueOn: true, balanceCents: true, currencyCode: true },
+          }),
+        );
+      }
+
+      const overview = await signedInPortal.overview();
+      assert.equal(overview.payableInvoiceCount, 2);
+      assert.deepEqual(overview.payableInvoices, [
+        { ...invoices[1], status: "overdue" },
+        { ...invoices[0], status: "open" },
+      ]);
+      assert.deepEqual(overview.leases, [
+        {
+          id: lease.id,
+          startsOn,
+          endsOn,
+          termType: "fixed",
+        },
+        {
+          id: secondLease.id,
+          startsOn: secondLease.startsOn,
+          endsOn: null,
+          termType: "month_to_month",
+        },
+      ]);
+    });
   },
 );

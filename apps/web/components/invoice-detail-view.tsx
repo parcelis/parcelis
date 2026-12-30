@@ -26,6 +26,7 @@ import { formatInvoiceNumber, formatPaymentMethod } from "@parcelis/schemas";
 import { InvoiceActions } from "./invoice-actions";
 import { LoadingState } from "./loading-state";
 import { InvoicePropertiesRail } from "./invoice-properties-rail";
+import { PortalInvoiceActions } from "./portal/portal-invoice-actions";
 import { formatDate } from "../lib/date";
 import { getPropertyLink } from "../lib/entity-links";
 
@@ -201,27 +202,46 @@ function ReversePaymentButton({ invoiceId, paymentId }: { invoiceId: number; pay
 type InvoiceDetailViewProps = {
   embedded?: boolean;
   invoiceId?: number;
+  mode?: "staff" | "portal";
 };
 
-export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoiceId }: InvoiceDetailViewProps) {
+export function InvoiceDetailView({
+  embedded = false,
+  invoiceId: providedInvoiceId,
+  mode = "staff",
+}: InvoiceDetailViewProps) {
   const params = useParams<{ invoiceId: string }>();
   const invoiceId = providedInvoiceId ?? Number(params.invoiceId);
   const isEmbedded = embedded;
-  const invoiceQuery = useQuery({
+  const isPortal = mode === "portal";
+  const staffInvoiceQuery = useQuery({
     queryKey: ["invoices", "byId", invoiceId],
     queryFn: () => apiClient.invoices.byId.query({ id: invoiceId }),
+    enabled: !isPortal,
   });
-  const invoicesQuery = useQuery({
+  const portalInvoiceQuery = useQuery({
+    queryKey: ["tenant-portal", "invoices", "byId", invoiceId],
+    queryFn: () => apiClient.tenantPortal.invoiceById.query({ id: invoiceId }),
+    enabled: isPortal,
+  });
+  const invoiceQuery = isPortal ? portalInvoiceQuery : staffInvoiceQuery;
+  const staffInvoicesQuery = useQuery({
     queryKey: ["invoices", "list"],
     queryFn: () => apiClient.invoices.list.query({}),
-    enabled: !isEmbedded,
+    enabled: !isEmbedded && !isPortal,
   });
+  const portalInvoicesQuery = useQuery({
+    queryKey: ["tenant-portal", "invoices", "list"],
+    queryFn: () => apiClient.tenantPortal.invoices.query(),
+    enabled: !isEmbedded && isPortal,
+  });
+  const invoicesQuery = isPortal ? portalInvoicesQuery : staffInvoicesQuery;
   const invoice = invoiceQuery.data;
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const activityQuery = useQuery({
     queryKey: ["activityEvents", "list", { subjectType: "invoice", subjectId: invoiceId, limit: 50 }],
     queryFn: () => apiClient.activityEvents.list.query({ subjectType: "invoice", subjectId: invoiceId, limit: 50 }),
-    enabled: isHistoryOpen && invoiceId > 0,
+    enabled: !isPortal && isHistoryOpen && invoiceId > 0,
   });
   const activityEvents = (activityQuery.data ?? []) as InvoiceActivityEvent[];
 
@@ -232,17 +252,17 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
           <header className="parcelis-mobile-nav-header sticky top-0 z-10 flex min-h-16 items-center justify-between gap-2 border-b border-parcelis-border bg-white/90 px-4 backdrop-blur dark:bg-parcelis-slate/90 md:px-8">
             <div className="flex items-center gap-2">
               <Button asChild className="min-w-10 md:min-w-40" variant="secondary">
-                <Link href="/income">
+                <Link href={isPortal ? "/portal/invoices" : "/income"}>
                   <ArrowLeft className="h-4 w-4" />
-                  <span className="sr-only md:not-sr-only">Income</span>
+                  <span className="sr-only md:not-sr-only">{isPortal ? "Invoices" : "Income"}</span>
                 </Link>
               </Button>
             </div>
-            {invoice ? <InvoiceActions invoice={invoice} /> : null}
+            {invoice ? (isPortal ? <PortalInvoiceActions invoice={invoice} /> : <InvoiceActions invoice={invoice} />) : null}
           </header>
         )}
         <div className={isEmbedded ? "p-0" : "parcelis-page-shell max-w-none"}>
-          {isEmbedded && invoice ? (
+          {isEmbedded && invoice && !isPortal ? (
             <div className="flex justify-end border-b border-parcelis-border bg-white p-4 dark:bg-parcelis-slate">
               <InvoiceActions invoice={invoice} />
             </div>
@@ -347,6 +367,8 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                             invoiceId={invoice.id}
                             invoices={invoicesQuery.data ?? []}
                             loading={invoicesQuery.isPending}
+                            getInvoiceHref={isPortal ? (id) => `/portal/invoices/${id}` : undefined}
+                            propertyLinks={!isPortal}
                             onRetry={
                               invoicesQuery.isError && !invoicesQuery.data
                                 ? () => void invoicesQuery.refetch()
@@ -366,12 +388,18 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                             <div className="mt-3 flex items-center gap-3">
                               <UserRound className="h-5 w-5 text-parcelis-green" />
                               {invoice.tenant ? (
-                                <Link
-                                  className="font-semibold text-parcelis-charcoal hover:text-parcelis-green"
-                                  href={`/tenants/${invoice.tenant.id}`}
-                                >
-                                  {invoice.tenant.firstName} {invoice.tenant.lastName}
-                                </Link>
+                                isPortal ? (
+                                  <span className="font-semibold text-parcelis-charcoal">
+                                    {invoice.tenant.firstName} {invoice.tenant.lastName}
+                                  </span>
+                                ) : (
+                                  <Link
+                                    className="font-semibold text-parcelis-charcoal hover:text-parcelis-green"
+                                    href={`/tenants/${invoice.tenant.id}`}
+                                  >
+                                    {invoice.tenant.firstName} {invoice.tenant.lastName}
+                                  </Link>
+                                )
                               ) : (
                                 <span className="font-semibold text-parcelis-charcoal">Restricted</span>
                               )}
@@ -381,12 +409,16 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                             <p className="text-xs font-semibold uppercase tracking-wide text-parcelis-gray">Property</p>
                             <div className="mt-3 flex items-center gap-3">
                               <Building2 className="h-5 w-5 text-parcelis-green" />
-                              <Link
-                                className="font-semibold text-parcelis-charcoal hover:text-parcelis-green"
-                                href={getPropertyLink(invoice.property.id)}
-                              >
-                                {invoice.property.name}
-                              </Link>
+                              {isPortal ? (
+                                <span className="font-semibold text-parcelis-charcoal">{invoice.property.name}</span>
+                              ) : (
+                                <Link
+                                  className="font-semibold text-parcelis-charcoal hover:text-parcelis-green"
+                                  href={getPropertyLink(invoice.property.id)}
+                                >
+                                  {invoice.property.name}
+                                </Link>
+                              )}
                             </div>
                             <p className="mt-2 pl-8 text-sm text-parcelis-gray">Unit {invoice.lease.unitLabel}</p>
                           </div>
@@ -452,7 +484,7 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                                       <th className="pb-2 font-semibold">Paid on</th>
                                       <th className="pb-2 font-semibold">Method</th>
                                       <th className="pb-2 text-right font-semibold">Amount</th>
-                                      <th className="w-10 pb-2" />
+                                      {isPortal ? null : <th className="w-10 pb-2" />}
                                     </tr>
                                   </thead>
                                   <tbody>
@@ -476,11 +508,13 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                                         <td className="py-3 text-right font-semibold text-parcelis-charcoal">
                                           {formatCurrency(payment.amountCents)}
                                         </td>
-                                        <td className="py-2 pl-2 text-right">
-                                          {!payment.reversedAt ? (
-                                            <ReversePaymentButton invoiceId={invoice.id} paymentId={payment.id} />
-                                          ) : null}
-                                        </td>
+                                        {isPortal ? null : (
+                                          <td className="py-2 pl-2 text-right">
+                                            {!payment.reversedAt ? (
+                                              <ReversePaymentButton invoiceId={invoice.id} paymentId={payment.id} />
+                                            ) : null}
+                                          </td>
+                                        )}
                                       </tr>
                                     ))}
                                   </tbody>
@@ -517,6 +551,7 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                         </section>
                       </CardContent>
                     </Card>
+                    {!isPortal ? (
                     <Card>
                       <button
                         aria-expanded={isHistoryOpen}
@@ -572,6 +607,7 @@ export function InvoiceDetailView({ embedded = false, invoiceId: providedInvoice
                         </CardContent>
                       ) : null}
                     </Card>
+                    ) : null}
                   </div>
                 </div>
               );
