@@ -3,9 +3,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isDisabledPortalPath } from "./lib/portal-feature-flag";
 
 const organizationCookieName = "parcelis-organization-slug";
-function redirectToLogin(request: NextRequest) {
-  const loginUrl = new URL("/login", request.url);
-  loginUrl.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+function redirectToLogin(request: NextRequest, loginPath = "/login", defaultDestination?: string) {
+  const loginUrl = new URL(loginPath, request.url);
+  const destination = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+  if (destination !== defaultDestination) loginUrl.searchParams.set("next", destination);
   return NextResponse.redirect(loginUrl);
 }
 
@@ -24,10 +25,10 @@ async function hasOrganizationAccess(request: NextRequest, slug: string) {
   }
 }
 
-async function hasValidSession(request: NextRequest) {
+async function readToken(request: NextRequest) {
   const secret = process.env.NEXTAUTH_SECRET;
-  if (!secret?.trim()) return false;
-  return Boolean(await getToken({ req: request, secret }));
+  if (!secret?.trim()) return null;
+  return getToken({ req: request, secret });
 }
 
 export async function proxy(request: NextRequest) {
@@ -35,12 +36,20 @@ export async function proxy(request: NextRequest) {
   if (isDisabledPortalPath(pathname, process.env)) {
     return NextResponse.rewrite(new URL("/_not-found", request.url));
   }
-  if (pathname === "/portal" || pathname.startsWith("/portal/")) return NextResponse.next();
-
   if (pathname.startsWith("/admin/jobs/") && pathname !== "/admin/jobs/") {
     return NextResponse.next();
   }
-  if (!(await hasValidSession(request))) return redirectToLogin(request);
+  if (/^\/o\/[^/]+\/portal(?:\/|$)/.test(pathname)) {
+    return NextResponse.redirect(new URL("/portal", request.url));
+  }
+  if (pathname === "/portal" || pathname.startsWith("/portal/")) {
+    if (pathname === "/portal/login" || pathname === "/portal/login/") return NextResponse.next();
+    const token = await readToken(request);
+    if (token?.kind === "tenant") return NextResponse.next();
+    return redirectToLogin(request, "/portal/login", "/portal");
+  }
+  const token = await readToken(request);
+  if (!token || (token.kind !== undefined && token.kind !== "staff")) return redirectToLogin(request);
 
   if (request.headers.get("x-parcelis-internal-rewrite") === "1") return NextResponse.next();
 

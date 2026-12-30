@@ -126,7 +126,7 @@ export const authRouter = router({
   })),
 
   register: publicProcedure.input(authRegisterInputSchema).mutation(async ({ ctx, input }) => {
-    const rateLimitKey = getLoginRateLimitKey(ctx.req.ip, input.email);
+    const rateLimitKey = getLoginRateLimitKey(ctx.req.ip, input.email, "registration");
     consumeLoginRateLimit(rateLimitKey);
     consumeRegistrationRateLimit(ctx.req.ip);
     if (!(await getPublicFirstRunSetup(ctx.prisma))) throw firstRunSetupClosedError;

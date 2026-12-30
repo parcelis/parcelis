@@ -5,9 +5,11 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import NextAuth from "next-auth";
 import { decode, encode } from "next-auth/jwt";
 import type { PrismaClient } from "@parcelis/db";
+import { signInAccountChoiceRequired } from "@parcelis/schemas";
 import { createApiToken, hashApiToken, resolveApiToken } from "../../modules/api-tokens";
 import { hashPassword } from "../../modules/auth";
 import { resetRateLimits } from "../../modules/login-rate-limit";
+import { appRouter } from "../../router/app.router";
 import { createContext } from "../../router/context";
 import { createNextAuthOptions } from "../../modules/nextauth";
 import { getNextAuthCookieName } from "./session-cookie";
@@ -34,6 +36,26 @@ async function fixture(requestHeaders: Record<string, string> = {}) {
     defaultOrganizationId: 3,
     passwordChangedAt: null as Date | null,
   };
+  const tenantAccount = {
+    id: user.id,
+    email: fixtureEmail("tenant"),
+    name: "Demo Tenant",
+    passwordHash: user.passwordHash,
+    accountStatus: "active",
+    passwordChangedAt: null as Date | null,
+  };
+  const tenantProfiles = [
+    { id: 1, firstName: "Demo", lastName: "Tenant", organization: { name: "First Portfolio" }, portalAccountId: 7 },
+    { id: 2, firstName: "Demo", lastName: "Tenant", organization: { name: "Second Portfolio" }, portalAccountId: 7 },
+    { id: 3, firstName: "Unlinked", lastName: "Tenant", organization: { name: "Third Portfolio" }, portalAccountId: 8 },
+    { id: 4, firstName: "Archived", lastName: "Tenant", organization: { name: "First Portfolio" }, portalAccountId: 7 },
+    { id: 5, firstName: "Disabled", lastName: "Tenant", organization: { name: "First Portfolio" }, portalAccountId: 7 },
+  ].map((profile) => ({
+    ...profile,
+    email: tenantAccount.email,
+    archivedAt: profile.id === 4 ? new Date() : null,
+    accountStatus: profile.id === 5 ? "disabled" : "activated",
+  }));
   const prisma = {
     apiToken: {
       findUnique: async ({ where }: { where: { tokenHash: string } }) =>
@@ -51,6 +73,27 @@ async function fixture(requestHeaders: Record<string, string> = {}) {
     user: {
       findUnique: async ({ where }: { where: { email?: string; id?: number } }) =>
         where.email === user.email || where.id === user.id ? user : null,
+    },
+    tenantPortalAccount: {
+      findUnique: async ({ where }: { where: { email?: string; id?: number } }) =>
+        where.email === tenantAccount.email || where.id === tenantAccount.id ? tenantAccount : null,
+    },
+    tenant: {
+      findMany: async ({
+        where,
+        select,
+      }: {
+        where: { portalAccountId: number; archivedAt: Date | null; accountStatus: string };
+        select: Record<string, unknown>;
+      }) =>
+        tenantProfiles
+          .filter(
+            (profile) =>
+              profile.portalAccountId === where.portalAccountId &&
+              profile.archivedAt === where.archivedAt &&
+              profile.accountStatus === where.accountStatus,
+          )
+          .map((profile) => Object.fromEntries(Object.entries(profile).filter(([key]) => select[key]))),
     },
     organizationMembership: {
       findFirst: async () => ({ organizationId: 3, role: "owner", organization: { id: 3, slug: "portfolio" } }),
@@ -107,10 +150,14 @@ async function fixture(requestHeaders: Record<string, string> = {}) {
     }
     return { status, body: responseBody, headers };
   }
-  async function signIn(credentials = { email: user.email, password: credentialPassword }) {
+  async function signIn(
+    credentials = { email: user.email, password: credentialPassword },
+    provider = "credentials",
+    callbackUrl = "/",
+  ) {
     const csrf = await request("csrf");
     const { csrfToken } = csrf.body as { csrfToken: string };
-    return request("callback/credentials", "POST", { ...credentials, csrfToken, json: "true", callbackUrl: "/" });
+    return request(`callback/${provider}`, "POST", { ...credentials, csrfToken, json: "true", callbackUrl });
   }
   const sessionRequest = () => ({
     headers: {
@@ -119,7 +166,13 @@ async function fixture(requestHeaders: Record<string, string> = {}) {
         .join("; "),
     },
   });
-  return { prisma, user, cookies, request, signIn, sessionRequest };
+  const signInTenant = (email = tenantAccount.email, password = credentialPassword) =>
+    signIn({ email, password }, "tenant-credentials", "/portal");
+  const caller = async (headers: Record<string, string> = {}) =>
+    appRouter.createCaller(
+      await createContext(prisma)({ req: { headers: { ...sessionRequest().headers, ...headers } } }),
+    );
+  return { prisma, user, tenantAccount, cookies, request, signIn, signInTenant, sessionRequest, caller };
 }
 
 test("NextAuth requires CSRF and authenticates existing Argon2 passwords using JWTs", async () => {
@@ -284,4 +337,194 @@ test("valid organization bearer tokens do not authenticate NextAuth session endp
   assert.deepEqual(response.body, {});
   assert.equal(state.cookies[nextAuthCookieName], undefined);
   assert.equal(await readSession(state.prisma, state.sessionRequest()), null);
+});
+
+test("tenant credentials establish a session scoped to explicitly linked, active tenant profiles", async () => {
+  const state = await fixture();
+  const result = await state.signInTenant(state.tenantAccount.email.toUpperCase());
+  assert.deepEqual(result.body, { url: "http://localhost:30000/portal" });
+  const jwt = await decode({ token: state.cookies[nextAuthCookieName], secret: process.env.NEXTAUTH_SECRET! });
+  assert.equal(jwt?.kind, "tenant");
+  assert.equal(jwt?.sub, String(state.user.id));
+  assert.equal(await readSession(state.prisma, state.sessionRequest()), null);
+  const session = (await state.request("session")).body as { user?: unknown; expires: string };
+  assert.ok(session.expires);
+  assert.equal(session.user, undefined);
+
+  const caller = await state.caller({ "x-parcelis-organization-slug": "third-portfolio" });
+  await assert.rejects(caller.auth.me(), { code: "UNAUTHORIZED" });
+  assert.deepEqual(await caller.tenantPortal.overview(), {
+    name: state.tenantAccount.name,
+    profiles: [
+      { id: 1, firstName: "Demo", lastName: "Tenant", organization: { name: "First Portfolio" } },
+      { id: 2, firstName: "Demo", lastName: "Tenant", organization: { name: "Second Portfolio" } },
+    ],
+  });
+});
+
+test("tenant portal denies anonymous and staff requests and the credentials providers use separate accounts", async () => {
+  const state = await fixture();
+  await assert.rejects((await state.caller()).tenantPortal.overview(), { code: "UNAUTHORIZED" });
+  assert.match(JSON.stringify((await state.signInTenant(state.user.email)).body), /Invalid.*email.*password/);
+  assert.match(
+    JSON.stringify((await state.signIn({ email: state.tenantAccount.email, password: credentialPassword })).body),
+    /Invalid.*email.*password/,
+  );
+  assert.equal(state.cookies[nextAuthCookieName], undefined);
+
+  await state.signIn();
+  await assert.rejects((await state.caller()).tenantPortal.overview(), { code: "UNAUTHORIZED" });
+});
+
+test("automatic sign-in grants only the session for the matching account", async () => {
+  const state = await fixture();
+  const tenantPassword = ["fixture", "tenant", randomUUID()].join("-");
+  state.tenantAccount.email = state.user.email;
+  state.tenantAccount.passwordHash = await hashPassword(tenantPassword);
+
+  await state.signIn({ email: state.user.email, password: credentialPassword }, "automatic-credentials");
+  await assert.rejects((await state.caller()).tenantPortal.overview(), { code: "UNAUTHORIZED" });
+  assert.ok(await readSession(state.prisma, state.sessionRequest()));
+
+  await state.signIn({ email: state.user.email, password: tenantPassword }, "automatic-credentials");
+  assert.equal(await readSession(state.prisma, state.sessionRequest()), null);
+  assert.equal((await (await state.caller()).tenantPortal.overview()).name, state.tenantAccount.name);
+  assert.equal(((await state.request("session")).body as { kind?: string }).kind, "tenant");
+});
+
+test("automatic sign-in requires a choice only when both active accounts verify", async () => {
+  const state = await fixture();
+  state.tenantAccount.email = state.user.email;
+
+  const attempt = await state.signIn(undefined, "automatic-credentials");
+  const { url } = attempt.body as { url: string };
+  assert.equal(new URL(url).searchParams.get("error"), signInAccountChoiceRequired);
+  assert.equal(state.cookies[nextAuthCookieName], undefined);
+
+  state.user.accountStatus = "disabled";
+  await state.signIn(undefined, "automatic-credentials");
+  assert.equal((await (await state.caller()).tenantPortal.overview()).name, state.tenantAccount.name);
+});
+
+test("automatic and direct sign-in share the same attempt limit", async () => {
+  const state = await fixture();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const result = await state.signInTenant(state.tenantAccount.email, "wrong-password-123");
+    assert.match(JSON.stringify(result.body), /Invalid.*email.*password/);
+  }
+  const result = await state.signIn(
+    { email: state.tenantAccount.email, password: credentialPassword },
+    "automatic-credentials",
+  );
+  assert.match(JSON.stringify(result.body), /Too.*many.*attempts/);
+  assert.equal(state.cookies[nextAuthCookieName], undefined);
+});
+
+test("successful sign-ins do not clear the other account's failures", async () => {
+  for (const target of ["staff", "tenant"] as const) {
+    const state = await fixture();
+    state.tenantAccount.email = state.user.email;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const failure = target === "staff"
+        ? await state.signIn({ email: state.user.email, password: "wrong-password-123" })
+        : await state.signInTenant(state.user.email, "wrong-password-123");
+      assert.match(JSON.stringify(failure.body), /Invalid.*email.*password/);
+      const success = target === "staff" ? await state.signInTenant(state.user.email) : await state.signIn();
+      assert.doesNotMatch(JSON.stringify(success.body), /Too.*many.*attempts/);
+    }
+    const blocked = target === "staff" ? await state.signIn() : await state.signInTenant(state.user.email);
+    assert.match(JSON.stringify(blocked.body), /Too.*many.*attempts/);
+  }
+});
+
+test("automatic failures count toward both direct sign-in limits", async () => {
+  const state = await fixture();
+  state.tenantAccount.email = state.user.email;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const result = await state.signIn(
+      { email: state.user.email, password: "wrong-password-123" },
+      "automatic-credentials",
+    );
+    assert.match(JSON.stringify(result.body), /Invalid.*email.*password/);
+  }
+  assert.match(JSON.stringify((await state.signIn()).body), /Too.*many.*attempts/);
+  assert.match(JSON.stringify((await state.signInTenant(state.user.email)).body), /Too.*many.*attempts/);
+});
+
+test("automatic tenant sign-in does not clear staff failures", async () => {
+  const state = await fixture();
+  const tenantPassword = ["fixture", "tenant", randomUUID()].join("-");
+  state.tenantAccount.email = state.user.email;
+  state.tenantAccount.passwordHash = await hashPassword(tenantPassword);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const result = await state.signIn({ email: state.user.email, password: "wrong-password-123" });
+    assert.match(JSON.stringify(result.body), /Invalid.*email.*password/);
+  }
+  const success = await state.signIn({ email: state.user.email, password: tenantPassword }, "automatic-credentials");
+  assert.deepEqual(success.body, { url: "http://localhost:30000/" });
+  assert.equal((await (await state.caller()).tenantPortal.overview()).name, state.tenantAccount.name);
+  assert.match(JSON.stringify((await state.signIn()).body), /Too.*many.*attempts/);
+});
+
+test("automatic sign-in continues when only the other account is rate limited", async () => {
+  for (const account of ["staff", "tenant"] as const) {
+    const state = await fixture();
+    const tenantPassword = ["fixture", "tenant", randomUUID()].join("-");
+    state.tenantAccount.email = state.user.email;
+    state.tenantAccount.passwordHash = await hashPassword(tenantPassword);
+    const password = account === "staff" ? credentialPassword : tenantPassword;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const result = await state.signIn({ email: state.user.email, password }, "automatic-credentials");
+      assert.deepEqual(result.body, { url: "http://localhost:30000/" });
+      if (account === "staff") {
+        assert.ok(await readSession(state.prisma, state.sessionRequest()));
+      } else {
+        assert.equal((await (await state.caller()).tenantPortal.overview()).name, state.tenantAccount.name);
+      }
+    }
+    const blocked = account === "staff" ? await state.signInTenant(state.user.email, tenantPassword) : await state.signIn();
+    assert.match(JSON.stringify(blocked.body), /Too.*many.*attempts/);
+  }
+});
+
+test("pending and disabled tenant accounts cannot sign in", async () => {
+  const state = await fixture();
+  state.tenantAccount.accountStatus = "pending";
+  const direct = await state.signInTenant();
+  const automatic = await state.signIn(
+    { email: state.tenantAccount.email, password: credentialPassword },
+    "automatic-credentials",
+  );
+  for (const result of [direct, automatic]) {
+    assert.equal(
+      new URL((result.body as { url: string }).url).searchParams.get("error"),
+      "This tenant portal account is pending. Contact your property manager.",
+    );
+  }
+  state.tenantAccount.accountStatus = "disabled";
+  assert.match(JSON.stringify((await state.signInTenant()).body), /disabled/);
+  assert.equal(state.cookies[nextAuthCookieName], undefined);
+});
+
+test("password changes and disablement invalidate tenant sessions, and sign-out clears the cookie", async () => {
+  const state = await fixture();
+  await state.signInTenant();
+  state.tenantAccount.passwordChangedAt = new Date();
+  await assert.rejects((await state.caller()).tenantPortal.overview(), { code: "UNAUTHORIZED" });
+
+  await state.signInTenant();
+  assert.equal((await (await state.caller()).tenantPortal.overview()).name, state.tenantAccount.name);
+  state.tenantAccount.accountStatus = "disabled";
+  await assert.rejects((await state.caller()).tenantPortal.overview(), { code: "UNAUTHORIZED" });
+
+  state.tenantAccount.accountStatus = "active";
+  await state.signInTenant();
+  const csrf = await state.request("csrf");
+  await state.request("signout", "POST", {
+    csrfToken: (csrf.body as { csrfToken: string }).csrfToken,
+    json: "true",
+    callbackUrl: "/portal/login",
+  });
+  assert.equal(state.cookies[nextAuthCookieName], undefined);
+  await assert.rejects((await state.caller()).tenantPortal.overview(), { code: "UNAUTHORIZED" });
 });
