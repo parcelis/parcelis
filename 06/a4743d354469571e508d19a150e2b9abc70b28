@@ -1,0 +1,19 @@
+apps/web/proxy.ts
+  s_92416a8e2d057b::t_6df87c00a1945a 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06a4743d354469571e508d19a150e2b9abc70b28",
+  "prompts": {},
+  "sessions": {
+    "s_92416a8e2d057b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c564-6eba-7902-bd04-093f1109a195",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
