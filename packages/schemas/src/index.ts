@@ -1,9 +1,12 @@
 import { z } from "zod";
 
-export type FeatureFlags = { applications: boolean };
+export type FeatureFlags = { applications: boolean; portal: boolean };
 
 export function getFeatureFlags(env: Record<string, string | undefined>): FeatureFlags {
-  return { applications: env.FEATURE_FLAG_APPLICATIONS_ENABLED === "true" };
+  return {
+    applications: env.FEATURE_FLAG_APPLICATIONS_ENABLED === "true",
+    portal: env.FEATURE_FLAG_PORTAL_ENABLED === "true",
+  };
 }
 
 export function isApplicationResource(resource: string) {
