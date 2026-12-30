@@ -1,0 +1,22 @@
+apps/web/lib/portal-invoice-summary.test.ts
+  s_1be47e265ae342::t_3a450bbb28ba85 1-6,12,25-28,33-35
+  s_1be47e265ae342::t_a262a9d60fcf04 7-11,13-24,29-32
+apps/web/lib/portal-invoice-summary.ts
+  s_1be47e265ae342::t_306dc6899399c5 1-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d20f77c35ee58b537ab0932cd49bf09822938594",
+  "prompts": {},
+  "sessions": {
+    "s_1be47e265ae342": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c460-1a18-7a22-8432-5f6750d9de63",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
