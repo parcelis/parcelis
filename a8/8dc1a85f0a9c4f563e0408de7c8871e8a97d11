@@ -1,0 +1,16 @@
+packages/db/prisma/migrations/20261229000000_add_invoice_payment_reports/migration.sql
+  h_a5ff85794783c2 1-52
+packages/db/prisma/schema.prisma
+  h_a5ff85794783c2 74-79,258,567,854,922,930-958
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a88dc1a85f0a9c4f563e0408de7c8871e8a97d11",
+  "prompts": {},
+  "humans": {
+    "h_a5ff85794783c2": {
+      "author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
