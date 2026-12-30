@@ -1,0 +1,29 @@
+apps/api/src/modules/nextauth.ts
+  s_79fa40656510ee::t_6743d898010dbb 37-40,65
+apps/api/src/router/auth.router.ts
+  s_79fa40656510ee::t_6743d898010dbb 129
+apps/api/src/modules/login-rate-limit.ts
+  s_79fa40656510ee::t_6743d898010dbb 107,109
+apps/api/src/tests/api-tokens/api-token-rate-limit.test.ts
+  s_79fa40656510ee::t_6743d898010dbb 22
+apps/api/src/tests/auth/nextauth.test.ts
+  s_79fa40656510ee::t_848be0f85243b0 464-465
+  s_79fa40656510ee::t_fb3870c59b10c7 423-453
+  s_79fa40656510ee::t_3cfeb59bada840 454-463,466-468
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a57c4bb18defc94d6c9acf829b47ca0a95627190",
+  "prompts": {},
+  "sessions": {
+    "s_79fa40656510ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c5aa-920d-7933-b8af-e65395507065",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
