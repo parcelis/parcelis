@@ -1,0 +1,37 @@
+apps/web/components/invoices-overview.tsx
+  s_1be47e265ae342::t_01bfd78a400cfd 596
+  s_1be47e265ae342::t_871efae61fb806 36,102,369-376,397,431,605,614-619,630,636,1145
+  s_1be47e265ae342::t_b22076a5c1445b 621
+  s_1be47e265ae342::t_3e880308add830 602-604,609,620,626,632
+  s_1be47e265ae342::t_a262a9d60fcf04 105-220,476-481,502,520,531,564,607,612,622-623,627-629,633-635,678,712,831,1082-1118
+  s_1be47e265ae342::t_d0217b33ad28e0 1-35,37-101,103-104,221-368,377-396,398-430,432-475,482-501,503-519,521-530,532-563,565-595,597-601,606,608,610-611,613,624-625,631,637-677,679-711,713-830,832-1081,1119-1144,1146
+apps/web/components/portal/portal-sidebar.tsx
+  s_1be47e265ae342::t_294d7bfc368cc3 15
+  s_1be47e265ae342::t_78c1105568775f 13-14
+  s_1be47e265ae342::t_010a56fb52eafe 16
+  s_1be47e265ae342::t_7d98fef6915660 6
+apps/web/components/page-rail.tsx
+  s_1be47e265ae342::t_3e880308add830 12-13,18
+apps/api/src/router/tenant-portal.router.ts
+  s_1be47e265ae342::t_b6b1cfe6380e94 2-8,10-11,15-30,64,100-210
+apps/api/src/tests/tenants/tenant-portal-invoices.router.test.ts
+  s_1be47e265ae342::t_b8522c75d94bb6 1-77
+apps/web/components/invoice-detail-view.tsx
+  s_1be47e265ae342::t_9cd169bcab5785 29,205,208-212,216-217,220,222-228,231-236,238,244,255,257,261,265,370-371,391-402,412-421,487,511-517,554,610
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "516c28cd8d547b49f8d31d669059ba09da9ccf3c",
+  "prompts": {},
+  "sessions": {
+    "s_1be47e265ae342": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c460-1a18-7a22-8432-5f6750d9de63",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
