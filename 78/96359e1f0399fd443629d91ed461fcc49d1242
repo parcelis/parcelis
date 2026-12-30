@@ -1,0 +1,20 @@
+apps/web/components/portal/portal-invoice-actions.tsx
+  s_1be47e265ae342::t_01bfd78a400cfd 5
+  s_1be47e265ae342::t_ba69db32eb88a3 1-4,6-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7896359e1f0399fd443629d91ed461fcc49d1242",
+  "prompts": {},
+  "sessions": {
+    "s_1be47e265ae342": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c460-1a18-7a22-8432-5f6750d9de63",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
