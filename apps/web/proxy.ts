@@ -33,7 +33,7 @@ async function hasValidSession(request: NextRequest) {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (isDisabledPortalPath(pathname, process.env)) {
-    return new NextResponse("Not Found", { status: 404 });
+    return NextResponse.rewrite(new URL("/_not-found", request.url));
   }
   if (pathname === "/portal" || pathname.startsWith("/portal/")) return NextResponse.next();
 
