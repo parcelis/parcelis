@@ -1,0 +1,30 @@
+apps/api/src/modules/nextauth.ts
+  s_79fa40656510ee::t_6d8bfc9549e4e2 39-51,54-55,63
+  s_79fa40656510ee::t_9755a41cd67eb5 68
+apps/api/src/tests/auth/nextauth.test.ts
+  s_79fa40656510ee::t_fc6145cda2c41e 493-496,498-503
+  s_79fa40656510ee::t_1fa72c8498879c 469-489
+  s_79fa40656510ee::t_9755a41cd67eb5 497
+apps/web/lib/portal-login.ts
+  s_79fa40656510ee::t_e3ce277e7cbae1 7-14
+packages/db/prisma/seed.mjs
+  s_79fa40656510ee::t_148968238d00e8 394-401
+apps/web/lib/portal-login.test.ts
+  s_79fa40656510ee::t_e3ce277e7cbae1 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d44370b87c1b55f53d03fd77370f2e1efc1d4991",
+  "prompts": {},
+  "sessions": {
+    "s_79fa40656510ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c5aa-920d-7933-b8af-e65395507065",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
