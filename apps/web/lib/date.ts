@@ -1,5 +1,12 @@
 type DateValue = Date | string;
 
+export function formatDayOfMonth(day: number) {
+  const remainder = day % 100;
+  if (remainder >= 11 && remainder <= 13) return `${day}th`;
+  const suffix = day % 10 === 1 ? "st" : day % 10 === 2 ? "nd" : day % 10 === 3 ? "rd" : "th";
+  return `${day}${suffix}`;
+}
+
 export function formatDateTimeInTimeZone(value: DateValue, timeZone: string) {
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
