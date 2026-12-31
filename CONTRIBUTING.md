@@ -280,8 +280,9 @@ pnpm db:migrate
 Choose one setup path on a new local database.
 
 - **Browser setup** — Run `pnpm dev` and select **Set up Parcelis** on the sign-in page.
-- **Seeded setup** — Set `SEED_ORGANIZATION_NAME`, `SEED_ADMIN_EMAIL`, and a unique
-  `SEED_ADMIN_PASSWORD` of at least 12 characters in `.env`. Run `pnpm db:seed` and then `pnpm dev`.
+- **Seeded setup** — Set `SEED_ORGANIZATION_NAME` and a unique `SEED_ADMIN_PASSWORD` of at least 12
+  characters in `.env`. Development defaults to `admin@parcelis.dev` if `SEED_ADMIN_EMAIL` is empty.
+  Run `pnpm db:seed` and then `pnpm dev`.
 
 Set `NEXTAUTH_URL` in `.env` to the public browser origin (normally `http://localhost` through nginx). When using the web app's port directly, include that port. The web app forwards `/api/auth/*` to the API. NextAuth uses host-only cookies and enables Secure when `NEXTAUTH_URL` is HTTPS; the old `AUTH_COOKIE_DOMAIN`, `AUTH_COOKIE_SECURE`, and `AUTH_DISABLED` overrides are removed. Use the same private, stable `NEXTAUTH_SECRET` in the web and API processes; changing it invalidates NextAuth cookies. NextAuth JWT sessions have a seven-day rolling expiry: checking the session renews it for another seven days. There is no separate server-enforced idle timeout or database session record. Cookies from the previous session implementation require signing in again using existing credentials.
 
@@ -369,7 +370,11 @@ pnpm db:migrate
 pnpm db:generate
 ```
 
-In a real environment, run `pnpm db:seed` only for initial bootstrap or when an update explicitly requires a bootstrap seed-data change. Export the intended database's `DATABASE_URL` and ensure `SEED_DEMO_DATA` is unset or `false` before running the command; the Prisma wrapper falls back to local PostgreSQL if no URL is configured. Note that rerunning `pnpm db:seed` on an existing database updates the bootstrap organization name, resets the administrator's name and role, forces the administrator's membership role to `owner`, and sets the default organization (only the password is preserved). Run `pnpm db:seed:demo` only in local or dedicated demo databases where sample records are wanted.
+In a real environment, run `pnpm db:seed` only for initial bootstrap or when an update explicitly requires a bootstrap seed-data change. Export the intended database's `DATABASE_URL` and ensure `SEED_DEMO_DATA` is unset or `false` before running the command; the Prisma wrapper falls back to local PostgreSQL if no URL is configured. Note that rerunning `pnpm db:seed` on an existing database updates the bootstrap organization name, resets the administrator's name and role, forces the administrator's membership role to `owner`, and sets the default organization (only the password is preserved).
+
+Run `pnpm db:seed:demo` only in local or dedicated demo databases where sample records are wanted. On an
+existing seed-managed installation, the demo seed uses the saved organization name and an existing owner
+account. It can replace sample lease invoices and payments.
 
 #### Useful commands
 

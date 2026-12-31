@@ -9,6 +9,8 @@ import {
 } from "@prisma/client";
 import { getFirstRunSetup, initializeInstallationIdentity } from "./installation.ts";
 
+export const seedOrganizationKey = "parcelis-demo";
+
 export interface SeedProvisioningInput {
   administratorEmail: string;
   administratorPasswordHash: string | null;
@@ -26,8 +28,7 @@ export async function provisionSeedOrganization(
 ): Promise<SeedProvisioningResult> {
   return prisma.$transaction(
     async (tx) => {
-      const organizationSeedKey = "parcelis-demo";
-      const existing = await tx.organization.findUnique({ where: { seedKey: organizationSeedKey } });
+      const existing = await tx.organization.findUnique({ where: { seedKey: seedOrganizationKey } });
       const setup = existing ? null : await getFirstRunSetup(tx);
       if (!existing && (!setup || setup.pendingAdministratorId)) {
         throw new Error(
@@ -36,9 +37,8 @@ export async function provisionSeedOrganization(
       }
 
       const organizationId = existing?.id ?? setup?.organizationId ?? null;
-      const organizationData = { name: input.organizationName, seedKey: organizationSeedKey };
-      const slug =
-        existing && existing.slug !== "default" ? existing.slug : randomBytes(10).toString("hex");
+      const organizationData = { name: input.organizationName, seedKey: seedOrganizationKey };
+      const slug = existing && existing.slug !== "default" ? existing.slug : randomBytes(10).toString("hex");
       const organization =
         organizationId === null
           ? await tx.organization.create({ data: { ...organizationData, slug } })
