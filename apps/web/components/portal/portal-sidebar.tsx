@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeftToLine, ArrowRightToLine, Home, ReceiptText } from "lucide-react";
+import { ArrowLeftToLine, ArrowRightToLine, Home, ReceiptText, ScrollText } from "lucide-react";
 import { useShortcut } from "../shortcut-provider";
 import { shortcuts } from "../shortcuts";
 import { ThemeSelector } from "../theme-selector";
@@ -12,6 +12,7 @@ import { Fullmark } from "../brand/fullmark";
 
 const navItems = [
   { label: "Overview", href: "/portal", key: "overview", icon: Home },
+  { label: "Leases", href: "/portal/leases", key: "leases", icon: ScrollText },
   { label: "Payment History", href: "/portal/invoices", key: "invoices", icon: ReceiptText },
 ] as const;
 

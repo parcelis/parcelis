@@ -78,9 +78,12 @@ export const tenantPortalRouter = router({
         },
         select: {
           id: true,
+          property: { select: { name: true } },
+          unit: { select: { name: true } },
           startsOn: true,
           endsOn: true,
           termType: true,
+          status: true,
         },
         orderBy: [{ startsOn: "desc" }, { id: "desc" }],
       }),

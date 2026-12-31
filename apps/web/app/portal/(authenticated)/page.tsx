@@ -1,4 +1,3 @@
-import type { AppRouter } from "@parcelis/api/router";
 import { formatInvoiceNumber } from "@parcelis/schemas";
 import {
   Badge,
@@ -16,40 +15,16 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@parcelis/ui";
-import { createTRPCProxyClient, httpLink, TRPCClientError } from "@trpc/client";
 import { Coins, Info, ScrollText } from "lucide-react";
 import Link from "next/link";
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { formatDate } from "@/lib/date";
 import { formatCurrency, formatLabel, formatLeaseEndDate } from "@/lib/format";
 import { LocalTimeClock } from "@/components/local-time-clock";
 import { PortalSignOutButton } from "./sign-out-button";
-
-async function loadOverview() {
-  const cookie = (await headers()).get("cookie");
-  if (!cookie) redirect("/portal/login");
-
-  const apiUrl = process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:40010";
-  const client = createTRPCProxyClient<AppRouter>({
-    links: [
-      httpLink({
-        url: `${apiUrl}/trpc`,
-        headers: { cookie },
-        fetch: (url, options) => fetch(url, { ...options, cache: "no-store" }),
-      }),
-    ],
-  });
-  try {
-    return await client.tenantPortal.overview.query();
-  } catch (error) {
-    if (error instanceof TRPCClientError && error.data?.code === "UNAUTHORIZED") redirect("/portal/login");
-    return null;
-  }
-}
+import { getTenantPortalOverview } from "./tenant-details";
 
 export default async function PortalDashboardPage() {
-  const overview = await loadOverview();
+  const overview = await getTenantPortalOverview();
   const organizationNames = [...new Set(overview?.profiles.map(({ organization }) => organization.name))].join(" · ");
   const timeZones = [...new Set(overview?.profiles.map(({ organization }) => organization.timeZone) ?? [])];
   const now = new Date().toISOString();
