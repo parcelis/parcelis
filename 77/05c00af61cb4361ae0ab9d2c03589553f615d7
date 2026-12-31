@@ -1,0 +1,25 @@
+apps/web/app/portal/(authenticated)/page.tsx
+  s_5ea79084f524aa::t_fda94455fd8945 17,20,22,84
+apps/web/app/portal/(authenticated)/tenant-details.ts
+  s_5ea79084f524aa::t_911be4f585b077 27-28
+apps/web/app/portal/(authenticated)/lease-duration-select.tsx
+  s_5ea79084f524aa::t_3be01167d512a4 4,24
+  s_5ea79084f524aa::t_911be4f585b077 8,15
+  s_5ea79084f524aa::t_fda94455fd8945 1-3,5-7,9-14,16-23,25-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7705c00af61cb4361ae0ab9d2c03589553f615d7",
+  "prompts": {},
+  "sessions": {
+    "s_5ea79084f524aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cad1-0cfe-7b52-a46d-9e4112041704",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
