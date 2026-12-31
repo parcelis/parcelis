@@ -2,18 +2,15 @@
 
 import Link from "next/link";
 import { UserRound } from "lucide-react";
-import { Badge, TableCell, TableRow } from "@parcelis/ui";
+import { TableCell, TableRow } from "@parcelis/ui";
+import { LeaseStatusBadge } from "@/components/lease-status-badge";
 import { getLeaseLink, getTenantLink } from "@/lib/entity-links";
 import { formatLeaseEndDate } from "@/lib/format";
 import { LeaseActionsMenu } from "./lease-actions-menu";
-import { formatCurrency, formatDate, formatStatus, leaseStatusBadges, neutralStatusClass } from "./lease-presentation";
+import { formatCurrency, formatDate } from "./lease-presentation";
 import type { LeaseRowProps } from "./types";
 
 export function LeaseRow({ lease, canView, canEdit, canArchive, canDelete, draftKey }: LeaseRowProps) {
-  const statusBadge = Object.hasOwn(leaseStatusBadges, lease.status)
-    ? leaseStatusBadges[lease.status]
-    : { label: formatStatus(lease.status), className: neutralStatusClass, dotClassName: "bg-current" };
-
   return (
     <TableRow className="border-t border-parcelis-border hover:bg-parcelis-porcelain/60">
       <TableCell className="px-5 py-4">
@@ -44,10 +41,7 @@ export function LeaseRow({ lease, canView, canEdit, canArchive, canDelete, draft
         {formatCurrency(lease.monthlyRentCents)}
       </TableCell>
       <TableCell className="px-5 py-4">
-        <Badge className={`h-6 w-fit gap-1.5 whitespace-nowrap ${statusBadge.className}`} variant="secondary">
-          <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusBadge.dotClassName}`} />
-          {statusBadge.label}
-        </Badge>
+        <LeaseStatusBadge status={lease.status} />
       </TableCell>
       <TableCell className="px-5 py-4 text-right">
         <LeaseActionsMenu
