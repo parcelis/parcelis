@@ -1,0 +1,21 @@
+apps/web/app/(authenticated)/leases/new/page.tsx
+  s_5ea79084f524aa::t_519601117d8c70 26
+apps/web/lib/date.ts
+  s_5ea79084f524aa::t_519601117d8c70 3-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "014854b618670029750ef6767b03b0ecc4a46e39",
+  "prompts": {},
+  "sessions": {
+    "s_5ea79084f524aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cad1-0cfe-7b52-a46d-9e4112041704",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
