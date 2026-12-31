@@ -4,7 +4,9 @@ import {
   acceptTenantPortalInvitationInputSchema,
   invoiceByIdInputSchema,
   imageUploadMaxSizeBytes,
+  summarizeInvoiceBalances,
   tenantPortalInvitationInputSchema,
+  type ReceivableInvoice,
 } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { getInvoiceStatus } from "../invoices/invoice-status";
@@ -24,6 +26,20 @@ function portalTenantWhere(accountId: number) {
 function resolveInvoiceStatus(invoice: { dueOn: Date; balanceCents: number; status: string }, timeZone: string) {
   if (invoice.status === "void") return "void";
   return getInvoiceStatus(invoice.dueOn, invoice.balanceCents, timeZone);
+}
+
+function summarizeLeasePayments(invoices: (ReceivableInvoice & { currencyCode: string })[], today: string) {
+  const byCurrency = new Map<string, ReceivableInvoice[]>();
+  for (const invoice of invoices) {
+    const group = byCurrency.get(invoice.currencyCode) ?? [];
+    group.push(invoice);
+    byCurrency.set(invoice.currencyCode, group);
+  }
+
+  return Array.from(byCurrency, ([currencyCode, group]) => {
+    const { recordedPaymentCents, overdueCents, outstandingCents } = summarizeInvoiceBalances(group, today);
+    return { currencyCode, paidCents: recordedPaymentCents, overdueCents, outstandingCents };
+  });
 }
 
 export const tenantPortalRouter = router({
@@ -103,6 +119,20 @@ export const tenantPortalRouter = router({
             },
             orderBy: { tenantId: "asc" },
           },
+          invoices: {
+            where: {
+              status: { not: "void" },
+              recipients: { some: { tenant } },
+            },
+            select: {
+              amountCents: true,
+              balanceCents: true,
+              currencyCode: true,
+              dueOn: true,
+              status: true,
+              isSecurityDeposit: true,
+            },
+          },
         },
         orderBy: [{ startsOn: "desc" }, { id: "desc" }],
       }),
@@ -117,7 +147,7 @@ export const tenantPortalRouter = router({
       payableInvoiceCount: payableInvoices.length,
       payableInvoices,
       leases: await Promise.all(
-        leases.map(async ({ organization, property, tenants, ...lease }) => {
+        leases.map(async ({ invoices, organization, property, tenants, ...lease }) => {
           const today = getCalendarDate(new Date(), organization.timeZone);
           const sharesCurrentLease = lease.status === "active" || lease.status === "notice";
           const rosterDate = new Date(`${today}T00:00:00.000Z`);
@@ -145,6 +175,10 @@ export const tenantPortalRouter = router({
             property: propertyDetails,
             coTenants,
             currencyCode,
+            paymentTotals: summarizeLeasePayments(invoices, today),
+            depositCollectedCents: invoices
+              .filter((invoice) => invoice.isSecurityDeposit && invoice.currencyCode === currencyCode)
+              .reduce((total, invoice) => total + Math.max(0, invoice.amountCents - invoice.balanceCents), 0),
           };
         }),
       ),
