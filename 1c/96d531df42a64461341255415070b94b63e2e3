@@ -1,0 +1,30 @@
+apps/web/app/portal/(authenticated)/leases/page.tsx
+  s_5ea79084f524aa::t_786e1283774542 8
+  s_5ea79084f524aa::t_0608dcef59d01b 1-4,6-7,9-64
+  s_5ea79084f524aa::t_cc6054c0927a49 5
+apps/api/src/router/tenant-portal.router.ts
+  s_5ea79084f524aa::t_0608dcef59d01b 81-82,86
+apps/web/components/portal/portal-sidebar.tsx
+  s_5ea79084f524aa::t_0608dcef59d01b 6,15
+apps/web/app/portal/(authenticated)/page.tsx
+  s_5ea79084f524aa::t_cc6054c0927a49 24
+  s_5ea79084f524aa::t_786e1283774542 27
+apps/web/app/portal/(authenticated)/tenant-details.ts
+  s_5ea79084f524aa::t_cc6054c0927a49 1-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1c96d531df42a64461341255415070b94b63e2e3",
+  "prompts": {},
+  "sessions": {
+    "s_5ea79084f524aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cad1-0cfe-7b52-a46d-9e4112041704",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
