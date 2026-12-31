@@ -23,6 +23,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { formatDayOfMonth } from "@/lib/date";
 import {
   Alert,
   AlertDescription,
@@ -258,13 +259,6 @@ function formatDateLabel(date: Date) {
 
 function formatCalendarDateLabel(value: string) {
   return formatDateLabel(parseDateInput(value) ?? new Date(value));
-}
-
-function formatDayOfMonth(day: number) {
-  const remainder = day % 100;
-  if (remainder >= 11 && remainder <= 13) return `${day}th`;
-  const suffix = day % 10 === 1 ? "st" : day % 10 === 2 ? "nd" : day % 10 === 3 ? "rd" : "th";
-  return `${day}${suffix}`;
 }
 
 function formatPercentage(cents: number, totalCents: number | null) {

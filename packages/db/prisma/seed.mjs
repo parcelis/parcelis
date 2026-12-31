@@ -1,11 +1,16 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { authLoginInputSchema, getBillingCalendarDate, planLeaseRentCharges } from "@parcelis/schemas";
-import { createLeaseRentInvoices } from "../src/lease-rent-invoices.ts";
+import {
+  authLoginInputSchema,
+  getBillingCalendarDate,
+  planLeaseDeposits,
+  planLeaseRentCharges,
+} from "@parcelis/schemas";
+import { createLeaseDepositInvoices, createLeaseRentInvoices } from "../src/lease-rent-invoices.ts";
 import * as argon2 from "argon2";
 import { seedApiTokens } from "./seed-api-tokens.mjs";
 import { seedOrganizationBootstrapData } from "../src/organization-bootstrap.ts";
-import { provisionSeedOrganization } from "../src/seed-provisioning.ts";
+import { provisionSeedOrganization, seedOrganizationKey } from "../src/seed-provisioning.ts";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
@@ -220,13 +225,43 @@ async function upsertLease(organizationId, rentChargeId, data) {
     });
     if (rentSchedule) {
       await seedRentSchedule(tx, { ...rentSchedule, lease, tenantId: tenantIds[0] });
+      if (leaseData.depositTerms?.length) {
+        await seedDepositInvoices(tx, { ...rentSchedule, lease, tenantIds });
+      }
     } else if (lease.rentGeneratedThrough !== null) {
       await tx.lease.update({ where: { id: lease.id }, data: { rentGeneratedThrough: null } });
     }
   });
 }
 
-async function seedRentSchedule(tx, { lease, charge, tenantId, currencyCode, today, receipts }) {
+async function recordSeedInvoiceReceipt(tx, invoice, tenantId, receipt) {
+  const paidOn = new Date(receipt.date);
+  const amountCents = Math.min(receipt.amountCents, invoice.amountCents);
+  const balanceCents = invoice.amountCents - amountCents;
+  await tx.invoice.update({
+    where: { id: invoice.id },
+    data: {
+      balanceCents,
+      ...(balanceCents === 0 && {
+        status: "paid",
+        paidOn,
+        paidByTenantId: tenantId,
+        paymentMethod: receipt.method,
+      }),
+      payments: {
+        create: {
+          organizationId: invoice.organizationId,
+          tenantId,
+          amountCents,
+          paidOn,
+          paymentMethod: receipt.method,
+        },
+      },
+    },
+  });
+}
+
+async function seedRentSchedule(tx, { lease, charge, tenantId, currencyCode, today, receipts = {}, paid = false }) {
   const charges = planLeaseRentCharges({
     startsOn: lease.startsOn.toISOString().slice(0, 10),
     endsOn: lease.endsOn.toISOString().slice(0, 10),
@@ -250,32 +285,11 @@ async function seedRentSchedule(tx, { lease, charge, tenantId, currencyCode, tod
   });
 
   for (const invoice of invoices) {
-    const receipt = receipts[invoice.periodStartsOn.toISOString().slice(0, 10)];
+    const receipt = paid
+      ? { amountCents: invoice.amountCents, method: "check", date: invoice.dueOn.toISOString().slice(0, 10) }
+      : receipts[invoice.periodStartsOn.toISOString().slice(0, 10)];
     if (!receipt || receipt.date > today) continue;
-    const paidOn = new Date(receipt.date);
-    const amountCents = Math.min(receipt.amountCents, invoice.amountCents);
-    const balanceCents = invoice.amountCents - amountCents;
-    await tx.invoice.update({
-      where: { id: invoice.id },
-      data: {
-        balanceCents,
-        ...(balanceCents === 0 && {
-          status: "paid",
-          paidOn,
-          paidByTenantId: tenantId,
-          paymentMethod: receipt.method,
-        }),
-        payments: {
-          create: {
-            organizationId: lease.organizationId,
-            tenantId,
-            amountCents,
-            paidOn,
-            paymentMethod: receipt.method,
-          },
-        },
-      },
-    });
+    await recordSeedInvoiceReceipt(tx, invoice, tenantId, receipt);
   }
 
   await tx.lease.update({
@@ -284,13 +298,35 @@ async function seedRentSchedule(tx, { lease, charge, tenantId, currencyCode, tod
   });
 }
 
-async function main() {
-  const seedDemoData = process.argv.includes("--demo") || process.env.SEED_DEMO_DATA === "true";
-  const administratorEmail = process.env.SEED_ADMIN_EMAIL?.trim();
+async function seedDepositInvoices(tx, { lease, tenantIds, currencyCode, today }) {
+  const charges = planLeaseDeposits({ ...lease, tenantIds, tenantAllocations: [] }, today);
+  const invoices = await createLeaseDepositInvoices(tx, {
+    organizationId: lease.organizationId,
+    leaseId: lease.id,
+    propertyId: lease.propertyId,
+    currencyCode,
+    billingRevision: 1,
+    today,
+    charges,
+  });
+
+  for (const [index, invoice] of invoices.entries()) {
+    const payment = charges[index].payment;
+    if (!payment) continue;
+    await recordSeedInvoiceReceipt(tx, invoice, payment.paidByTenantId, {
+      amountCents: payment.amountCents,
+      date: payment.paidOn,
+      method: payment.paymentMethod,
+    });
+  }
+}
+
+async function provisionBootstrap(environment) {
+  const administratorEmail =
+    process.env.SEED_ADMIN_EMAIL?.trim() || (environment === "development" ? "admin@parcelis.dev" : undefined);
   if (!administratorEmail) {
     throw new Error("SEED_ADMIN_EMAIL must be set to the bootstrap administrator email.");
   }
-  const environment = process.env.ENVIRONMENT?.trim() || process.env.NODE_ENV;
   if (administratorEmail.toLowerCase() === "admin@parcelis.dev" && environment !== "development") {
     throw new Error("SEED_ADMIN_EMAIL may use admin@parcelis.dev only in the development environment.");
   }
@@ -313,12 +349,32 @@ async function main() {
     administratorPasswordHash = await hashSeedPassword(administratorPassword);
   }
 
-  const { organization, seededAdministrator } = await provisionSeedOrganization(prisma, {
+  return provisionSeedOrganization(prisma, {
     administratorEmail,
     administratorPasswordHash,
     organizationName,
   });
+}
 
+async function main() {
+  const seedDemoData = process.argv.includes("--demo") || process.env.SEED_DEMO_DATA === "true";
+  const environment = process.env.ENVIRONMENT?.trim() || process.env.NODE_ENV;
+  const existingOrganization = seedDemoData
+    ? await prisma.organization.findUnique({ where: { seedKey: seedOrganizationKey } })
+    : null;
+  const { organization, seededAdministrator } = existingOrganization
+    ? {
+        organization: existingOrganization,
+        seededAdministrator: await prisma.user.findFirstOrThrow({
+          where: {
+            role: "administrator",
+            organizationMemberships: { some: { organizationId: existingOrganization.id, role: "owner" } },
+          },
+          orderBy: { id: "asc" },
+          select: { id: true, name: true },
+        }),
+      }
+    : await provisionBootstrap(environment);
   const { defaultInvoiceCharge, applicationStatusByLabel } = await seedOrganizationBootstrapData(
     prisma,
     organization.id,
@@ -359,7 +415,7 @@ async function main() {
 
   await Promise.all([
     seedRequiredUnits(hawthorne, ["4B", "8A", "11D"]),
-    seedRequiredUnits(mariner, ["2A", "5C"]),
+    seedRequiredUnits(mariner, ["2A", "5C", "3B"]),
     seedRequiredUnits(juniper, ["7C"]),
   ]);
 
@@ -527,6 +583,7 @@ async function main() {
   const activeLeaseEnd = (date) => new Date(Math.max(new Date(date).getTime(), nextMonthEnd.getTime()));
 
   const rentScheduleOptions = { charge: defaultInvoiceCharge, currencyCode: organization.currencyCode, today };
+  const historicalDepositCents = 150000;
   await Promise.all([
     upsertLease(organization.id, defaultInvoiceCharge.id, {
       propertyId: hawthorne.id,
@@ -540,6 +597,31 @@ async function main() {
         ...rentScheduleOptions,
         receipts: { "2026-07-01": { amountCents: 184500, method: "other", date: "2026-07-01" } },
       },
+    }),
+    upsertLease(organization.id, defaultInvoiceCharge.id, {
+      propertyId: mariner.id,
+      tenantIds: [tenant.id],
+      unitId: getUnitId(mariner.id, "3B"),
+      currencyCode: organization.currencyCode,
+      monthlyRentCents: 167500,
+      rentDueDay: 5,
+      startsOn: new Date("2025-08-01"),
+      endsOn: new Date("2026-01-31"),
+      status: "ended",
+      securityDepositCents: historicalDepositCents,
+      depositTerms: [
+        {
+          tenantId: null,
+          dueOn: "2025-08-01",
+          payment: {
+            paidByTenantId: tenant.id,
+            amountCents: historicalDepositCents,
+            paidOn: "2025-08-01",
+            paymentMethod: "check",
+          },
+        },
+      ],
+      rentSchedule: { ...rentScheduleOptions, paid: true },
     }),
     upsertLease(organization.id, defaultInvoiceCharge.id, {
       propertyId: hawthorne.id,
@@ -602,7 +684,7 @@ async function main() {
 
   await Promise.all([
     seedUnitsForProperty(hawthorne, ["4B", "8A", "11D"]),
-    seedUnitsForProperty(mariner, ["2A", "5C"]),
+    seedUnitsForProperty(mariner, ["2A", "5C", "3B"]),
     seedUnitsForProperty(juniper, ["7C"]),
   ]);
 

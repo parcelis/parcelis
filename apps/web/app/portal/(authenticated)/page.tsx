@@ -1,10 +1,8 @@
-import type { AppRouter } from "@parcelis/api/router";
 import { formatInvoiceNumber } from "@parcelis/schemas";
 import {
   Badge,
   Button,
   Card,
-  Select,
   Table,
   TableBody,
   TableCell,
@@ -16,40 +14,17 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@parcelis/ui";
-import { createTRPCProxyClient, httpLink, TRPCClientError } from "@trpc/client";
-import { Coins, Info, ScrollText } from "lucide-react";
+import { Coins, Info } from "lucide-react";
 import Link from "next/link";
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { formatDate } from "@/lib/date";
-import { formatCurrency, formatLabel, formatLeaseEndDate } from "@/lib/format";
+import { formatCurrency, formatLabel } from "@/lib/format";
 import { LocalTimeClock } from "@/components/local-time-clock";
+import { LeaseDurationSelect } from "./lease-duration-select";
 import { PortalSignOutButton } from "./sign-out-button";
-
-async function loadOverview() {
-  const cookie = (await headers()).get("cookie");
-  if (!cookie) redirect("/portal/login");
-
-  const apiUrl = process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:40010";
-  const client = createTRPCProxyClient<AppRouter>({
-    links: [
-      httpLink({
-        url: `${apiUrl}/trpc`,
-        headers: { cookie },
-        fetch: (url, options) => fetch(url, { ...options, cache: "no-store" }),
-      }),
-    ],
-  });
-  try {
-    return await client.tenantPortal.overview.query();
-  } catch (error) {
-    if (error instanceof TRPCClientError && error.data?.code === "UNAUTHORIZED") redirect("/portal/login");
-    return null;
-  }
-}
+import { getTenantPortalOverview } from "./tenant-details";
 
 export default async function PortalDashboardPage() {
-  const overview = await loadOverview();
+  const overview = await getTenantPortalOverview();
   const organizationNames = [...new Set(overview?.profiles.map(({ organization }) => organization.name))].join(" · ");
   const timeZones = [...new Set(overview?.profiles.map(({ organization }) => organization.timeZone) ?? [])];
   const now = new Date().toISOString();
@@ -106,35 +81,7 @@ export default async function PortalDashboardPage() {
                   </div>
                 )}
               </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-                <label
-                  className="flex items-center gap-2 text-sm font-semibold uppercase text-parcelis-gray"
-                  htmlFor="portal-lease-duration"
-                >
-                  <ScrollText aria-hidden="true" className="size-5 shrink-0 text-parcelis-green" />
-                  Lease Duration
-                </label>
-                <Select
-                  className="min-w-48"
-                  defaultValue={overview.leases[0]?.id.toString() ?? ""}
-                  disabled={!overview.leases.length}
-                  id="portal-lease-duration"
-                >
-                  {overview.leases.length ? (
-                    overview.leases.map((lease) => (
-                      <option key={lease.id} value={lease.id}>
-                        {lease.startsOn ? formatDate(lease.startsOn) : "Start date not set"}
-                        {" – "}
-                        {lease.termType === "month_to_month" && !lease.endsOn
-                          ? "MtM"
-                          : formatLeaseEndDate(lease.endsOn, lease.termType)}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">No leases</option>
-                  )}
-                </Select>
-              </div>
+              <LeaseDurationSelect leases={overview.leases} />
             </Card>
             <Card className="min-w-0 overflow-hidden">
               <Table aria-label="Payable invoices" className="whitespace-nowrap" wrapperClassName="max-h-80">
