@@ -32,7 +32,7 @@ export function ParcelisLogo({
 
   return (
     <div className={cn("flex items-center gap-3", className)} aria-label="Parcelis">
-      <div className="grid h-10 w-10 overflow-hidden rounded-md bg-parcelis-charcoal text-parcelis-green shadow-sm">
+      <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-md bg-parcelis-charcoal text-parcelis-green shadow-sm">
         {imageSrc && !hasImageError ? (
           <img
             alt=""
@@ -43,7 +43,7 @@ export function ParcelisLogo({
             width={80}
           />
         ) : (
-          <span className="grid place-items-center font-serif text-xl font-bold tracking-normal">P</span>
+          <span className="font-serif text-xl font-bold tracking-normal">P</span>
         )}
       </div>
       {!markOnly ? (
