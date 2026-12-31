@@ -1,4 +1,5 @@
 import type { Prisma } from "@parcelis/db";
+import { getCalendarDate } from "@parcelis/jobs";
 import {
   acceptTenantPortalInvitationInputSchema,
   invoiceByIdInputSchema,
@@ -7,8 +8,8 @@ import {
 } from "@parcelis/schemas";
 import { TRPCError } from "@trpc/server";
 import { getInvoiceStatus } from "../invoices/invoice-status";
-import { markRentInvoiceIssued } from "../leases/lease-amendments";
-import { getObjectBuffer } from "../modules/object-storage.config";
+import { isOnLeaseRoster, leaseRosterPeriodSelect, markRentInvoiceIssued } from "../leases/lease-amendments";
+import { createPropertyImageDownloadUrl, getObjectBuffer } from "../modules/object-storage.config";
 import { acceptTenantPortalInvitation, getTenantPortalInvitationDetails } from "../tenants/portal-invitations";
 import { publicProcedure, router, tenantProcedure } from "./trpc";
 
@@ -20,10 +21,7 @@ function portalTenantWhere(accountId: number) {
   } satisfies Prisma.TenantWhereInput;
 }
 
-function resolveInvoiceStatus(
-  invoice: { dueOn: Date; balanceCents: number; status: string },
-  timeZone: string,
-) {
+function resolveInvoiceStatus(invoice: { dueOn: Date; balanceCents: number; status: string }, timeZone: string) {
   if (invoice.status === "void") return "void";
   return getInvoiceStatus(invoice.dueOn, invoice.balanceCents, timeZone);
 }
@@ -38,11 +36,7 @@ export const tenantPortalRouter = router({
     .input(acceptTenantPortalInvitationInputSchema)
     .mutation(({ ctx, input }) => acceptTenantPortalInvitation(ctx.prisma, input, ctx.tenantSession?.accountId)),
   overview: tenantProcedure.query(async ({ ctx }) => {
-    const tenant: Prisma.TenantWhereInput = {
-      portalAccountId: ctx.tenantSession.accountId,
-      accountStatus: "activated",
-      archivedAt: null,
-    };
+    const tenant = portalTenantWhere(ctx.tenantSession.accountId);
     const [profiles, invoices, leases] = await Promise.all([
       ctx.prisma.tenant.findMany({
         where: tenant,
@@ -78,12 +72,37 @@ export const tenantPortalRouter = router({
         },
         select: {
           id: true,
-          property: { select: { name: true } },
+          property: {
+            select: {
+              name: true,
+              line1: true,
+              line2: true,
+              city: true,
+              region: true,
+              postalCode: true,
+              imageObjectKey: true,
+              contactName: true,
+              contactEmail: true,
+              contactPhone: true,
+            },
+          },
           unit: { select: { name: true } },
           startsOn: true,
           endsOn: true,
           termType: true,
           status: true,
+          monthlyRentCents: true,
+          rentDueDay: true,
+          currencyCode: true,
+          organization: { select: { currencyCode: true, timeZone: true } },
+          tenants: {
+            where: { tenant: { archivedAt: null } },
+            select: {
+              ...leaseRosterPeriodSelect,
+              tenant: { select: { firstName: true, lastName: true, portalAccountId: true } },
+            },
+            orderBy: { tenantId: "asc" },
+          },
         },
         orderBy: [{ startsOn: "desc" }, { id: "desc" }],
       }),
@@ -97,7 +116,38 @@ export const tenantPortalRouter = router({
       profiles,
       payableInvoiceCount: payableInvoices.length,
       payableInvoices,
-      leases,
+      leases: await Promise.all(
+        leases.map(async ({ organization, property, tenants, ...lease }) => {
+          const today = getCalendarDate(new Date(), organization.timeZone);
+          const sharesCurrentLease = lease.status === "active" || lease.status === "notice";
+          const rosterDate = new Date(`${today}T00:00:00.000Z`);
+          const roster = sharesCurrentLease
+            ? tenants.filter((assignment) => isOnLeaseRoster(assignment, rosterDate))
+            : [];
+          const accountId = ctx.tenantSession.accountId;
+          const coTenants = roster.some(({ tenant }) => tenant.portalAccountId === accountId)
+            ? roster.flatMap(({ tenant }) =>
+                tenant.portalAccountId === accountId ? [] : [`${tenant.firstName} ${tenant.lastName}`],
+              )
+            : [];
+          let propertyDetails = null;
+          if (property) {
+            const { imageObjectKey, ...details } = property;
+            propertyDetails = {
+              ...details,
+              imageUrl: await createPropertyImageDownloadUrl(imageObjectKey).catch(() => null),
+            };
+          }
+
+          const currencyCode = lease.currencyCode ?? organization.currencyCode;
+          return {
+            ...lease,
+            property: propertyDetails,
+            coTenants,
+            currencyCode,
+          };
+        }),
+      ),
     };
   }),
   invoices: tenantProcedure.query(async ({ ctx }) => {

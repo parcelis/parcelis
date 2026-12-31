@@ -12,6 +12,50 @@ function tenantCaller(prisma: unknown, accountId = 7) {
   } as unknown as Context);
 }
 
+test("tenant portal property details return current co-tenant names only to current residents", async () => {
+  const member = {
+    assignedOn: null,
+    removedOn: null,
+    priorPeriods: [],
+    tenant: { firstName: "Alex", lastName: "Jones", portalAccountId: 7 },
+  };
+  const renters = [
+    member,
+    { ...member, tenant: { firstName: "Sam", lastName: "Lee", portalAccountId: null } },
+    {
+      ...member,
+      removedOn: new Date("2000-01-01"),
+      tenant: { firstName: "Pat", lastName: "Smith", portalAccountId: null },
+    },
+  ];
+  const lease = {
+    id: 1,
+    status: "active",
+    organization: { currencyCode: "USD", timeZone: "UTC" },
+    property: { name: "Maple House", line1: "100 First Street", imageObjectKey: null },
+    invoices: [],
+    tenants: renters,
+  };
+  const caller = tenantCaller({
+    tenant: { findMany: async () => [] },
+    invoice: { findMany: async () => [] },
+    lease: {
+      findMany: async () => [
+        lease,
+        { ...lease, id: 2, tenants: [{ ...member, removedOn: new Date("2000-01-01") }, ...renters.slice(1)] },
+        { ...lease, id: 3, status: "ended" },
+      ],
+    },
+  });
+
+  const { leases } = await caller.tenantPortal.overview();
+  assert.deepEqual(leases[0]?.property, { name: "Maple House", line1: "100 First Street", imageUrl: null });
+  assert.deepEqual(leases[0]?.coTenants, ["Sam Lee"]);
+  assert.deepEqual(leases[1]?.coTenants, []);
+  assert.deepEqual(leases[2]?.coTenants, []);
+  assert.equal("tenants" in leases[0]!, false);
+});
+
 test("tenant portal invoice list scopes to invoices for linked tenant profiles", async () => {
   let capturedWhere: unknown;
   const caller = tenantCaller({
