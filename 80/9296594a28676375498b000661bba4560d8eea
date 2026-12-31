@@ -1,0 +1,28 @@
+packages/db/prisma/seed.mjs
+  s_5ea79084f524aa::t_612d36ddaad6da 3-8,264
+  s_5ea79084f524aa::t_42fa24103c6f7b 13,324-326,352,357,359-377
+  s_5ea79084f524aa::t_ae89f6c8807333 301-323
+  s_5ea79084f524aa::t_eaae286b5e76d0 228-230,418,586,601-625,687
+  s_5ea79084f524aa::t_38cd71d044039a 9,237-263,288-290,292
+CONTRIBUTING.md
+  s_5ea79084f524aa::t_b19de9630288af 283-285,373-377
+packages/db/src/seed-provisioning.ts
+  s_5ea79084f524aa::t_42fa24103c6f7b 12-13,31,40
+  s_5ea79084f524aa::t_2f947dc0961219 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "809296594a28676375498b000661bba4560d8eea",
+  "prompts": {},
+  "sessions": {
+    "s_5ea79084f524aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cad1-0cfe-7b52-a46d-9e4112041704",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
