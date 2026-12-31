@@ -1,8 +1,7 @@
-import { Badge, Button, Card, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@parcelis/ui";
-import { formatDate } from "@/lib/date";
-import { formatLabel, formatLeaseEndDate } from "@/lib/format";
+import { Button, Card } from "@parcelis/ui";
 import { PortalSignOutButton } from "../sign-out-button";
 import { getTenantPortalOverview } from "../tenant-details";
+import { LeaseDetailsCards } from "./lease-details-cards";
 
 export default async function PortalLeasesPage() {
   const overview = await getTenantPortalOverview();
@@ -15,39 +14,11 @@ export default async function PortalLeasesPage() {
       </header>
       <div className="parcelis-page-shell">
         {overview ? (
-          <Card className="min-w-0 overflow-hidden">
-            <Table aria-label="Leases" className="whitespace-nowrap">
-              <TableHeader>
-                <TableRow className="border-parcelis-border bg-parcelis-porcelain">
-                  <TableHead scope="col">Property</TableHead>
-                  <TableHead scope="col">Unit</TableHead>
-                  <TableHead scope="col">Start date</TableHead>
-                  <TableHead scope="col">End date</TableHead>
-                  <TableHead scope="col">Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {overview.leases.map((lease) => (
-                  <TableRow className="border-parcelis-border" key={lease.id}>
-                    <TableHead scope="row">{lease.property?.name ?? "Not set"}</TableHead>
-                    <TableCell>{lease.unit?.name ?? "Not set"}</TableCell>
-                    <TableCell>{lease.startsOn ? formatDate(lease.startsOn) : "Not set"}</TableCell>
-                    <TableCell>{formatLeaseEndDate(lease.endsOn, lease.termType)}</TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">{formatLabel(lease.status)}</Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {overview.leases.length === 0 && (
-                  <TableRow>
-                    <TableCell className="text-center text-parcelis-gray" colSpan={5}>
-                      No leases are available.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </Card>
+          overview.leases.length ? (
+            <LeaseDetailsCards leases={overview.leases} />
+          ) : (
+            <Card className="p-5 text-center text-sm text-parcelis-gray">No leases are available.</Card>
+          )
         ) : (
           <div className="flex flex-col items-start gap-3">
             <p role="alert" className="text-sm text-destructive">
