@@ -1,0 +1,29 @@
+apps/api/src/tests/tenants/tenant-portal-invoices.router.test.ts
+  s_5ea79084f524aa::t_0c391fc8250941 15-45,47-54,56
+  s_5ea79084f524aa::t_2cea8c1f46cf5d 57-58
+  s_5ea79084f524aa::t_505f4890016c29 46,55
+apps/api/src/router/tenant-portal.router.ts
+  s_5ea79084f524aa::t_505f4890016c29 142,147
+  s_5ea79084f524aa::t_5a115b862166ad 2,11-12,75-88,97-104,119-120,122,127-132,141,143-144,146,148-150
+  s_5ea79084f524aa::t_2a5673754575a9 39,94,96,105
+  s_5ea79084f524aa::t_aee85f33dbd5f9 24,124-126
+  s_5ea79084f524aa::t_519601117d8c70 95
+  s_5ea79084f524aa::t_1310b7472b074e 121,123
+  s_5ea79084f524aa::t_911be4f585b077 133-140,145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d84666157e53d1499ad0639c6ea4ad2d9b6ab4ee",
+  "prompts": {},
+  "sessions": {
+    "s_5ea79084f524aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cad1-0cfe-7b52-a46d-9e4112041704",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
