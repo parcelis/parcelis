@@ -24,3 +24,5 @@ export async function getTenantPortalOverview() {
     return null;
   }
 }
+
+export type TenantPortalLease = NonNullable<Awaited<ReturnType<typeof getTenantPortalOverview>>>["leases"][number];

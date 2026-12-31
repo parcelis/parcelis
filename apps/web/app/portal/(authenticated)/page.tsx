@@ -3,7 +3,6 @@ import {
   Badge,
   Button,
   Card,
-  Select,
   Table,
   TableBody,
   TableCell,
@@ -15,11 +14,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@parcelis/ui";
-import { Coins, Info, ScrollText } from "lucide-react";
+import { Coins, Info } from "lucide-react";
 import Link from "next/link";
 import { formatDate } from "@/lib/date";
-import { formatCurrency, formatLabel, formatLeaseEndDate } from "@/lib/format";
+import { formatCurrency, formatLabel } from "@/lib/format";
 import { LocalTimeClock } from "@/components/local-time-clock";
+import { LeaseDurationSelect } from "./lease-duration-select";
 import { PortalSignOutButton } from "./sign-out-button";
 import { getTenantPortalOverview } from "./tenant-details";
 
@@ -81,35 +81,7 @@ export default async function PortalDashboardPage() {
                   </div>
                 )}
               </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-                <label
-                  className="flex items-center gap-2 text-sm font-semibold uppercase text-parcelis-gray"
-                  htmlFor="portal-lease-duration"
-                >
-                  <ScrollText aria-hidden="true" className="size-5 shrink-0 text-parcelis-green" />
-                  Lease Duration
-                </label>
-                <Select
-                  className="min-w-48"
-                  defaultValue={overview.leases[0]?.id.toString() ?? ""}
-                  disabled={!overview.leases.length}
-                  id="portal-lease-duration"
-                >
-                  {overview.leases.length ? (
-                    overview.leases.map((lease) => (
-                      <option key={lease.id} value={lease.id}>
-                        {lease.startsOn ? formatDate(lease.startsOn) : "Start date not set"}
-                        {" – "}
-                        {lease.termType === "month_to_month" && !lease.endsOn
-                          ? "MtM"
-                          : formatLeaseEndDate(lease.endsOn, lease.termType)}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">No leases</option>
-                  )}
-                </Select>
-              </div>
+              <LeaseDurationSelect leases={overview.leases} />
             </Card>
             <Card className="min-w-0 overflow-hidden">
               <Table aria-label="Payable invoices" className="whitespace-nowrap" wrapperClassName="max-h-80">
