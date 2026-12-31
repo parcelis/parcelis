@@ -1,0 +1,21 @@
+apps/web/components/portal/portal-sidebar.tsx
+  s_5ea79084f524aa::t_10dffd5d045c21 6,16
+apps/web/app/portal/(authenticated)/maintenance/page.tsx
+  s_5ea79084f524aa::t_10dffd5d045c21 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "22cfac2a9a56b2b580627aac2eaab0e76b7b10a0",
+  "prompts": {},
+  "sessions": {
+    "s_5ea79084f524aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cad1-0cfe-7b52-a46d-9e4112041704",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
