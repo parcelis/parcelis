@@ -1,0 +1,22 @@
+apps/web/components/lease-status-badge.tsx
+  s_5ea79084f524aa::t_46b97016009358 45-46
+  s_5ea79084f524aa::t_ce754e70e67c6d 1-44,47-50
+apps/web/app/(authenticated)/leases/components/lease-row.tsx
+  s_5ea79084f524aa::t_31157caea5fe96 5-6,10,44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc0918b4e5f59d4b673f4b1399d90d897e17216c",
+  "prompts": {},
+  "sessions": {
+    "s_5ea79084f524aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cad1-0cfe-7b52-a46d-9e4112041704",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
