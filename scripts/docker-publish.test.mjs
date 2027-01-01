@@ -36,12 +36,33 @@ test("release publishing covers every Parcelis runtime image used by Compose", (
     }
     assert.equal(checked, expected);
   }
-  assert.match(build, /IMAGE: parcelis\/apps\n\s+DOCKERFILE: hosting\/Dockerfile\.app\n\s+TARGET: app\n/);
+  const bake = readFileSync(new URL("../hosting/docker-bake.hcl", import.meta.url), "utf8");
+  const targets = [...build.matchAll(/^ {6}IMAGE: (\S+)\n {6}TARGET: (\S+)$/gm)];
+  assert.deepEqual(new Set(targets.map(([, image]) => image)), published);
+  const ci = readFileSync(new URL("../.github/workflows/docker-build-and-test.yml", import.meta.url), "utf8");
+  assert.match(ci, /files: hosting\/docker-bake\.hcl/);
+  const ciTargets = bake.match(/targets = (\[[^\]]+\])/);
+  assert.ok(ciTargets);
+  assert.deepEqual(new Set(JSON.parse(ciTargets[1])), new Set(targets.map(([, , target]) => target)));
+  const imageByTarget = new Map(
+    [...bake.matchAll(/target "([^"]+)" \{[^}]*tags = \["([^"]+):ci"\]/g)].map(
+      ([, target, image]) => [target, image],
+    ),
+  );
+  for (const [, image, target] of targets) {
+    assert.equal(imageByTarget.get(target), image, `Release target ${target} must match its CI image`);
+  }
+  assert.match(build, /uses: docker\/bake-action@/);
+  assert.match(build, /hosting\/docker-bake\.hcl/);
+  assert.match(build, /targets: \$\{\{ env\.TARGET \}\}/);
+  assert.doesNotMatch(build, /DOCKERFILE:|docker\/build-push-action/);
 });
 
 test("all native builds must succeed before publishing multi-platform tags", () => {
   assert.doesNotMatch(workflow, /setup-qemu-action/);
-  assert.match(build, /outputs: type=oci,/);
+  assert.match(build, /output=type=oci,/);
+  assert.match(build, /tags=\$\{\{ env\.IMAGE \}\}:archive/);
+  assert.match(build, /\{labels: \.labels\}/);
   assert.doesNotMatch(build, /docker\/login-action|\bsecrets\.|push:\s+true|push-by-digest/);
   assert.doesNotMatch(build, /imagetools create/);
   const expectedBuilds = images.flatMap((image) => [`build_${image}_amd64`, `build_${image}_arm64`]);
@@ -52,7 +73,7 @@ test("all native builds must succeed before publishing multi-platform tags", () 
     job,
     job.endsWith("_arm64") ? "ubuntu-24.04-arm" : "ubuntu-24.04",
   ]));
-  assert.match(build, /platforms: linux\/\$\{\{ runner\.arch == 'ARM64' && 'arm64' \|\| 'amd64' \}\}/);
+  assert.match(build, /platform=linux\/\$\{\{ runner\.arch == 'ARM64' && 'arm64' \|\| 'amd64' \}\}/);
   assert.doesNotMatch(publish, /\n {4}if:/);
   assert.match(publish, /for arch in amd64 arm64/);
   assert.match(publish, /skopeo copy --all --preserve-digests/);

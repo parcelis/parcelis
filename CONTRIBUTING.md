@@ -541,6 +541,18 @@ Parcelis provides these Compose workflows:
 - `hosting/docker-compose-dev.yml` starts nginx and the local infrastructure services needed for development: PostgreSQL, pgAdmin, Redis, MinIO, and the one-shot MinIO initialization job. Use it with `pnpm dev`; the web, API, jobs, and worker processes stay on the host so you get hot reload.
 - `hosting/docker-compose.yml` runs the production-style application stack using published images for the app and proxy containers, a dedicated `parcelis/worker` image, plus PostgreSQL, Redis, and MinIO. The optional `hosting/docker-compose-single-image.yml` runs all services in one container.
 
+#### Docker build checks
+
+On pull requests and pushes to `main`, **Docker Build & Test** builds the app, worker, proxy, and single image on native Linux AMD64 and ARM64 runners without publishing them. Each architecture has its own build cache and checks both deployments for API readiness, web login, and worker startup, then runs the deployment smoke test against external services.
+
+Release publishing uses the same Bake targets with release tags and OCI exports.
+
+To build the same four targets locally for your machine, run this from the repository root. It loads the images with the `:ci` tag.
+
+```bash
+docker buildx bake -f hosting/docker-bake.hcl --load
+```
+
 #### Local development dependencies
 
 ```bash
