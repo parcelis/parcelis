@@ -184,6 +184,64 @@ export const tenantPortalRouter = router({
       ),
     };
   }),
+  maintenanceTickets: tenantProcedure.query(async ({ ctx }) => {
+    const tenant = portalTenantWhere(ctx.tenantSession.accountId);
+    const assignments = await ctx.prisma.leaseTenant.findMany({
+      where: {
+        tenant,
+        lease: { archivedAt: null, status: { in: ["active", "notice"] }, propertyId: { not: null } },
+      },
+      select: {
+        tenantId: true,
+        ...leaseRosterPeriodSelect,
+        lease: {
+          select: {
+            organizationId: true,
+            propertyId: true,
+            startsOn: true,
+            endsOn: true,
+            continueMonthToMonthAfterEnd: true,
+            organization: { select: { timeZone: true } },
+          },
+        },
+      },
+    });
+
+    const now = new Date();
+    const locations = assignments.flatMap((assignment) => {
+      const { organization, organizationId, propertyId, startsOn, endsOn, continueMonthToMonthAfterEnd } =
+        assignment.lease;
+      const today = new Date(`${getCalendarDate(now, organization.timeZone)}T00:00:00.000Z`);
+      if (
+        propertyId === null ||
+        (startsOn && startsOn > today) ||
+        (endsOn && endsOn < today && !continueMonthToMonthAfterEnd) ||
+        !isOnLeaseRoster(assignment, today)
+      ) {
+        return [];
+      }
+      return [{ organizationId, propertyId, requestedByTenantId: assignment.tenantId }];
+    });
+    if (locations.length === 0) return [];
+
+    return ctx.prisma.maintenanceTicket.findMany({
+      where: {
+        archivedAt: null,
+        requestedByTenant: tenant,
+        OR: locations,
+      },
+      select: {
+        id: true,
+        ticketNumber: true,
+        title: true,
+        status: true,
+        openedOn: true,
+        category: { select: { label: true } },
+        property: { select: { name: true } },
+      },
+      orderBy: [{ openedOn: "desc" }, { id: "desc" }],
+    });
+  }),
   invoices: tenantProcedure.query(async ({ ctx }) => {
     const tenant = portalTenantWhere(ctx.tenantSession.accountId);
     const invoices = await ctx.prisma.invoice.findMany({

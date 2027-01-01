@@ -58,6 +58,7 @@ import { apiClient, createApiClient, queryKeys } from "../../../components/api-c
 import { LoadingState } from "../../../components/loading-state";
 import { MaintenanceDrawer } from "../../../components/maintenance-drawer";
 import { uploadMaintenanceImage } from "../../../components/maintenance-image-upload";
+import { MaintenanceStatusBadge } from "../../../components/maintenance-status-badge";
 import { NotesDrawer } from "../../../components/notes-drawer";
 import { entityArchivedMessage, entityCreatedMessage, entityDeletedMessage } from "../../../components/toast-messages";
 import { getMaintenanceLink } from "../../../lib/entity-links";
@@ -101,16 +102,6 @@ function ticketUnits(ticket: { unitLabel: string | null; units: Array<{ unit: { 
   if (ticket.units.length) return ticket.units.map((item) => `Unit ${item.unit.name}`).join(" | ");
   return ticket.unitLabel ? `Unit ${ticket.unitLabel}` : "Property-wide";
 }
-function statusBadgeClass(status: string) {
-  if (status === "new") return "bg-parcelis-green/15 text-parcelis-charcoal";
-  if (status === "in_progress") return "bg-sky-500/15 text-sky-700";
-  if (status === "pending") return "bg-amber-500/15 text-amber-700";
-  if (status === "scheduled") return "bg-violet-500/15 text-violet-700";
-  if (status === "resolved") return "bg-emerald-500/15 text-emerald-700";
-  if (status === "canceled") return "bg-red-500/15 text-red-700";
-  return "bg-parcelis-porcelain text-parcelis-gray";
-}
-
 export default function MaintenancePage() {
   return (
     <React.Suspense fallback={<LoadingState label="Loading maintenance tickets…" />}>
@@ -612,11 +603,7 @@ function MaintenancePageContent() {
                                     {formatDate(ticket.openedOn)}
                                   </TableCell>
                                   <TableCell className="px-5 py-3">
-                                    <span
-                                      className={`rounded-md px-2 py-1 text-xs font-semibold ${statusBadgeClass(ticket.status)}`}
-                                    >
-                                      {label(ticket.status)}
-                                    </span>
+                                    <MaintenanceStatusBadge status={ticket.status} />
                                   </TableCell>
                                   <TableCell className="px-5 py-3 text-sm text-parcelis-gray">
                                     {ticket.category?.label ?? "—"}
@@ -674,11 +661,7 @@ function MaintenancePageContent() {
                           {ticket.category?.label ?? "—"}
                         </TableCell>
                         <TableCell className="px-5 py-4">
-                          <span
-                            className={`rounded-md px-2 py-1 text-xs font-semibold ${statusBadgeClass(ticket.status)}`}
-                          >
-                            {label(ticket.status)}
-                          </span>
+                          <MaintenanceStatusBadge status={ticket.status} />
                         </TableCell>
                         <TableCell className="px-5 py-4 text-sm text-parcelis-gray">
                           {formatDate(ticket.openedOn)}

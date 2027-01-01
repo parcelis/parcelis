@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { TRPCError } from "@trpc/server";
+import { appRouter } from "../../router/app.router";
+import type { Context } from "../../router/context";
+
+function caller(prisma: unknown, tenantSession: Context["tenantSession"] = { accountId: 7, name: "Tenant" }) {
+  return appRouter.createCaller({ prisma, tenantSession, transport: "trpc" } as Context);
+}
+
+test("tenant maintenance scopes requests to the exact organization, property, and current tenant profile", async () => {
+  const lease = {
+    organizationId: 1,
+    propertyId: 10,
+    startsOn: new Date("2000-01-01"),
+    endsOn: null,
+    continueMonthToMonthAfterEnd: false,
+    organization: { timeZone: "UTC" },
+  };
+  const assignment = { tenantId: 11, assignedOn: null, removedOn: null, priorPeriods: [], lease };
+  const tenant = { portalAccountId: 7, accountStatus: "activated", archivedAt: null };
+  const ticket = { id: 42, ticketNumber: 41, title: "Kitchen faucet leak" };
+  const portal = caller({
+    leaseTenant: {
+      findMany: async ({ where }: { where: unknown }) => {
+        assert.deepEqual(where, {
+          tenant,
+          lease: { archivedAt: null, status: { in: ["active", "notice"] }, propertyId: { not: null } },
+        });
+        return [
+          assignment,
+          {
+            ...assignment,
+            tenantId: 22,
+            lease: {
+              ...lease,
+              organizationId: 2,
+              propertyId: 30,
+              endsOn: new Date("2000-02-01"),
+              continueMonthToMonthAfterEnd: true,
+            },
+          },
+          { ...assignment, lease: { ...lease, propertyId: 40, endsOn: new Date("2000-02-01") } },
+          { ...assignment, lease: { ...lease, propertyId: 50, startsOn: new Date("2099-01-01") } },
+          { ...assignment, lease: { ...lease, propertyId: 60 }, removedOn: new Date("2000-02-01") },
+        ];
+      },
+    },
+    maintenanceTicket: {
+      findMany: async ({ where, select }: { where: unknown; select: unknown }) => {
+        assert.deepEqual(where, {
+          archivedAt: null,
+          requestedByTenant: tenant,
+          OR: [
+            { organizationId: 1, propertyId: 10, requestedByTenantId: 11 },
+            { organizationId: 2, propertyId: 30, requestedByTenantId: 22 },
+          ],
+        });
+        assert.deepEqual(select, {
+          id: true,
+          ticketNumber: true,
+          title: true,
+          status: true,
+          openedOn: true,
+          category: { select: { label: true } },
+          property: { select: { name: true } },
+        });
+        return [ticket];
+      },
+    },
+  });
+
+  assert.deepEqual(await portal.tenantPortal.maintenanceTickets(), [ticket]);
+});
+
+test("tenant maintenance returns an empty list when no current lease is linked", async () => {
+  const portal = caller({ leaseTenant: { findMany: async () => [] } });
+  assert.deepEqual(await portal.tenantPortal.maintenanceTickets(), []);
+});
+
+test("tenant maintenance requires a signed-in tenant", async () => {
+  await assert.rejects(caller({}, null).tenantPortal.maintenanceTickets(), (error: unknown) => {
+    return error instanceof TRPCError && error.code === "UNAUTHORIZED";
+  });
+});
