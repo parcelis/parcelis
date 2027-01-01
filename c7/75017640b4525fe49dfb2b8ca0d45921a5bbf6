@@ -1,0 +1,30 @@
+apps/api/src/tests/maintenance/tenant-portal-maintenance.router.test.ts
+  s_5ea79084f524aa::t_6901da77d53fea 114-209
+apps/api/src/modules/activity-events.ts
+  s_5ea79084f524aa::t_f5771648db270d 35,39-53
+apps/web/app/portal/(authenticated)/maintenance/maintenance-ticket-actions.tsx
+  s_5ea79084f524aa::t_b01047209447eb 42-43
+  s_5ea79084f524aa::t_97e7aa406311b9 1-41,44-143
+apps/web/app/portal/(authenticated)/maintenance/page.tsx
+  s_5ea79084f524aa::t_97e7aa406311b9 9,40,52-54
+  s_5ea79084f524aa::t_bc9f3d76364f06 1
+apps/api/src/router/tenant-portal.router.ts
+  s_5ea79084f524aa::t_f5771648db270d 1,15,300-301,303-334
+  s_5ea79084f524aa::t_1ac0db3c2441ce 335
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c775017640b4525fe49dfb2b8ca0d45921a5bbf6",
+  "prompts": {},
+  "sessions": {
+    "s_5ea79084f524aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cad1-0cfe-7b52-a46d-9e4112041704",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
