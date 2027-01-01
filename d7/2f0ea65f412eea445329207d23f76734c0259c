@@ -1,0 +1,25 @@
+scripts/bug-repro/README.md
+  s_5df2b714f1b3f8::t_0f487a641a7d6f 27-38
+scripts/bug-repro/workflow.test.mjs
+  s_5df2b714f1b3f8::t_5628ee7a03796f 8
+  s_5df2b714f1b3f8::t_81d4f21913a143 23,28,50-59
+  s_5df2b714f1b3f8::t_715f8a340883d2 60-61
+.github/workflows/bug-reproduction.yml
+  s_5df2b714f1b3f8::t_0f487a641a7d6f 58-67,73,321-330,335,337,373-374
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d72f0ea65f412eea445329207d23f76734c0259c",
+  "prompts": {},
+  "sessions": {
+    "s_5df2b714f1b3f8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cf95-9f97-70a1-b41d-36b371464cd8",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
