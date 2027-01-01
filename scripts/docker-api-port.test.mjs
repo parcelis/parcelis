@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 test("Docker keeps direct proxy routes and application listeners on matching API ports", () => {
-  const dockerfile = readFileSync(new URL("../Dockerfile.app", import.meta.url), "utf8");
+  const dockerfile = readFileSync(new URL("../hosting/Dockerfile.app", import.meta.url), "utf8");
   const defaultPort = dockerfile.match(/^ARG API_INTERNAL_PORT=(\d+)$/m)?.[1];
   assert.ok(defaultPort);
   assert.match(dockerfile, /sed -i "s\/__API_INTERNAL_PORT__\/\$\{API_INTERNAL_PORT\}\/g"/);
@@ -53,7 +53,7 @@ test("Docker keeps direct proxy routes and application listeners on matching API
 });
 
 test("single-image health waits for nginx to serve bundled buckets", (t) => {
-  const dockerfile = readFileSync(new URL("../Dockerfile.app", import.meta.url), "utf8");
+  const dockerfile = readFileSync(new URL("../hosting/Dockerfile.app", import.meta.url), "utf8");
   const singleImage = dockerfile.split("FROM runtime-base AS single-image\n")[1];
   const healthcheck = singleImage.match(/HEALTHCHECK[^\n]+\\\n +CMD ([\s\S]+?)\nENTRYPOINT/)?.[1];
   assert.ok(healthcheck);

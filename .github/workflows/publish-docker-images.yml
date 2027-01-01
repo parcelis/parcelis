@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     env: &apps
       IMAGE: parcelis/apps
-      DOCKERFILE: Dockerfile.app
+      DOCKERFILE: hosting/Dockerfile.app
       TARGET: app
       IMAGE_TITLE: Parcelis Apps
       IMAGE_DESCRIPTION: Parcelis application and API service for the Parcelis Docker Compose stack.
@@ -63,7 +63,7 @@ jobs:
     runs-on: ubuntu-24.04
     env: &worker
       IMAGE: parcelis/worker
-      DOCKERFILE: Dockerfile.app
+      DOCKERFILE: hosting/Dockerfile.app
       TARGET: worker
       IMAGE_TITLE: Parcelis Worker
       IMAGE_DESCRIPTION: Parcelis background job worker for the Parcelis Docker Compose stack.
@@ -80,7 +80,7 @@ jobs:
     runs-on: ubuntu-24.04
     env: &parcelis
       IMAGE: parcelis/parcelis
-      DOCKERFILE: Dockerfile.app
+      DOCKERFILE: hosting/Dockerfile.app
       TARGET: single-image
       IMAGE_TITLE: Parcelis Single Image
       IMAGE_DESCRIPTION: Parcelis web app, API, worker, nginx, and optional PostgreSQL, Redis, and MinIO in one image.
@@ -97,7 +97,7 @@ jobs:
     runs-on: ubuntu-24.04
     env: &proxy
       IMAGE: parcelis/proxy
-      DOCKERFILE: infra/docker/proxy/Dockerfile
+      DOCKERFILE: hosting/proxy/Dockerfile
       TARGET: proxy
       IMAGE_TITLE: Parcelis Proxy
       IMAGE_DESCRIPTION: Nginx reverse proxy for the Parcelis Docker Compose stack.

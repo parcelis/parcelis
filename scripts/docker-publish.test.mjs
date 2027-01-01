@@ -36,7 +36,7 @@ test("release publishing covers every Parcelis runtime image used by Compose", (
     }
     assert.equal(checked, expected);
   }
-  assert.match(build, /IMAGE: parcelis\/apps\n\s+DOCKERFILE: Dockerfile\.app\n\s+TARGET: app\n/);
+  assert.match(build, /IMAGE: parcelis\/apps\n\s+DOCKERFILE: hosting\/Dockerfile\.app\n\s+TARGET: app\n/);
 });
 
 test("all native builds must succeed before publishing multi-platform tags", () => {
@@ -45,9 +45,9 @@ test("all native builds must succeed before publishing multi-platform tags", () 
   assert.doesNotMatch(build, /docker\/login-action|\bsecrets\.|push:\s+true|push-by-digest/);
   assert.doesNotMatch(build, /imagetools create/);
   const expectedBuilds = images.flatMap((image) => [`build_${image}_amd64`, `build_${image}_arm64`]);
-  const dependencies = [...publish.matchAll(/^      - (build_\w+)$/gm)].map(([, job]) => job);
+  const dependencies = [...publish.matchAll(/^ {6}- (build_\w+)$/gm)].map(([, job]) => job);
   assert.deepEqual(dependencies, expectedBuilds);
-  const runners = [...build.matchAll(/^  (build_\w+):\n    runs-on: (\S+)$/gm)];
+  const runners = [...build.matchAll(/^ {2}(build_\w+):\n {4}runs-on: (\S+)$/gm)];
   assert.deepEqual(runners.map(([, job, runner]) => [job, runner]), expectedBuilds.map((job) => [
     job,
     job.endsWith("_arm64") ? "ubuntu-24.04-arm" : "ubuntu-24.04",
@@ -85,7 +85,7 @@ test("publishers download only the artifact IDs from their two build jobs", () =
 });
 
 test("the API Docker build includes the web package manifest used for the app version", () => {
-  const dockerfile = readFileSync(new URL("../Dockerfile.app", import.meta.url), "utf8");
+  const dockerfile = readFileSync(new URL("../hosting/Dockerfile.app", import.meta.url), "utf8");
   assert.match(
     dockerfile,
     /FROM base AS api-build\n[\s\S]*?COPY apps\/web\/package\.json apps\/web\/package\.json\n[\s\S]*?RUN pnpm .*@parcelis\/api build/,

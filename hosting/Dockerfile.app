@@ -124,7 +124,7 @@ RUN pnpm install --frozen-lockfile --prod --filter @parcelis/api... --filter @pa
 ARG API_INTERNAL_PORT=4000
 ENV API_PORT=${API_INTERNAL_PORT}
 ENV API_INTERNAL_URL=http://127.0.0.1:${API_INTERNAL_PORT}
-COPY infra/docker/app/supervisord.conf /etc/supervisord.conf
+COPY hosting/app/supervisord.conf /etc/supervisord.conf
 RUN sed -i "s/__API_INTERNAL_PORT__/${API_INTERNAL_PORT}/g" \
   /etc/supervisord.conf
 EXPOSE 3001 ${API_INTERNAL_PORT}
@@ -144,7 +144,7 @@ RUN apk add --no-cache flock nginx postgresql18 redis su-exec \
   && addgroup -S parcelis-worker && adduser -S -D -H -G parcelis-worker parcelis-worker
 COPY --from=minio-server /usr/bin/minio /usr/local/bin/minio
 COPY --from=minio-client /usr/bin/mc /usr/local/bin/mc
-COPY infra/minio/assets /usr/local/share/parcelis/assets
+COPY hosting/minio/assets /usr/local/share/parcelis/assets
 COPY --from=worker-build /repo/apps/worker/package.json apps/worker/package.json
 COPY --from=worker-build /repo/apps/worker/dist apps/worker/dist
 RUN pnpm install --frozen-lockfile --prod --filter @parcelis/api... --filter @parcelis/web... --filter @parcelis/worker...
@@ -152,11 +152,11 @@ RUN mkdir -p apps/api/.next/cache apps/web/.next/cache \
   && chown -R node:node apps/api/.next/cache apps/web/.next/cache
 ARG API_INTERNAL_PORT=4000
 ENV API_INTERNAL_URL=http://127.0.0.1:${API_INTERNAL_PORT}
-COPY infra/docker/single-image/nginx.conf /etc/nginx/http.d/default.conf
-COPY infra/docker/single-image/supervisord.conf /etc/supervisord.conf
-COPY infra/docker/single-image/programs/ /etc/parcelis/programs/
-COPY infra/docker/single-image/program-env.py /etc/parcelis/program-env.py
-COPY --chmod=755 infra/docker/single-image/entrypoint.sh /usr/local/bin/parcelis-entrypoint
+COPY hosting/single-image/nginx.conf /etc/nginx/http.d/default.conf
+COPY hosting/single-image/supervisord.conf /etc/supervisord.conf
+COPY hosting/single-image/programs/ /etc/parcelis/programs/
+COPY hosting/single-image/program-env.py /etc/parcelis/program-env.py
+COPY --chmod=755 hosting/single-image/entrypoint.sh /usr/local/bin/parcelis-entrypoint
 RUN sed -i "s/__API_INTERNAL_PORT__/${API_INTERNAL_PORT}/g" \
   /etc/nginx/http.d/default.conf /etc/supervisord.conf
 EXPOSE 3000
