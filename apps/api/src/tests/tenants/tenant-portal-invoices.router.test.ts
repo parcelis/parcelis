@@ -12,6 +12,33 @@ function tenantCaller(prisma: unknown, accountId = 7) {
   } as unknown as Context);
 }
 
+test("tenant portal overview includes the lease ID for each payable invoice", async () => {
+  const caller = tenantCaller({
+    tenant: { findMany: async () => [] },
+    lease: { findMany: async () => [] },
+    invoice: {
+      findMany: async ({ select }: { select: { leaseId?: boolean } }) => {
+        assert.equal(select.leaseId, true);
+        return [10, 20].map((leaseId) => ({
+          id: leaseId + 1,
+          leaseId,
+          invoiceNumber: leaseId + 100,
+          balanceCents: 1000,
+          currencyCode: "USD",
+          dueOn: new Date("2099-01-01"),
+          organization: { timeZone: "UTC" },
+        }));
+      },
+    },
+  });
+
+  const { payableInvoices } = await caller.tenantPortal.overview();
+  assert.deepEqual(
+    payableInvoices.map(({ leaseId }) => leaseId),
+    [10, 20],
+  );
+});
+
 test("tenant portal lease summaries count visible payments and outstanding balances by currency", async () => {
   let leaseQuery: { where: unknown; select: { invoices: unknown } } | undefined;
   const caller = tenantCaller({

@@ -124,6 +124,7 @@ export const tenantPortalRouter = router({
         },
         select: {
           id: true,
+          leaseId: true,
           invoiceNumber: true,
           balanceCents: true,
           currencyCode: true,

@@ -4,4 +4,5 @@ export function getTenantPortalOverview() {
   return queryTenantPortal((portal) => portal.overview.query());
 }
 
-export type TenantPortalLease = NonNullable<Awaited<ReturnType<typeof getTenantPortalOverview>>>["leases"][number];
+export type TenantPortalOverview = NonNullable<Awaited<ReturnType<typeof getTenantPortalOverview>>>;
+export type TenantPortalLease = TenantPortalOverview["leases"][number];
