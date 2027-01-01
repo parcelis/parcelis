@@ -51,13 +51,20 @@ import {
   isTerminalMaintenanceTicketStatus,
   maintenanceTicketStatuses,
   maintenanceDashboardFiltersSchema,
-  formatMaintenanceTicketNumber,
   maintenanceTicketCreatedWebhookType,
 } from "@parcelis/schemas";
+import { MaintenanceTicketSummary } from "@/components/maintenance-ticket-summary";
+import {
+  formatMaintenanceTicketUnits,
+  MaintenanceTicketCells,
+  MaintenanceTicketTableHeader,
+} from "@/components/maintenance-ticket-table";
+import { PageRail } from "@/components/page-rail";
 import { apiClient, createApiClient, queryKeys } from "../../../components/api-client";
 import { LoadingState } from "../../../components/loading-state";
 import { MaintenanceDrawer } from "../../../components/maintenance-drawer";
 import { uploadMaintenanceImage } from "../../../components/maintenance-image-upload";
+import { MaintenanceStatusBadge } from "../../../components/maintenance-status-badge";
 import { NotesDrawer } from "../../../components/notes-drawer";
 import { entityArchivedMessage, entityCreatedMessage, entityDeletedMessage } from "../../../components/toast-messages";
 import { getMaintenanceLink } from "../../../lib/entity-links";
@@ -97,20 +104,6 @@ function formatDateTime(value: Date | string) {
     minute: "2-digit",
   }).format(new Date(value));
 }
-function ticketUnits(ticket: { unitLabel: string | null; units: Array<{ unit: { name: string } }> }) {
-  if (ticket.units.length) return ticket.units.map((item) => `Unit ${item.unit.name}`).join(" | ");
-  return ticket.unitLabel ? `Unit ${ticket.unitLabel}` : "Property-wide";
-}
-function statusBadgeClass(status: string) {
-  if (status === "new") return "bg-parcelis-green/15 text-parcelis-charcoal";
-  if (status === "in_progress") return "bg-sky-500/15 text-sky-700";
-  if (status === "pending") return "bg-amber-500/15 text-amber-700";
-  if (status === "scheduled") return "bg-violet-500/15 text-violet-700";
-  if (status === "resolved") return "bg-emerald-500/15 text-emerald-700";
-  if (status === "canceled") return "bg-red-500/15 text-red-700";
-  return "bg-parcelis-porcelain text-parcelis-gray";
-}
-
 export default function MaintenancePage() {
   return (
     <React.Suspense fallback={<LoadingState label="Loading maintenance tickets…" />}>
@@ -287,8 +280,6 @@ function MaintenancePageContent() {
     router.replace(query ? `/maintenance?${query}` : "/maintenance", { scroll: false });
   }
 
-  const activeTickets = tickets.filter((ticket) => isActiveMaintenanceTicketStatus(ticket.status));
-  const urgentTickets = tickets.filter((ticket) => ticket.isUrgent).length;
   const latestActionNote = latestActionNoteQuery.data?.[0];
   const actionHasRecentNote = latestActionNote
     ? Date.now() - new Date(latestActionNote.createdAt).getTime() <= 24 * 60 * 60 * 1000
@@ -363,32 +354,13 @@ function MaintenancePageContent() {
           </div>
         </header>
         <div className="parcelis-page-shell">
-          <section className="mb-6 flex flex-col gap-5 rounded-lg bg-parcelis-charcoal p-6 text-white md:flex-row md:items-end md:justify-between">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.18em] text-parcelis-green">Maintenance</p>
-              <h1 className="mt-5 text-3xl font-bold md:text-5xl">Maintenance dashboard</h1>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-white/75">
-                Review, acknowledge, and resolve maintenance tickets across the portfolio.
-              </p>
-            </div>
-            <div className="grid gap-2 text-sm text-white/75 sm:grid-cols-4 md:min-w-[540px]">
-              <div className="rounded-md bg-white/10 p-3">
-                <div className="text-2xl font-bold text-white">{tickets.length}</div>Tickets
-              </div>
-              <div className="rounded-md bg-white/10 p-3">
-                <div className="text-2xl font-bold text-white">{activeTickets.length}</div>Active
-              </div>
-              <div className="rounded-md bg-white/10 p-3">
-                <div className="text-2xl font-bold text-white">{urgentTickets}</div>Urgent
-              </div>
-              <div className="rounded-md bg-white/10 p-3">
-                <div className="text-2xl font-bold text-white">
-                  {tickets.filter((ticket) => ticket.status === "new").length}
-                </div>
-                New
-              </div>
-            </div>
-          </section>
+          <PageRail
+            description="Review, acknowledge, and resolve maintenance tickets across the portfolio."
+            eyebrow="Maintenance"
+            title="Maintenance dashboard"
+          >
+            <MaintenanceTicketSummary tickets={tickets} />
+          </PageRail>
           <Card>
             <CardHeader>
               <div className="relative flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -601,7 +573,7 @@ function MaintenancePageContent() {
                                       <span />
                                       <Wrench className="h-4 w-4 text-parcelis-green" />
                                       <span>
-                                        {ticketUnits(ticket)}
+                                        {formatMaintenanceTicketUnits(ticket)}
                                         <span className="ml-2 text-sm font-medium text-parcelis-gray">
                                           · {ticket.title}
                                         </span>
@@ -612,11 +584,7 @@ function MaintenancePageContent() {
                                     {formatDate(ticket.openedOn)}
                                   </TableCell>
                                   <TableCell className="px-5 py-3">
-                                    <span
-                                      className={`rounded-md px-2 py-1 text-xs font-semibold ${statusBadgeClass(ticket.status)}`}
-                                    >
-                                      {label(ticket.status)}
-                                    </span>
+                                    <MaintenanceStatusBadge status={ticket.status} />
                                   </TableCell>
                                   <TableCell className="px-5 py-3 text-sm text-parcelis-gray">
                                     {ticket.category?.label ?? "—"}
@@ -631,61 +599,18 @@ function MaintenancePageContent() {
                 </Table>
               ) : (
                 <Table className="min-w-[1050px] border-collapse text-left">
-                  <TableHeader className="bg-parcelis-porcelain text-xs uppercase text-parcelis-gray">
-                    <TableRow className="border-0">
-                      <TableHead className="w-72 px-5 py-3 font-semibold">Ticket</TableHead>
-                      <TableHead className="w-52 px-5 py-3 font-semibold">Property</TableHead>
-                      <TableHead className="w-36 px-5 py-3 font-semibold">Category</TableHead>
-                      <TableHead className="w-36 px-5 py-3 font-semibold">Status</TableHead>
-                      <TableHead className="w-32 px-5 py-3 font-semibold">Issue Date</TableHead>
-                      <TableHead className="w-28 px-5 py-3 font-semibold">Priority</TableHead>
-                      <TableHead className="w-20 px-5 py-3 text-right font-semibold">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
+                  <MaintenanceTicketTableHeader showActions />
                   <TableBody>
                     {filteredTickets.map((ticket) => (
                       <TableRow
                         className="border-t border-parcelis-border hover:bg-parcelis-porcelain/60"
                         key={ticket.id}
                       >
-                        <TableCell className="px-5 py-4">
-                          <Link
-                            className="flex items-center gap-3 font-semibold text-parcelis-charcoal hover:text-parcelis-green"
-                            href={getMaintenanceLink(ticket.id)}
-                          >
-                            <span className="grid h-9 w-9 place-items-center rounded-md bg-parcelis-porcelain text-parcelis-green">
-                              <Wrench className="h-4 w-4" />
-                            </span>
-                            <span>
-                              {ticket.title}
-                              <span className="mt-1 block text-xs font-medium text-parcelis-gray">
-                                {formatMaintenanceTicketNumber(ticket.ticketNumber)}
-                              </span>
-                            </span>
-                          </Link>
-                        </TableCell>
-                        <TableCell className="px-5 py-4 text-sm text-parcelis-gray">
-                          <p className="font-medium text-parcelis-charcoal">{ticket.property.name}</p>
-                          <p className="mt-1">
-                            {ticketUnits(ticket)}
-                          </p>
-                        </TableCell>
-                        <TableCell className="px-5 py-4 text-sm text-parcelis-gray">
-                          {ticket.category?.label ?? "—"}
-                        </TableCell>
-                        <TableCell className="px-5 py-4">
-                          <span
-                            className={`rounded-md px-2 py-1 text-xs font-semibold ${statusBadgeClass(ticket.status)}`}
-                          >
-                            {label(ticket.status)}
-                          </span>
-                        </TableCell>
-                        <TableCell className="px-5 py-4 text-sm text-parcelis-gray">
-                          {formatDate(ticket.openedOn)}
-                        </TableCell>
-                        <TableCell className="px-5 py-4 text-sm font-semibold">
-                          {ticket.isUrgent ? "Urgent" : label(ticket.priority)}
-                        </TableCell>
+                        <MaintenanceTicketCells
+                          href={getMaintenanceLink(ticket.id)}
+                          issueDate={formatDate(ticket.openedOn)}
+                          ticket={ticket}
+                        />
                         <TableCell className="px-5 py-4 text-right">
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -715,7 +640,7 @@ function MaintenancePageContent() {
                                     propertyName: ticket.property.name,
                                     status: ticket.status,
                                     title: ticket.title,
-                                    units: ticketUnits(ticket),
+                                    units: formatMaintenanceTicketUnits(ticket),
                                   })
                                 }
                               >
@@ -731,7 +656,7 @@ function MaintenancePageContent() {
                                       propertyName: ticket.property.name,
                                       status: "resolved",
                                       title: ticket.title,
-                                      units: ticketUnits(ticket),
+                                      units: formatMaintenanceTicketUnits(ticket),
                                     })
                                   }
                                 >
@@ -757,7 +682,7 @@ function MaintenancePageContent() {
                                       propertyName: ticket.property.name,
                                       status: "canceled",
                                       title: ticket.title,
-                                      units: ticketUnits(ticket),
+                                      units: formatMaintenanceTicketUnits(ticket),
                                     })
                                   }
                                 >

@@ -584,11 +584,12 @@ async function main() {
 
   const rentScheduleOptions = { charge: defaultInvoiceCharge, currencyCode: organization.currencyCode, today };
   const historicalDepositCents = 150000;
+  const mayaUnitId = getUnitId(hawthorne.id, "4B");
   await Promise.all([
     upsertLease(organization.id, defaultInvoiceCharge.id, {
       propertyId: hawthorne.id,
       tenantIds: [tenant.id],
-      unitId: getUnitId(hawthorne.id, "4B"),
+      unitId: mayaUnitId,
       monthlyRentCents: 184500,
       startsOn: new Date("2026-02-01"),
       endsOn: activeLeaseEnd("2027-01-31"),
@@ -726,7 +727,41 @@ async function main() {
     }),
   ]);
 
+  const maintenanceCategories = await prisma.maintenanceCategory.findMany({
+    where: { organizationId: organization.id, label: { in: ["Plumbing", "Electrical"] } },
+    select: { id: true, label: true },
+  });
+  const categoryIds = new Map(maintenanceCategories.map(({ label, id }) => [label, id]));
   const tickets = [
+    {
+      propertyId: hawthorne.id,
+      unitId: mayaUnitId,
+      unitLabel: "4B",
+      requestedByType: "tenant",
+      requestedByTenantId: tenant.id,
+      categoryId: categoryIds.get("Plumbing"),
+      title: "Kitchen faucet drips",
+      description: "The kitchen faucet drips after the handle is fully closed.",
+      status: "new",
+      priority: "medium",
+      consentToEnter: true,
+      openedOn: new Date("2026-12-29"),
+      dueOn: new Date("2027-01-05"),
+    },
+    {
+      propertyId: hawthorne.id,
+      unitId: mayaUnitId,
+      unitLabel: "4B",
+      requestedByType: "tenant",
+      requestedByTenantId: tenant.id,
+      categoryId: categoryIds.get("Electrical"),
+      title: "Hallway light flickers",
+      description: "The ceiling light in the unit hallway flickers while it is on.",
+      status: "in_progress",
+      priority: "medium",
+      openedOn: new Date("2026-12-27"),
+      dueOn: new Date("2027-01-04"),
+    },
     {
       propertyId: hawthorne.id,
       unitLabel: null,
@@ -759,19 +794,30 @@ async function main() {
     },
   ];
 
-  for (const ticket of tickets) {
-    const existing = await prisma.maintenanceTicket.findFirst({
-      where: { organizationId: organization.id, propertyId: ticket.propertyId, title: ticket.title },
-    });
-
-    if (existing) {
-      await prisma.maintenanceTicket.update({
-        where: { id: existing.id },
-        data: ticket,
+  for (const { unitId, ...ticket } of tickets) {
+    await prisma.$transaction(async (tx) => {
+      const existing = await tx.maintenanceTicket.findFirst({
+        where: {
+          organizationId: organization.id,
+          propertyId: ticket.propertyId,
+          title: ticket.title,
+          ...(ticket.requestedByTenantId !== undefined && {
+            requestedByTenantId: ticket.requestedByTenantId,
+            openedOn: ticket.openedOn,
+          }),
+        },
       });
-    } else {
-      await prisma.maintenanceTicket.create({ data: { ...ticket, organizationId: organization.id } });
-    }
+      const { id: ticketId } = existing
+        ? await tx.maintenanceTicket.update({ where: { id: existing.id }, data: ticket })
+        : await tx.maintenanceTicket.create({ data: { ...ticket, organizationId: organization.id } });
+      if (unitId !== undefined) {
+        await tx.maintenanceTicketUnit.upsert({
+          where: { ticketId_unitId: { ticketId, unitId } },
+          create: { ticketId, unitId },
+          update: {},
+        });
+      }
+    });
   }
 
   const applications = [

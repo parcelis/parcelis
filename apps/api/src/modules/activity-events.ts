@@ -32,20 +32,25 @@ export async function recordMaintenanceStatusEvent(
   ticket: { id: number; organizationId: number; propertyId: number; ticketNumber: number; title: string },
   previousStatus: MaintenanceTicketStatus,
   nextStatus: MaintenanceTicketStatus,
+  actor?: { id: string | number; name: string },
 ) {
   if (previousStatus === nextStatus) return;
 
-  await recordActivityEvent(tx, {
-    organizationId: ticket.organizationId,
-    subjectType: ActivitySubjectType.maintenance_ticket,
-    subjectId: ticket.id,
-    subjectLabel: ticket.title,
-    subjectReference: formatMaintenanceTicketNumber(ticket.ticketNumber),
-    propertyId: ticket.propertyId,
-    action: maintenanceStatusAction(previousStatus, nextStatus),
-    previousStatus,
-    nextStatus,
-  });
+  await recordActivityEvent(
+    tx,
+    {
+      organizationId: ticket.organizationId,
+      subjectType: ActivitySubjectType.maintenance_ticket,
+      subjectId: ticket.id,
+      subjectLabel: ticket.title,
+      subjectReference: formatMaintenanceTicketNumber(ticket.ticketNumber),
+      propertyId: ticket.propertyId,
+      action: maintenanceStatusAction(previousStatus, nextStatus),
+      previousStatus,
+      nextStatus,
+    },
+    actor,
+  );
 }
 
 export async function recordMaintenanceNoteActivity(

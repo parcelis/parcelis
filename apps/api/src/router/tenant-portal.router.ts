@@ -1,9 +1,10 @@
-import type { Prisma } from "@parcelis/db";
+import { Prisma } from "@parcelis/db";
 import { getCalendarDate } from "@parcelis/jobs";
 import {
   acceptTenantPortalInvitationInputSchema,
   invoiceByIdInputSchema,
   imageUploadMaxSizeBytes,
+  maintenanceTicketByIdInputSchema,
   summarizeInvoiceBalances,
   tenantPortalInvitationInputSchema,
   type ReceivableInvoice,
@@ -11,7 +12,12 @@ import {
 import { TRPCError } from "@trpc/server";
 import { getInvoiceStatus } from "../invoices/invoice-status";
 import { isOnLeaseRoster, leaseRosterPeriodSelect, markRentInvoiceIssued } from "../leases/lease-amendments";
-import { createPropertyImageDownloadUrl, getObjectBuffer } from "../modules/object-storage.config";
+import { recordMaintenanceStatusEvent } from "../modules/activity-events";
+import {
+  createMaintenanceImageDownloadUrl,
+  createPropertyImageDownloadUrl,
+  getObjectBuffer,
+} from "../modules/object-storage.config";
 import { acceptTenantPortalInvitation, getTenantPortalInvitationDetails } from "../tenants/portal-invitations";
 import { publicProcedure, router, tenantProcedure } from "./trpc";
 
@@ -40,6 +46,52 @@ function summarizeLeasePayments(invoices: (ReceivableInvoice & { currencyCode: s
     const { recordedPaymentCents, overdueCents, outstandingCents } = summarizeInvoiceBalances(group, today);
     return { currencyCode, paidCents: recordedPaymentCents, overdueCents, outstandingCents };
   });
+}
+
+async function portalMaintenanceWhere(
+  prisma: Pick<Prisma.TransactionClient, "leaseTenant">,
+  accountId: number,
+): Promise<Prisma.MaintenanceTicketWhereInput | null> {
+  const tenant = portalTenantWhere(accountId);
+  const assignments = await prisma.leaseTenant.findMany({
+    where: {
+      tenant,
+      lease: { archivedAt: null, status: { in: ["active", "notice"] }, propertyId: { not: null } },
+    },
+    select: {
+      tenantId: true,
+      ...leaseRosterPeriodSelect,
+      lease: {
+        select: {
+          organizationId: true,
+          propertyId: true,
+          startsOn: true,
+          endsOn: true,
+          continueMonthToMonthAfterEnd: true,
+          organization: { select: { timeZone: true } },
+        },
+      },
+    },
+  });
+
+  const now = new Date();
+  const locations = assignments.flatMap((assignment) => {
+    const { organization, organizationId, propertyId, startsOn, endsOn, continueMonthToMonthAfterEnd } =
+      assignment.lease;
+    const today = new Date(`${getCalendarDate(now, organization.timeZone)}T00:00:00.000Z`);
+    if (
+      propertyId === null ||
+      (startsOn && startsOn > today) ||
+      (endsOn && endsOn < today && !continueMonthToMonthAfterEnd) ||
+      !isOnLeaseRoster(assignment, today)
+    ) {
+      return [];
+    }
+    return [{ organizationId, propertyId, requestedByTenantId: assignment.tenantId }];
+  });
+  if (locations.length === 0) return null;
+
+  return { archivedAt: null, requestedByTenant: tenant, OR: locations };
 }
 
 export const tenantPortalRouter = router({
@@ -72,11 +124,13 @@ export const tenantPortalRouter = router({
         },
         select: {
           id: true,
+          leaseId: true,
           invoiceNumber: true,
           balanceCents: true,
           currencyCode: true,
           dueOn: true,
           organization: { select: { timeZone: true } },
+          lease: { select: { id: true, startsOn: true, endsOn: true, termType: true } },
         },
         orderBy: [{ dueOn: "asc" }, { invoiceNumber: "asc" }],
       }),
@@ -137,15 +191,22 @@ export const tenantPortalRouter = router({
         orderBy: [{ startsOn: "desc" }, { id: "desc" }],
       }),
     ]);
-    const payableInvoices = invoices.map(({ organization, ...invoice }) => ({
-      ...invoice,
-      status: getInvoiceStatus(invoice.dueOn, invoice.balanceCents, organization.timeZone),
-    }));
+    const leaseOptions = new Map(
+      leases.map(({ id, startsOn, endsOn, termType }) => [id, { id, startsOn, endsOn, termType }]),
+    );
+    const payableInvoices = invoices.map(({ organization, lease, ...invoice }) => {
+      if (!leaseOptions.has(lease.id)) leaseOptions.set(lease.id, lease);
+      return {
+        ...invoice,
+        status: getInvoiceStatus(invoice.dueOn, invoice.balanceCents, organization.timeZone),
+      };
+    });
     return {
       name: ctx.tenantSession.name,
       profiles,
       payableInvoiceCount: payableInvoices.length,
       payableInvoices,
+      payableInvoiceLeaseOptions: [...leaseOptions.values()],
       leases: await Promise.all(
         leases.map(async ({ invoices, organization, property, tenants, ...lease }) => {
           const today = getCalendarDate(new Date(), organization.timeZone);
@@ -183,6 +244,103 @@ export const tenantPortalRouter = router({
         }),
       ),
     };
+  }),
+  maintenanceTickets: tenantProcedure.query(async ({ ctx }) => {
+    const where = await portalMaintenanceWhere(ctx.prisma, ctx.tenantSession.accountId);
+    if (!where) return [];
+
+    return ctx.prisma.maintenanceTicket.findMany({
+      where,
+      select: {
+        id: true,
+        ticketNumber: true,
+        title: true,
+        status: true,
+        openedOn: true,
+        unitLabel: true,
+        isUrgent: true,
+        priority: true,
+        units: { select: { unit: { select: { name: true } } } },
+        category: { select: { label: true } },
+        property: { select: { name: true } },
+      },
+      orderBy: [{ openedOn: "desc" }, { id: "desc" }],
+    });
+  }),
+  maintenanceTicketById: tenantProcedure.input(maintenanceTicketByIdInputSchema).query(async ({ ctx, input }) => {
+    const where = await portalMaintenanceWhere(ctx.prisma, ctx.tenantSession.accountId);
+    if (!where) return null;
+
+    const ticket = await ctx.prisma.maintenanceTicket.findFirst({
+      where: { ...where, id: input.id },
+      select: {
+        ticketNumber: true,
+        title: true,
+        status: true,
+        openedOn: true,
+        unitLabel: true,
+        priority: true,
+        isUrgent: true,
+        consentToEnter: true,
+        description: true,
+        property: { select: { name: true } },
+        category: { select: { label: true } },
+        requestedByTenant: { select: { firstName: true, lastName: true } },
+        units: { select: { unit: { select: { name: true } } } },
+        attachments: {
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: { id: true, fileName: true, objectKey: true },
+        },
+      },
+    });
+    if (!ticket) return null;
+
+    const { attachments, ...details } = ticket;
+    return {
+      ...details,
+      attachments: await Promise.all(
+        attachments.map(async ({ objectKey, ...attachment }) => ({
+          ...attachment,
+          imageUrl: await createMaintenanceImageDownloadUrl(objectKey).catch(() => null),
+        })),
+      ),
+    };
+  }),
+  cancelMaintenanceTicket: tenantProcedure.input(maintenanceTicketByIdInputSchema).mutation(async ({ ctx, input }) => {
+    const { accountId, name } = ctx.tenantSession;
+
+    try {
+      return await ctx.prisma.$transaction(
+        async (tx) => {
+          const scope = await portalMaintenanceWhere(tx, accountId);
+          if (!scope) throw new TRPCError({ code: "NOT_FOUND", message: "Maintenance request not found." });
+
+          const where = { ...scope, id: input.id };
+          const [ticket] = await tx.maintenanceTicket.updateManyAndReturn({
+            where: { ...where, status: "new" },
+            data: { status: "canceled" },
+            select: { id: true, organizationId: true, propertyId: true, ticketNumber: true, title: true },
+          });
+          if (!ticket) {
+            const visible = await tx.maintenanceTicket.findFirst({ where, select: { id: true } });
+            if (!visible) throw new TRPCError({ code: "NOT_FOUND", message: "Maintenance request not found." });
+            throw new TRPCError({ code: "CONFLICT", message: "Only new maintenance requests can be canceled." });
+          }
+
+          await recordMaintenanceStatusEvent(tx, ticket, "new", "canceled", { id: `tenant:${accountId}`, name });
+          return { id: ticket.id };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "The request changed. Review its current status and try again.",
+        });
+      }
+      throw error;
+    }
   }),
   invoices: tenantProcedure.query(async ({ ctx }) => {
     const tenant = portalTenantWhere(ctx.tenantSession.accountId);

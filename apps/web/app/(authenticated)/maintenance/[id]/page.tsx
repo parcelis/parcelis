@@ -1,27 +1,20 @@
 "use client";
 
 import * as React from "react";
-import NextImage from "next/image";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   ArrowLeft,
-  BadgeCheck,
-  CalendarDays,
   CircleX,
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   EllipsisVertical,
-  Image,
   Pencil,
   StickyNote,
   StickyNotes,
   Trash2,
-  UserRound,
   Wrench,
   WrenchOff,
 } from "lucide-react";
@@ -30,8 +23,6 @@ import {
   Card,
   CardContent,
   CardHeader,
-  Dialog,
-  DialogContent,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -49,6 +40,8 @@ import { apiClient, queryKeys } from "../../../../components/api-client";
 import { LoadingState } from "../../../../components/loading-state";
 import { NoteTimeZoneStatus } from "../../../../components/note-time-zone-status";
 import { NotesDrawer } from "../../../../components/notes-drawer";
+import { MaintenanceTicketDetails, MaintenanceTicketHero } from "@/components/maintenance-ticket-details";
+import { MaintenanceTicketPhotos } from "@/components/maintenance-ticket-photos";
 import { MaintenanceDrawer } from "../../../../components/maintenance-drawer";
 import { uploadMaintenanceImage } from "../../../../components/maintenance-image-upload";
 import { entityUpdatedMessage } from "../../../../components/toast-messages";
@@ -91,7 +84,6 @@ export default function MaintenanceTicketPage() {
   const [cancellationNote, setCancellationNote] = React.useState("");
   const [isCancellationNoteOpen, setIsCancellationNoteOpen] = React.useState(false);
   const [isLoggingOpen, setIsLoggingOpen] = React.useState(false);
-  const [galleryIndex, setGalleryIndex] = React.useState<number | null>(null);
   const queryClient = useQueryClient();
   const pathname = usePathname();
   const organizationQuery = useQuery({
@@ -215,10 +207,10 @@ export default function MaintenanceTicketPage() {
   const ticket = ticketQuery.data;
   const activityEvents = (activityEventsQuery.data ?? []) as ActivityEventSummary[];
   const requester = ticket?.requestedByTenant ?? ticket?.requestedByLandlord;
+  const requesterName = requester ? `${requester.firstName} ${requester.lastName}` : "Not set";
   const attachments = (ticket?.attachments ?? []).filter(
     (attachment): attachment is typeof attachment & { imageUrl: string } => typeof attachment.imageUrl === "string",
   );
-  const activeAttachment = galleryIndex === null ? null : attachments[galleryIndex];
   const latestNote = notesQuery.data?.[0];
   const hasRecentNote = latestNote
     ? Date.now() - new Date(latestNote.createdAt).getTime() <= 24 * 60 * 60 * 1000
@@ -399,47 +391,18 @@ export default function MaintenanceTicketPage() {
             <p className="text-sm text-parcelis-gray">Maintenance ticket not found.</p>
           ) : (
             <>
-              <section className="mb-6 rounded-lg bg-parcelis-charcoal p-6 text-white">
-                <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-                  <div className="flex gap-4">
-                    <span className="grid h-12 w-12 place-items-center rounded-md bg-white/10 text-parcelis-green">
-                      <Wrench className="h-5 w-5" />
-                    </span>
-                    <div>
-                      <p className="text-sm font-semibold uppercase tracking-[0.18em] text-parcelis-green">
-                        {formatMaintenanceTicketNumber(ticket.ticketNumber)}
-                      </p>
-                      <h1 className="mt-3 text-3xl font-bold">{ticket.title}</h1>
-                      <p className="mt-2 text-sm text-white/75">
-                        {ticket.property.name} ·{" "}
-                        {ticket.units.length
-                          ? ticket.units.map((item) => `Unit ${item.unit.name}`).join(" | ")
-                          : "Property-wide"}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="w-full lg:w-[36rem]">
-                    <div className="grid w-full gap-3 sm:grid-cols-3">
-                      <MaintenanceHeroStatus
-                        icon={BadgeCheck}
-                        label="Ticket Status"
-                        tone={getStatusTone(ticket.status)}
-                        value={label(ticket.status)}
-                      />
-                      <MaintenanceHeroStatus
-                        icon={UserRound}
-                        label="Requested By"
-                        value={requester ? `${requester.firstName} ${requester.lastName}` : "Not set"}
-                      />
-                      <MaintenanceHeroStatus
-                        icon={CalendarDays}
-                        label="Issue Date"
-                        value={formatDate(ticket.openedOn)}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </section>
+              <MaintenanceTicketHero
+                issueDate={formatDate(ticket.openedOn)}
+                location={`${ticket.property.name} · ${
+                  ticket.units.length
+                    ? ticket.units.map((item) => `Unit ${item.unit.name}`).join(" | ")
+                    : "Property-wide"
+                }`}
+                requesterName={requesterName}
+                status={ticket.status}
+                ticketNumber={ticket.ticketNumber}
+                title={ticket.title}
+              />
               {isResolutionNoteOpen ? (
                 <Card className="mb-6 border-amber-500/30">
                   <CardHeader>
@@ -525,94 +488,12 @@ export default function MaintenanceTicketPage() {
                 </Card>
               ) : null}
               <div className="space-y-5">
-                <Card>
-                  <CardHeader>
-                    <h2 className="font-semibold text-parcelis-charcoal">Ticket details</h2>
-                  </CardHeader>
-                  <CardContent className="space-y-5">
-                    <div className="grid gap-4 sm:grid-cols-4">
-                      <div>
-                        <p className="text-xs font-semibold uppercase text-parcelis-gray">Ticket number</p>
-                        <p className="mt-1 font-semibold text-parcelis-charcoal">
-                          {formatMaintenanceTicketNumber(ticket.ticketNumber)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs font-semibold uppercase text-parcelis-gray">Category</p>
-                        <p className="mt-1 font-semibold text-parcelis-charcoal">
-                          {ticket.category?.label ?? "Not set"}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs font-semibold uppercase text-parcelis-gray">Priority</p>
-                        <p className="mt-1 font-semibold text-parcelis-charcoal">
-                          {ticket.isUrgent ? "Urgent" : label(ticket.priority)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs font-semibold uppercase text-parcelis-gray">Requested by</p>
-                        <p className="mt-1 font-semibold text-parcelis-charcoal">
-                          {requester ? `${requester.firstName} ${requester.lastName}` : "Not set"}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs font-semibold uppercase text-parcelis-gray">Consent to enter</p>
-                        <p className="mt-1 font-semibold text-parcelis-charcoal">
-                          {ticket.consentToEnter ? "Granted" : "Not granted"}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="border-t border-parcelis-border pt-5">
-                      <p className="font-semibold text-parcelis-charcoal">Description</p>
-                      <p className="mt-4 whitespace-pre-wrap text-md leading-6 text-parcelis-charcoal">
-                        {ticket.description}
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
-                <div className="grid items-stretch gap-5 lg:grid-cols-2">
-                  <Card className="h-full">
-                    <CardHeader>
-                      <h2 className="font-semibold text-parcelis-charcoal">Photos</h2>
-                    </CardHeader>
-                    <CardContent>
-                      {attachments.length ? (
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                          {attachments.map((attachment, index) => (
-                            <button
-                              className="group relative aspect-square overflow-hidden rounded-md border border-parcelis-border bg-parcelis-porcelain"
-                              key={attachment.id}
-                              onClick={() => setGalleryIndex(index)}
-                              type="button"
-                            >
-                              <NextImage
-                                alt={attachment.fileName}
-                                className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
-                                src={attachment.imageUrl}
-                                height={160}
-                                unoptimized
-                                width={160}
-                              />
-                              <span className="absolute inset-x-0 bottom-0 truncate bg-parcelis-charcoal/75 px-2 py-1 text-left text-xs font-medium text-white">
-                                {attachment.fileName}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-parcelis-border bg-parcelis-porcelain/50 px-4 py-10 text-center dark:bg-parcelis-charcoal/55">
-                          <Image className="h-10 w-10 text-parcelis-green" />
-                          <span className="mt-3 text-sm font-semibold text-parcelis-charcoal dark:text-white">
-                            No photos attached
-                          </span>
-                          <span className="mt-1 text-xs text-parcelis-gray">
-                            Attached photos will be available in the gallery.
-                          </span>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                  <Card className="h-full">
+                <MaintenanceTicketDetails requesterName={requesterName} ticket={ticket} />
+                <div className="flex flex-col gap-5 lg:flex-row">
+                  <div className="min-w-0 flex-1">
+                    <MaintenanceTicketPhotos attachments={attachments} />
+                  </div>
+                  <Card className="min-w-0 flex-1">
                     <CardHeader className="flex flex-row items-center justify-between gap-3">
                       <h2 className="font-semibold text-parcelis-charcoal">Recent notes</h2>
                       <Button onClick={() => setNotesOpen(true)} size="sm" variant="secondary">
@@ -782,85 +663,6 @@ export default function MaintenanceTicketPage() {
           )}
         </div>
       </section>
-      <Dialog onOpenChange={(open) => !open && setGalleryIndex(null)} open={galleryIndex !== null}>
-        <DialogContent className="max-w-4xl p-4">
-          {activeAttachment ? (
-            <div className="space-y-3">
-              <div className="relative h-[75vh] w-full">
-                <NextImage
-                  alt={activeAttachment.fileName}
-                  className="rounded-md object-contain"
-                  fill
-                  sizes="(min-width: 1024px) 896px, 90vw"
-                  src={activeAttachment.imageUrl}
-                  unoptimized
-                />
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <p className="min-w-0 truncate text-sm font-medium text-parcelis-charcoal dark:text-white">
-                  {activeAttachment.fileName}
-                </p>
-                {attachments.length > 1 ? (
-                  <div className="flex gap-2 pr-8">
-                    <Button
-                      aria-label="Previous photo"
-                      onClick={() =>
-                        setGalleryIndex((index) =>
-                          index === null ? 0 : (index - 1 + attachments.length) % attachments.length,
-                        )
-                      }
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      aria-label="Next photo"
-                      onClick={() =>
-                        setGalleryIndex((index) => (index === null ? 0 : (index + 1) % attachments.length))
-                      }
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
     </main>
-  );
-}
-
-function getStatusTone(status: string) {
-  if (status === "resolved" || status === "closed") return "text-parcelis-green";
-  if (status === "canceled") return "text-red-700";
-  return "text-amber-500";
-}
-
-function MaintenanceHeroStatus({
-  icon: Icon,
-  label,
-  tone = "text-parcelis-green",
-  value,
-}: {
-  icon: typeof BadgeCheck;
-  label: string;
-  tone?: string;
-  value: string;
-}) {
-  return (
-    <div className="rounded-md bg-white/10 p-3">
-      <div className="flex items-center gap-2 text-xs font-medium text-white/70">
-        <Icon className={`h-4 w-4 ${tone}`} />
-        {label}
-      </div>
-      <p className="mt-2 text-sm font-semibold text-white">{value}</p>
-    </div>
   );
 }
