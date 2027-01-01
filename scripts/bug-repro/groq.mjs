@@ -8,7 +8,14 @@ export function sourceContext(sourceDir, issueTitle, issueBody) {
     .map(([, route]) => route.replace(/\/$/, ""));
   const labels = [...issueBody.matchAll(/"([^"\n]{3,100})"/g)].map(([, label]) => label.toLowerCase());
   const paths = ["apps/web/app", "apps/web/components", "apps/api/src", "tests/e2e", "tests/bug-repro"].flatMap((dir) =>
-    readdirSync(join(sourceDir, dir), { recursive: true })
+    (() => {
+      try {
+        return readdirSync(join(sourceDir, dir), { recursive: true });
+      } catch (error) {
+        if (error?.code === "ENOENT") return [];
+        throw error;
+      }
+    })()
       .filter((file) => /\.tsx?$/.test(file) && !file.endsWith(".d.ts"))
       .map((file) => `${dir}/${file}`),
   );

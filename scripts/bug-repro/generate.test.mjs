@@ -78,3 +78,15 @@ test("source context includes regression workflows for UI bug reports", () => {
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("source context tolerates directories omitted from workflow archives", () => {
+  const directory = mkdtempSync(join(tmpdir(), "parcelis-bug-repro-source-"));
+
+  try {
+    assert.doesNotThrow(() =>
+      sourceContext(directory, "Maintenance ticket creation fails", "Navigate to maintenance"),
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
