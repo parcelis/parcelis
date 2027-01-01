@@ -42,6 +42,7 @@ test("investigate issue plan", async ({ page, context }, info) => {
     return allowed.has(url.origin) ? route.continue() : route.abort();
   });
   await context.routeWebSocket("**/*", (ws) => ws.close());
+  console.log(`[bug-repro] setup authenticated=${plan.authenticated} steps=${plan.steps.length}`);
   await page.goto(origin + "/login");
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   if (plan.authenticated) {
@@ -51,10 +52,14 @@ test("investigate issue plan", async ({ page, context }, info) => {
     await expect(page).not.toHaveURL(/\/login/, { timeout: 15000 });
   }
   let status = "inconclusive";
+  let phase = "";
   try {
-    for (const step of plan.steps) {
+    for (const [index, step] of plan.steps.entries()) {
+      phase = `step=${index + 1}/${plan.steps.length} op=${step.op} by=${step.by ?? "route"}`;
+      console.log(`[bug-repro] ${phase}`);
       if (step.op === "goto") {
         const response = await page.goto(origin + step.path);
+        console.log(`[bug-repro] navigation http=${response?.status() ?? "none"}`);
         if (response && !response.ok()) throw Error("Navigation failed");
         if (new URL(page.url()).origin !== origin) throw Error("Navigation left the local app");
       } else {
@@ -69,12 +74,19 @@ test("investigate issue plan", async ({ page, context }, info) => {
         if (step.op === "press") await locator.press(step.value, { timeout: 5000 });
       }
     }
+    phase = `assertion=expected op=${plan.expected.op}`;
+    console.log(`[bug-repro] ${phase}`);
     const expected = await assertion(page, plan.expected as Selector);
+    phase = `assertion=observed op=${plan.observed.op}`;
+    console.log(`[bug-repro] ${phase}`);
     const observed = await assertion(page, plan.observed as Selector);
+    console.log(`[bug-repro] expected=${expected} observed=${observed}`);
     status = classify({ expected, observed });
   } catch (error) {
     if (!(error instanceof errors.TimeoutError)) throw error;
+    console.log(`[bug-repro] timeout ${phase}`);
   }
+  console.log(`[bug-repro] result=${status}`);
   await page.screenshot({ path: info.outputPath("state.png"), fullPage: true });
   writeFileSync(process.env.PARCELIS_BUG_REPRO_RESULT!, JSON.stringify({ status }) + "\n");
   if (process.env.PARCELIS_BUG_REPRO_INVESTIGATION !== "1") {

@@ -66,6 +66,8 @@ export async function generateWithGroq(prompt, sourceDir, issueTitle, issueBody)
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error("GROQ_API_KEY is not configured for Parcelis bug reproduction");
   const excerpts = sourceContext(sourceDir, issueTitle, issueBody);
+  const chars = excerpts.reduce((sum, { excerpt }) => sum + excerpt.length, 0);
+  console.log(`[bug-repro] groq sources=${excerpts.length} excerptChars=${chars}`);
   let response;
   try {
     response = await fetch("https://api.groq.com/openai/v1/chat/completions", {

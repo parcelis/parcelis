@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 // Treat model output as data, never executable code.
 const roles = new Set(["button", "link", "heading", "textbox", "checkbox", "radio", "combobox", "tab", "menuitem", "option", "dialog", "row", "cell", "listitem", "switch"]);
 export const actions = ["selectOption", "click", "fill", "check", "uncheck", "press"];
+export const reasons = ["missing-steps", "unclear-controls", "missing-fixture", "unclear-expected", "unclear-symptom", "unsupported-action"];
 const assertions = ["visible", "hidden", "text"];
 const locatorKinds = ["label", "text", "testid"];
 const pressKeys = ["Enter", "Escape", "Tab", "Space", "ArrowDown", "ArrowUp"];
@@ -14,11 +15,12 @@ function requireThat(condition, message) {
   if (!condition) throw new Error(message);
 }
 export function validatePlan(plan) {
-  requireThat(keys(plan, ["kind", "authenticated", "steps", "expected", "observed"]), "Invalid plan object");
-  if (plan.kind === "needs-info") {
-    requireThat(Object.keys(plan).length === 1, "Unexpected needs-info fields");
+  if (plan?.kind === "needs-info") {
+    requireThat(keys(plan, ["kind", "reason"]), "Unexpected needs-info fields");
+    requireThat(!("reason" in plan) || reasons.includes(plan.reason), "Invalid needs-info reason");
     return plan;
   }
+  requireThat(keys(plan, ["kind", "authenticated", "steps", "expected", "observed"]), "Invalid plan object");
   requireThat(plan.kind === "test" && typeof plan.authenticated === "boolean", "Invalid plan kind");
   requireThat(Array.isArray(plan.steps) && plan.steps.length >= 1 && plan.steps.length <= 15, "Invalid steps");
   function validateStep(step, location, assertion = false) {

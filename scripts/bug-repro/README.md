@@ -62,6 +62,18 @@ or configured SMTP service is started. The database, object store and Redis are 
 local services. The write-token jobs never execute model output. The app may still attempt
 outbound calls; do not use this pilot for external-service, payment, email or webhook bugs.
 
+## Diagnosing a run
+
+Start with the Actions job summary for the outcome and browser execution status. For
+`needs-info`, the planner can identify missing steps, unclear controls, missing fixtures,
+unclear expected behavior or symptoms, or an unsupported action. An unspecified reason
+means the planner supplied none. No browser ran for that issue.
+
+Search the job log for `[bug-repro]`. Match the step number to the plan artifact and compare
+the expected and observed assertion results. For #825, check the landlord control first,
+then the tenant phase and the HTTP and procedure statuses. A push can run both a fixed
+smoke test and a generated probe.
+
 ## Regression support
 
 Download the validated `bug-repro-plan.json` from the issue's Actions run. Review the steps, locators,

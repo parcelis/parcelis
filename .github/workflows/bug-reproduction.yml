@@ -283,6 +283,18 @@ jobs:
             status=$(node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.env.PARCELIS_BUG_REPRO_RESULT)).status; console.log(["reproduced","not-reproduced","inconclusive"].includes(s)?s:"error")')
           fi
           echo "status=$status" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Bug reproduction — $status"
+            echo "Plan: ${KIND:-unavailable} · Browser step: $EXECUTION"
+            if [[ "$KIND" == needs-info ]]; then
+              node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          import { parsePlan } from "./scripts/bug-repro/plan.mjs";
+          const plan = parsePlan(readFileSync(process.env.PARCELIS_BUG_REPRO_PLAN, "utf8"));
+          console.log("\nPlanner reason: " + (plan.reason ?? "unspecified"));
+          NODE
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Collect synthetic evidence and regression candidate
         if: always() && steps.plan.outputs.kind == 'test'
         uses: actions/upload-artifact@v7.0.2

@@ -85,6 +85,8 @@ const testPlan = {
 for (const [name, payload, finishReason, error] of [
   ["writes a validated reproduction plan", testPlan, "stop"],
   ["accepts a needs-info result", { kind: "needs-info" }, "stop"],
+  ["logs a bounded reason", { kind: "needs-info", reason: "missing-fixture" }, "stop"],
+  ["rejects free text", { kind: "needs-info", reason: "private model output" }, "stop", /Invalid needs-info reason/],
   [
     "rejects an unsafe plan",
     { ...testPlan, steps: [{ op: "goto", path: "//example.com" }] },
@@ -136,6 +138,7 @@ for (const [name, payload, finishReason, error] of [
       },
     );
 
+    assert.doesNotMatch(result.stdout, /private model output|Synthetic body|Choose a new password/);
     if (error) {
       assert.equal(result.status, 1);
       assert.match(result.stderr, error);
@@ -143,6 +146,9 @@ for (const [name, payload, finishReason, error] of [
       assert.throws(() => readFileSync(outputPath), { code: "ENOENT" });
     } else {
       assert.equal(result.status, 0, result.stderr);
+      assert.ok(result.stdout.includes(payload.kind === "test"
+        ? "steps=1 authenticated=false"
+        : `reason=${payload.reason ?? "unspecified"} browser=skipped`));
       assert.deepEqual(JSON.parse(readFileSync(outputPath, "utf8")), payload);
     }
   });
