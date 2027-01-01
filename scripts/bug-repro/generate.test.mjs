@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { structuredPlanSchema } from "./plan.mjs";
+import { sourceContext } from "./groq.mjs";
 
 test("generation errors include the underlying cause in stderr", () => {
   const directory = mkdtempSync(join(tmpdir(), "parcelis-bug-repro-"));
@@ -47,4 +48,33 @@ test("Groq response schema covers nullable-in-practice fields", () => {
   assert.equal(action.properties.value.type, "string");
   assert.equal(action.properties.path.type, "string");
   assert.equal(structuredPlanSchema.properties.actions.maxItems, 14);
+});
+
+test("source context includes regression workflows for UI bug reports", () => {
+  const directory = mkdtempSync(join(tmpdir(), "parcelis-bug-repro-source-"));
+  const regressionDir = join(directory, "tests", "bug-repro");
+  const appDir = join(directory, "apps", "web", "app");
+  const apiDir = join(directory, "apps", "api", "src");
+  const componentDir = join(directory, "apps", "web", "components");
+  const e2eDir = join(directory, "tests", "e2e");
+  mkdirSync(regressionDir, { recursive: true });
+  mkdirSync(appDir, { recursive: true });
+  mkdirSync(apiDir, { recursive: true });
+  mkdirSync(componentDir, { recursive: true });
+  mkdirSync(e2eDir, { recursive: true });
+  writeFileSync(
+    join(regressionDir, "issue-825.spec.ts"),
+    'test("maintenance ticket tenant requester", async () => {});\n',
+  );
+
+  try {
+    const context = sourceContext(
+      directory,
+      "Maintenance ticket creation fails for tenant requester",
+      "Navigate to the Maintenance page and create an item.",
+    );
+    assert.equal(context.some(({ file }) => file.includes("issue-825.spec.ts")), true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
