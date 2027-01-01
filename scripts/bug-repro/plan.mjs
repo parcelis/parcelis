@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 // Treat model output as data, never executable code.
 const roles = new Set(["button", "link", "heading", "textbox", "checkbox", "radio", "combobox", "tab", "menuitem", "option", "dialog", "row", "cell", "listitem", "switch"]);
-const actions = ["click", "fill", "check", "uncheck", "press"];
+export const actions = ["selectOption", "click", "fill", "check", "uncheck", "press"];
 const assertions = ["visible", "hidden", "text"];
 const locatorKinds = ["label", "text", "testid"];
 const pressKeys = ["Enter", "Escape", "Tab", "Space", "ArrowDown", "ArrowUp"];
@@ -21,7 +21,7 @@ export function validatePlan(plan) {
   }
   requireThat(plan.kind === "test" && typeof plan.authenticated === "boolean", "Invalid plan kind");
   requireThat(Array.isArray(plan.steps) && plan.steps.length >= 1 && plan.steps.length <= 15, "Invalid steps");
-  function validateStep(step, assertion = false) {
+  function validateStep(step, location, assertion = false) {
     requireThat(keys(step, ["op", "path", "by", "name", "role", "value"]), "Invalid step fields");
     if (step.op === "goto") {
       requireThat(!assertion && keys(step, ["op", "path"]) && text(step.path, 300) &&
@@ -30,20 +30,20 @@ export function validatePlan(plan) {
         !step.path.split(/[/?#]/).includes(".."), "Only local application routes are allowed");
       return;
     }
-    requireThat(operations.has(step.op), "Unsupported operation");
+    requireThat(operations.has(step.op), `Unsupported operation at ${location}. Allowed operations are ${(assertion ? assertions : actions).join(", ")}`);
     requireThat((assertion ? assertions : actions).includes(step.op), "Wrong operation phase");
     requireThat(!("path" in step) && ["role", ...locatorKinds].includes(step.by) && text(step.name, 200), "Invalid locator");
     requireThat(step.by === "role" ? roles.has(step.role) : !("role" in step), "Invalid role");
-    if (["fill", "text"].includes(step.op)) {
-      requireThat(text(step.value) && (step.op !== "fill" || !/https?:|www\.|@(?!(?:example\.(?:com|test)|parcelis\.test)(?![\w.-]))/i.test(step.value)), "Use synthetic values, not external URLs or addresses");
+    if (["fill", "selectOption", "text"].includes(step.op)) {
+      requireThat(text(step.value) && (step.op === "text" || !/https?:|www\.|@(?!(?:example\.(?:com|test)|parcelis\.test)(?![\w.-]))/i.test(step.value)), "Use synthetic values, not external URLs or addresses");
     } else if (step.op === "press") {
       requireThat(pressKeys.includes(step.value), "Unsupported key");
     } else requireThat(!("value" in step), "Unexpected value");
   }
-  plan.steps.forEach((step) => validateStep(step));
+  plan.steps.forEach((step, index) => validateStep(step, `step ${index + 1}`));
   requireThat(plan.steps[0].op === "goto", "Start with navigation");
-  validateStep(plan.expected, true);
-  validateStep(plan.observed, true);
+  validateStep(plan.expected, "expected", true);
+  validateStep(plan.observed, "observed", true);
   requireThat(plan.observed.op !== "hidden", "Observed symptom must be positive evidence");
   requireThat(!isDeepStrictEqual(plan.expected, plan.observed), "Expected and observed assertions must differ");
   return plan;

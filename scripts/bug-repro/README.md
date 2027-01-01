@@ -43,7 +43,8 @@ The Groq planner receives only its API key and sends selected excerpts from a tr
 source snapshot in a single request. The OpenCode option uses that snapshot with read-only
 agent permissions and no provider credentials. The model
 returns a strict bounded JSON plan; it never produces executable code. Only specific local
-browser navigation, exact accessible locators, keyboard operations and assertions are allowed.
+browser navigation, exact accessible locators, native dropdown selection by exact option label,
+keyboard operations and assertions are allowed.
 Browser external requests, WebSockets, service workers and downloads are blocked. No worker
 or configured SMTP service is started. The database, object store and Redis are ephemeral
 local services. The write-token jobs never execute model output. The app may still attempt

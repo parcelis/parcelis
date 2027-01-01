@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { parsePlan } from "./plan.mjs";
+import { actions, parsePlan } from "./plan.mjs";
 import { generateWithGroq } from "./groq.mjs";
 
 async function main() {
@@ -18,10 +18,11 @@ Produce ONLY a JSON object, no explanation. Never use shell commands, edit files
 If the bug cannot be reliably reproduced from synthetic data with these operations, return {"kind":"needs-info"}.
 A test plan has exactly five fields. Set "kind" to "test", "authenticated" to a boolean, "steps" to an array, and "expected" and "observed" to assertion objects.
 For authenticated plans the harness logs in as the synthetic seeded administrator before the steps.
-Use actual routes and accessible exact names from source. 1-15 steps, starting with goto and containing only goto, click, fill, check, uncheck, press.
+Use actual routes and accessible exact names from source. 1-15 steps, starting with goto and containing only goto, ${actions.join(", ")}.
 A goto step has only op and path. Each other step or assertion uses op, by and name.
 Use by role with an exact accessible name and a role, such as {"op":"click","by":"role","role":"button","name":"Save"}. For label, text or testid omit role.
-Only fill, press and text operations require value. Omit unused fields.
+For native dropdowns use {"op":"selectOption","by":"role","role":"combobox","name":"Priority *","value":"Urgent"} with the exact visible option label. Include required asterisks in accessible names.
+Only fill, selectOption, press and text operations require value. Omit unused fields.
 Use synthetic values only, no real contact information or external URLs. No CSS, regex, API calls, mocks, downloads, external links or code.
 Expected and observed must be independent concrete assertions of the correct and specifically reported incorrect UI state, respectively.
 Assertions use op visible, hidden or text (exact text value required). The observed assertion must be visible or text, never just a missing element.

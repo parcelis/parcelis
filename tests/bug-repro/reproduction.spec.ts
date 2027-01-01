@@ -60,6 +60,9 @@ test("investigate issue plan", async ({ page, context }, info) => {
       } else {
         const locator = locate(page, step as Selector);
         if (step.op === "click") await locator.click({ timeout: 5000 });
+        if (step.op === "selectOption") {
+          await locator.selectOption({ label: step.value }, { timeout: 5000 });
+        }
         if (step.op === "fill") await locator.fill(step.value, { timeout: 5000 });
         if (step.op === "check") await locator.check({ timeout: 5000 });
         if (step.op === "uncheck") await locator.uncheck({ timeout: 5000 });
