@@ -54,6 +54,8 @@ import {
   formatMaintenanceTicketNumber,
   maintenanceTicketCreatedWebhookType,
 } from "@parcelis/schemas";
+import { MaintenanceTicketSummary } from "@/components/maintenance-ticket-summary";
+import { PageRail } from "@/components/page-rail";
 import { apiClient, createApiClient, queryKeys } from "../../../components/api-client";
 import { LoadingState } from "../../../components/loading-state";
 import { MaintenanceDrawer } from "../../../components/maintenance-drawer";
@@ -278,8 +280,6 @@ function MaintenancePageContent() {
     router.replace(query ? `/maintenance?${query}` : "/maintenance", { scroll: false });
   }
 
-  const activeTickets = tickets.filter((ticket) => isActiveMaintenanceTicketStatus(ticket.status));
-  const urgentTickets = tickets.filter((ticket) => ticket.isUrgent).length;
   const latestActionNote = latestActionNoteQuery.data?.[0];
   const actionHasRecentNote = latestActionNote
     ? Date.now() - new Date(latestActionNote.createdAt).getTime() <= 24 * 60 * 60 * 1000
@@ -354,32 +354,13 @@ function MaintenancePageContent() {
           </div>
         </header>
         <div className="parcelis-page-shell">
-          <section className="mb-6 flex flex-col gap-5 rounded-lg bg-parcelis-charcoal p-6 text-white md:flex-row md:items-end md:justify-between">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.18em] text-parcelis-green">Maintenance</p>
-              <h1 className="mt-5 text-3xl font-bold md:text-5xl">Maintenance dashboard</h1>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-white/75">
-                Review, acknowledge, and resolve maintenance tickets across the portfolio.
-              </p>
-            </div>
-            <div className="grid gap-2 text-sm text-white/75 sm:grid-cols-4 md:min-w-[540px]">
-              <div className="rounded-md bg-white/10 p-3">
-                <div className="text-2xl font-bold text-white">{tickets.length}</div>Tickets
-              </div>
-              <div className="rounded-md bg-white/10 p-3">
-                <div className="text-2xl font-bold text-white">{activeTickets.length}</div>Active
-              </div>
-              <div className="rounded-md bg-white/10 p-3">
-                <div className="text-2xl font-bold text-white">{urgentTickets}</div>Urgent
-              </div>
-              <div className="rounded-md bg-white/10 p-3">
-                <div className="text-2xl font-bold text-white">
-                  {tickets.filter((ticket) => ticket.status === "new").length}
-                </div>
-                New
-              </div>
-            </div>
-          </section>
+          <PageRail
+            description="Review, acknowledge, and resolve maintenance tickets across the portfolio."
+            eyebrow="Maintenance"
+            title="Maintenance dashboard"
+          >
+            <MaintenanceTicketSummary tickets={tickets} />
+          </PageRail>
           <Card>
             <CardHeader>
               <div className="relative flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
