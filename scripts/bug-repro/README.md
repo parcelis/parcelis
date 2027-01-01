@@ -24,6 +24,18 @@ Actions variable `PARCELIS_BUG_REPRO_PROVIDER=opencode`.
    limiting; keep manual approval for sensitive or untrusted reports.
 6. To stop intake, set `PARCELIS_BUG_REPRO_ENABLED=false`. Cancel active runs individually if needed.
 
+## GitHub App identity
+
+Set the Actions variable `PARCELIS_BUG_REPRO_USE_APP=true` to use a GitHub App for
+issue intake, labels and comments. Set `ASSIGNMENT_APP_ID` to the app ID and store its
+private key in the `ASSIGNMENT_APP_PRIVATE_KEY` Actions secret. Install the app on the
+repository with Issues read and write permission. Parcelis can reuse its existing Parcelis Bot
+credentials. Each repository can configure its own app through these settings.
+
+When the switch is unset, the workflow uses the default GitHub Actions identity. Comments
+are updated only when authored by the active identity, so switching identities creates a new
+status comment on an issue previously reported by another bot.
+
 ## Status and evidence
 
 `bug-repro:running` indicates accepted work; the workflow serializes runs per issue and ignores

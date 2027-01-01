@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 
 const workflow = readFileSync(new URL("../../.github/workflows/bug-reproduction.yml", import.meta.url), "utf8");
 const { intake, report } = Object.fromEntries(
-  [...workflow.matchAll(/^  (intake|report):\n[\s\S]*?^          script: \|\n((?:^ {12}.*\n?)+)/gm)]
+  [...workflow.matchAll(/^ {2}(intake|report):\n[\s\S]*?^ {10}script: \|\n((?:^ {12}.*\n?)+)/gm)]
     .map(([, name, script]) => [name, script]),
 );
 
@@ -20,11 +20,12 @@ test("outside bug submissions produce one status comment and stale runs can be r
     createComment: async ({ body }) => comments.push({ id: 1, body, user: { login: "github-actions[bot]" } }),
     updateComment: async ({ body }) => { comments[0].body = body; },
   };
+  let appSlug = "";
   const execute = async (script, eventName, status) => {
     assert.ok(script, "Workflow script missing");
     const outputs = {};
     await runInNewContext(`(async () => { ${script} })()`, {
-      process: { env: { ISSUE_NUMBER: "825", BUG_REPRO_STATUS: status } },
+      process: { env: { ISSUE_NUMBER: "825", BUG_REPRO_STATUS: status, BUG_REPRO_APP_SLUG: appSlug } },
       github: { rest: { issues }, paginate: async () => comments },
       context: { eventName, payload: {}, repo: { owner: "parcelis", repo: "fixture" }, runId: 1, sha: "abc", serverUrl: "https://github.com" },
       core: { setOutput: (key, value) => { outputs[key] = value; } },
@@ -44,6 +45,18 @@ test("outside bug submissions produce one status comment and stale runs can be r
   await execute(report, "issues");
   assert.deepEqual(issue.labels, ["bug", "needs triage", "bug-repro:error"]);
   assert.equal(comments.length, 1);
+  assert.match(comments[0].body, /Bug Reproduction: error/);
+
+  appSlug = "parcelis-bot";
+  comments.push({ id: 2, body: "<!-- parcelis-bug-repro-status -->", user: { login: "Parcelis-Bot[bot]" } });
+  issues.updateComment = async ({ comment_id, body }) => {
+    const comment = comments.find((entry) => entry.id === comment_id);
+    assert.ok(comment);
+    comment.body = body;
+  };
+  await execute(report, "issues", "needs-info");
+  assert.equal(comments.length, 2);
+  assert.match(comments[1].body, /Bug Reproduction: needs-info/);
   assert.match(comments[0].body, /Bug Reproduction: error/);
 
   issue.labels = ["enhancement"];

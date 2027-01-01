@@ -55,11 +55,22 @@ jobs:
       run: ${{ steps.intake.outputs.run }}
       issue: ${{ steps.intake.outputs.issue }}
     steps:
+      - name: Create GitHub App token
+        if: vars.PARCELIS_BUG_REPRO_USE_APP == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.ASSIGNMENT_APP_ID }}
+          private-key: ${{ secrets.ASSIGNMENT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
       - uses: actions/github-script@v9
         id: intake
         env:
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue }}
         with:
+          github-token: ${{ steps.app-token.outputs.token || github.token }}
           script: |
             const issue_number = Number(process.env.ISSUE_NUMBER);
             if (!Number.isSafeInteger(issue_number) || issue_number < 1) return;
@@ -307,11 +318,23 @@ jobs:
     permissions:
       issues: write
     steps:
+      - name: Create GitHub App token
+        if: vars.PARCELIS_BUG_REPRO_USE_APP == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.ASSIGNMENT_APP_ID }}
+          private-key: ${{ secrets.ASSIGNMENT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
       - uses: actions/github-script@v9
         env:
           ISSUE_NUMBER: ${{ needs.intake.outputs.issue }}
           BUG_REPRO_STATUS: ${{ needs.investigate.outputs.status }}
+          BUG_REPRO_APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
         with:
+          github-token: ${{ steps.app-token.outputs.token || github.token }}
           script: |
             const issue_number = Number(process.env.ISSUE_NUMBER);
             const repo = context.repo;
@@ -347,6 +370,7 @@ jobs:
               "\n\n[Workflow run and available evidence](" + run + ") · Tested commit: `" + context.sha + "`." +
               "\n\nNo application code was modified. Review any plan and artifacts before promoting a regression test.";
             const comments = await github.paginate(github.rest.issues.listComments, {...repo,issue_number,per_page:100});
-            const existing = comments.find(c => c.user?.login === "github-actions[bot]" && c.body?.includes(marker));
+            const bot = process.env.BUG_REPRO_APP_SLUG ? process.env.BUG_REPRO_APP_SLUG + "[bot]" : "github-actions[bot]";
+            const existing = comments.find(c => c.user?.login?.toLowerCase() === bot.toLowerCase() && c.body?.includes(marker));
             if(existing) await github.rest.issues.updateComment({...repo,comment_id:existing.id,body});
             else await github.rest.issues.createComment({...repo,issue_number,body});
