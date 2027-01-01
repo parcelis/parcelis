@@ -43,13 +43,15 @@ ${JSON.stringify({ title, body })}`;
     process.exit(75);
   }
   if (result.error || result.status !== 0 || events.some((event) => event.type === "error")) {
-    throw new Error("Free model invocation failed or timed out");
+    const detail = result.error?.code || (typeof result.status === "number" ? `exit ${result.status}` : "unknown error");
+    throw new Error(`Free model invocation failed or timed out (${detail})`);
   }
   const raw = events.filter((event) => event.type === "text").map((event) => event.part?.text ?? event.text ?? "").join("");
   writeFileSync(outputPath, JSON.stringify(parsePlan(raw), null, 2) + "\n", { mode: 0o600 });
 }
 
-await main().catch(() => {
-  process.stderr.write("Bug reproduction plan generation failed.\n");
+await main().catch((error) => {
+  const message = error instanceof Error ? error.message : String(error);
+  process.stderr.write(`Bug reproduction plan generation failed: ${message}\n`);
   process.exitCode = 1;
 });
