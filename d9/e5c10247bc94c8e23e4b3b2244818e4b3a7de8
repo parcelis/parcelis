@@ -1,0 +1,31 @@
+apps/web/app/portal/(authenticated)/page.tsx
+  s_5ea79084f524aa::t_338868557d247f 1,3
+  s_5ea79084f524aa::t_83f11770832ab2 35-38
+apps/web/app/portal/(authenticated)/tenant-details.ts
+  s_5ea79084f524aa::t_29eeaaaf0f2154 7-8
+apps/api/src/tests/tenants/tenant-portal-invoices.router.test.ts
+  s_5ea79084f524aa::t_b0e337323ab8d6 15-35,40-41
+  s_5ea79084f524aa::t_8111cd080b265f 36-39
+apps/web/app/portal/(authenticated)/payable-invoices.tsx
+  s_5ea79084f524aa::t_338868557d247f 1-23,25-28,33-40,45-47,51,55-56,71,118-119,138-139
+  s_5ea79084f524aa::t_0083e90381d761 41-44,48-50,52-54,57-70,72-117,120-137
+  s_5ea79084f524aa::t_83f11770832ab2 24,29-32
+apps/api/src/router/tenant-portal.router.ts
+  s_5ea79084f524aa::t_29eeaaaf0f2154 127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d9e5c10247bc94c8e23e4b3b2244818e4b3a7de8",
+  "prompts": {},
+  "sessions": {
+    "s_5ea79084f524aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cad1-0cfe-7b52-a46d-9e4112041704",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
