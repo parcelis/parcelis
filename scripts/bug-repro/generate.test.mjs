@@ -161,3 +161,18 @@ test("source excerpts preserve required labels and control types", (t) => {
   assert.match(source.excerpt, /Ticket Title \* <Input/);
   assert.match(source.excerpt, /Priority \* <Select/);
 });
+
+test("source excerpts retain complete ordered interactions beyond the evidence limit", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "parcelis-workflow-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const tests = join(directory, "tests/bug-repro");
+  mkdirSync(tests, { recursive: true });
+  const interactions = Array.from({ length: 40 }, (_, i) =>
+    `await page.getByRole("button", { name: "Maintenance step ${i}" }).click();`,
+  );
+  interactions.push(interactions[0]);
+  writeFileSync(join(tests, "maintenance.spec.ts"), interactions.join("\n"));
+
+  const [source] = sourceContext(directory, "Maintenance", "");
+  assert.deepEqual(source.excerpt.split("\n"), interactions);
+});

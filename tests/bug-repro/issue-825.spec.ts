@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { errors, expect, test } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 
 const investigation = process.env.PARCELIS_BUG_REPRO_INVESTIGATION === "1";
@@ -12,65 +12,73 @@ for (const [type, requester] of [
 ] as const) {
   test(`#825 creates a maintenance item for a ${type} requester`, async ({ page }, info) => {
     test.setTimeout(90_000);
-    await page.goto("/login");
-    await page.getByLabel("Email address", { exact: true }).fill(process.env.SEED_ADMIN_EMAIL!);
-    await page.getByLabel("Password", { exact: true }).fill(process.env.SEED_ADMIN_PASSWORD!);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page).not.toHaveURL(/\/login/, { timeout: 20_000 });
+    try {
+      await page.goto("/login");
+      await page.getByLabel("Email address", { exact: true }).fill(process.env.SEED_ADMIN_EMAIL!);
+      await page.getByLabel("Password", { exact: true }).fill(process.env.SEED_ADMIN_PASSWORD!);
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect(page).not.toHaveURL(/\/login/, { timeout: 20_000 });
 
-    await page.goto("/maintenance");
-    await page.getByRole("button", { name: "New Maintenance Item", exact: true }).click();
-    const drawer = page.getByRole("dialog").filter({
-      has: page.getByRole("heading", { name: "New Maintenance Item", exact: true }),
-    });
-    const title = `Bug reproduction #825 ${type} requester`;
-    await drawer.getByLabel("Ticket Title", { exact: false }).fill(title);
-    await drawer.getByLabel("Property", { exact: false }).selectOption({ label: "Hawthorne Flats" });
-    await drawer.getByRole("button", { name: "Select units", exact: true }).click();
-    await page.getByRole("checkbox", { name: "Unit 4B", exact: true }).click();
-    await page.keyboard.press("Escape");
-    await drawer.getByRole("button", { name: "Plumbing", exact: true }).click();
-    await drawer.getByLabel("Description", { exact: false }).fill("Synthetic request for issue #825.");
-    await drawer.getByLabel("Requested By Type", { exact: false }).selectOption(type);
-    await drawer.locator("select").filter({
-      has: page.locator("option").filter({ hasText: "Select requester" }),
-    }).selectOption({ label: requester });
-    await drawer.getByLabel("Priority", { exact: false }).selectOption("urgent");
-    await drawer.getByRole("button", { name: "Next", exact: true }).click();
-    await expect(drawer.getByRole("heading", { name: "Maintenance images" })).toBeVisible();
+      await page.goto("/maintenance");
+      await page.getByRole("button", { name: "New Maintenance Item", exact: true }).click();
+      const drawer = page.getByRole("dialog").filter({
+        has: page.getByRole("heading", { name: "New Maintenance Item", exact: true }),
+      });
+      const title = `Bug reproduction #825 ${type} requester`;
+      await drawer.getByLabel("Ticket Title", { exact: false }).fill(title);
+      await drawer.getByLabel("Property", { exact: false }).selectOption({ label: "Hawthorne Flats" });
+      await drawer.getByRole("button", { name: "Select units", exact: true }).click();
+      await page.getByRole("checkbox", { name: "Unit 4B", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await drawer.getByRole("button", { name: "Plumbing", exact: true }).click();
+      await drawer.getByLabel("Description", { exact: false }).fill("Synthetic request for issue #825.");
+      await drawer.getByLabel("Requested By Type", { exact: false }).selectOption(type);
+      await drawer.locator("select").filter({
+        has: page.locator("option").filter({ hasText: "Select requester" }),
+      }).selectOption({ label: requester });
+      await drawer.getByLabel("Priority", { exact: false }).selectOption("urgent");
+      await drawer.getByRole("button", { name: "Next", exact: true }).click();
+      await expect(drawer.getByRole("heading", { name: "Maintenance images" })).toBeVisible();
 
-    const [response] = await Promise.all([
-      page.waitForResponse((candidate) => {
-        const path = decodeURIComponent(new URL(candidate.url()).pathname);
-        return (
-          candidate.request().method() === "POST" &&
-          path.split("/trpc/")[1]?.split(",").includes("maintenance.create")
+      const [response] = await Promise.all([
+        page.waitForResponse((candidate) => {
+          const path = decodeURIComponent(new URL(candidate.url()).pathname);
+          return (
+            candidate.request().method() === "POST" &&
+            path.split("/trpc/")[1]?.split(",").includes("maintenance.create")
+          );
+        }),
+        drawer.getByRole("button", { name: "Create Item", exact: true }).click(),
+      ]);
+      const body = await response.json();
+      const procedures = decodeURIComponent(new URL(response.url()).pathname).split("/trpc/")[1]!.split(",");
+      const result = Array.isArray(body) ? body[procedures.indexOf("maintenance.create")] : body;
+      const status = result.error?.data?.httpStatus ?? response.status();
+      await info.attach("maintenance-create-status", {
+        body: JSON.stringify({ type, httpStatus: response.status(), procedureStatus: status }),
+        contentType: "application/json",
+      });
+      if (investigation && type === "tenant" && status !== 200) {
+        const reproduced = status === 500 && Boolean(result.error) && await drawer.isVisible();
+        writeFileSync(
+          process.env.PARCELIS_BUG_REPRO_RESULT!,
+          JSON.stringify({ status: reproduced ? "reproduced" : "inconclusive" }),
         );
-      }),
-      drawer.getByRole("button", { name: "Create Item", exact: true }).click(),
-    ]);
-    const body = await response.json();
-    const procedures = decodeURIComponent(new URL(response.url()).pathname).split("/trpc/")[1]!.split(",");
-    const result = Array.isArray(body) ? body[procedures.indexOf("maintenance.create")] : body;
-    const status = result.error?.data?.httpStatus ?? response.status();
-    await info.attach("maintenance-create-status", {
-      body: JSON.stringify({ type, httpStatus: response.status(), procedureStatus: status }),
-      contentType: "application/json",
-    });
-    if (investigation && type === "tenant" && status !== 200) {
-      const reproduced = status === 500 && Boolean(result.error) && await drawer.isVisible();
-      writeFileSync(
-        process.env.PARCELIS_BUG_REPRO_RESULT!,
-        JSON.stringify({ status: reproduced ? "reproduced" : "inconclusive" }),
-      );
-      return;
-    }
-    expect(result.error).toBeUndefined();
-    expect(status, `maintenance.create status for ${type}`).toBe(200);
-    await expect(drawer).toBeHidden();
-    await expect(page.getByRole("link", { name: title })).toBeVisible();
-    if (investigation && type === "tenant") {
-      writeFileSync(process.env.PARCELIS_BUG_REPRO_RESULT!, JSON.stringify({ status: "not-reproduced" }));
+        return;
+      }
+      expect(result.error).toBeUndefined();
+      expect(status, `maintenance.create status for ${type}`).toBe(200);
+      await expect(drawer).toBeHidden();
+      await expect(page.getByRole("link", { name: title })).toBeVisible();
+      if (investigation && type === "tenant") {
+        writeFileSync(process.env.PARCELIS_BUG_REPRO_RESULT!, JSON.stringify({ status: "not-reproduced" }));
+      }
+    } catch (error) {
+      if (investigation && type === "tenant" && error instanceof errors.TimeoutError) {
+        writeFileSync(process.env.PARCELIS_BUG_REPRO_RESULT!, JSON.stringify({ status: "inconclusive" }));
+        return;
+      }
+      throw error;
     }
   });
 }

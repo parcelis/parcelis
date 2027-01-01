@@ -36,10 +36,11 @@ export function sourceContext(sourceDir, issueTitle, issueBody) {
       const source = readFileSync(join(sourceDir, file), "utf8");
       const lines = source.split("\n");
       const evidence = new Set();
+      const interactions = [];
       // Keep field labels together with their controls and preserve interaction order.
       for (const [index, line] of lines.entries()) {
         if (/getBy(Role|Label|Text|TestId)\(|\.selectOption\(|keyboard\.press\(/.test(line)) {
-          evidence.add(line.trim());
+          interactions.push(line.trim());
         }
         if (/<Label\b/.test(line)) {
           const field = lines.slice(index, index + 4).join(" ").replace(/\s+/g, " ").trim();
@@ -53,8 +54,11 @@ export function sourceContext(sourceDir, issueTitle, issueBody) {
         }
       });
       const relevant = lines.filter((line) => words.some((word) => line.toLowerCase().includes(word)));
-      const excerpt = [...new Set([...evidence, ...relevant])].join("\n") || source;
-      return { file, excerpt: excerpt.slice(0, 1500) };
+      const workflow = interactions.join("\n");
+      const remaining = [...new Set([...evidence, ...relevant])].join("\n") || (!workflow && source) || "";
+      const excerpt = [workflow, remaining.slice(0, Math.max(0, 1500 - workflow.length - (workflow ? 1 : 0)))]
+        .filter(Boolean).join("\n");
+      return { file, excerpt };
     });
 }
 
