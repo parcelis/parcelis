@@ -1,0 +1,40 @@
+scripts/docker-publish.test.mjs
+  s_49a6abc7a7d42f::t_f615a11e96a4cf 39,41,55-58,63,76
+  s_49a6abc7a7d42f::t_1809a74a8793a5 40
+  s_49a6abc7a7d42f::t_8d955da32bcb2a 42-54
+  s_49a6abc7a7d42f::t_a7eb881710080e 64-65
+.github/workflows/docker-build-and-test.yml
+  s_49a6abc7a7d42f::t_5968efce861a12 66,78,82-86
+  s_49a6abc7a7d42f::t_54e3e165e0994f 1-13,24-32,34-50,60-63,65,67-71,75-77,79-81,87-108
+  s_49a6abc7a7d42f::t_dd38a24a16b9a8 33,64,72-74
+  s_49a6abc7a7d42f::t_2000652597f08d 14-23,51-59
+hosting/docker-compose.ci.yml
+  s_49a6abc7a7d42f::t_54e3e165e0994f 1-9
+hosting/docker-bake.hcl
+  s_49a6abc7a7d42f::t_4ccfa330639ba1 1-24,26-33
+  s_49a6abc7a7d42f::t_54e3e165e0994f 25
+CONTRIBUTING.md
+  s_49a6abc7a7d42f::t_5968efce861a12 544-545,547,550-555
+  s_49a6abc7a7d42f::t_2000652597f08d 546
+  s_49a6abc7a7d42f::t_f615a11e96a4cf 548-549
+.github/workflows/publish-docker-images.yml
+  s_49a6abc7a7d42f::t_5dc672dfaa2158 42,56
+  s_49a6abc7a7d42f::t_f615a11e96a4cf 41,43
+  s_49a6abc7a7d42f::t_02a1d25860532b 37-40,44-46,48-55,57-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ec2a9933a500e738d7888d91437eb83a1e2ecc6b",
+  "prompts": {},
+  "sessions": {
+    "s_49a6abc7a7d42f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2d1e0-e1c4-7011-91a7-ce0568d29011",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
