@@ -1,0 +1,31 @@
+apps/web/components/maintenance-ticket-table.tsx
+  s_5ea79084f524aa::t_1fd47967df1605 14
+  s_5ea79084f524aa::t_c011af298d0bad 1-13,15-21,40,44-69,74-89,93,97-99
+  s_5ea79084f524aa::t_41ff7af67ea858 22-39,41-43,70-73,90-92,94-96
+apps/web/app/(authenticated)/maintenance/page.tsx
+  s_5ea79084f524aa::t_17d091524d524f 57-61,576,602,609-613,643,659,685
+apps/api/src/router/tenant-portal.router.ts
+  s_5ea79084f524aa::t_c011af298d0bad 250-252
+  s_5ea79084f524aa::t_7c35c5d21374ad 253
+apps/api/src/tests/maintenance/tenant-portal-maintenance.router.test.ts
+  s_5ea79084f524aa::t_c011af298d0bad 66-69
+apps/web/app/portal/(authenticated)/maintenance/page.tsx
+  s_5ea79084f524aa::t_97e7aa406311b9 1,39
+  s_5ea79084f524aa::t_24c0cc77040745 2-4,23,25,29-38,40-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "76704e0638fd62737e8bf9891152620d7cd4a91c",
+  "prompts": {},
+  "sessions": {
+    "s_5ea79084f524aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cad1-0cfe-7b52-a46d-9e4112041704",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
