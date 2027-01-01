@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { structuredPlanSchema } from "./plan.mjs";
+
+export const groqResponseFormat = { type: "json_object" };
 
 export function sourceContext(sourceDir, issueTitle, issueBody) {
   const words = [...new Set(issueTitle.toLowerCase().match(/[a-z][a-z0-9]{3,}/g) ?? [])];
@@ -61,10 +62,7 @@ export async function generateWithGroq(prompt, sourceDir, issueTitle, issueBody)
         model: "openai/gpt-oss-120b",
         reasoning_effort: "low",
         max_completion_tokens: 1500,
-        response_format: {
-          type: "json_schema",
-          json_schema: { name: "parcelis_bug_repro_plan", strict: true, schema: structuredPlanSchema },
-        },
+        response_format: groqResponseFormat,
         messages: [
           {
             role: "system",
@@ -94,7 +92,10 @@ export async function generateWithGroq(prompt, sourceDir, issueTitle, issueBody)
     const details = [error?.code, error?.param].filter(
       (value) => typeof value === "string" && /^[a-z_]{1,60}$/.test(value),
     );
-    throw new Error(`Groq inference failed (HTTP ${response.status}) ${details.join(" ")}`.trim());
+    const message = typeof error?.message === "string"
+      ? error.message.replace(/[^\x20-\x7e]/g, "").slice(0, 300)
+      : "";
+    throw new Error(`Groq inference failed (HTTP ${response.status}) ${details.join(" ")}${message ? `: ${message}` : ""}`.trim());
   }
   const result = await response.json();
   const content = result.choices?.[0]?.message?.content;

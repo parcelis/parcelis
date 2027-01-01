@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { structuredPlanSchema } from "./plan.mjs";
-import { sourceContext } from "./groq.mjs";
+import { groqResponseFormat, sourceContext } from "./groq.mjs";
 
 test("generation errors include the underlying cause in stderr", () => {
   const directory = mkdtempSync(join(tmpdir(), "parcelis-bug-repro-"));
@@ -89,4 +89,8 @@ test("source context tolerates directories omitted from workflow archives", () =
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("Groq uses JSON-object mode instead of provider-side JSON schema validation", () => {
+  assert.deepEqual(groqResponseFormat, { type: "json_object" });
 });
