@@ -1,0 +1,28 @@
+scripts/bug-repro/groq.mjs
+  s_5df2b714f1b3f8::t_edfb6f1e415331 54,64,68,72,83,94,96-98,100-108
+scripts/bug-repro/generate.test.mjs
+  s_5df2b714f1b3f8::t_85e65716261f4d 3,7,77-87,94,101-149
+  s_5df2b714f1b3f8::t_e1eb91bd622a36 88-93,95-100
+scripts/bug-repro/generate.mjs
+  s_5df2b714f1b3f8::t_e1eb91bd622a36 19
+  s_5df2b714f1b3f8::t_edfb6f1e415331 22-24,27
+scripts/bug-repro/plan.mjs
+  s_5df2b714f1b3f8::t_9a77a6d44a57b7 10,55
+  s_5df2b714f1b3f8::t_edfb6f1e415331 56-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc7808b9120d6374079ad4d39d98655a9ff8d4e6",
+  "prompts": {},
+  "sessions": {
+    "s_5df2b714f1b3f8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cf95-9f97-70a1-b41d-36b371464cd8",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
