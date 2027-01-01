@@ -1,0 +1,29 @@
+scripts/bug-repro/plan.test.mjs
+  s_5df2b714f1b3f8::t_98439808e496f7 43-45,47-66
+  s_5df2b714f1b3f8::t_09200e566b5004 46
+scripts/bug-repro/README.md
+  s_5df2b714f1b3f8::t_98439808e496f7 46-47
+scripts/bug-repro/plan.mjs
+  s_5df2b714f1b3f8::t_98439808e496f7 5,24,33,37-38,43,45-46
+tests/bug-repro/reproduction.spec.ts
+  s_5df2b714f1b3f8::t_98439808e496f7 63-65
+scripts/bug-repro/generate.mjs
+  s_5df2b714f1b3f8::t_98439808e496f7 3,21,25
+  s_5df2b714f1b3f8::t_09200e566b5004 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c00968656391ade1731d4eca263bdbca1e1bd045",
+  "prompts": {},
+  "sessions": {
+    "s_5df2b714f1b3f8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cf95-9f97-70a1-b41d-36b371464cd8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
