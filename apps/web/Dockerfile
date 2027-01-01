@@ -8,12 +8,8 @@ RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
 COPY . .
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_S3_URL
-ARG NEXT_PUBLIC_BRAND_LOGO_URL
-ARG NEXT_PUBLIC_DARK_BRAND_LOGO_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_S3_URL=$NEXT_PUBLIC_S3_URL
-ENV NEXT_PUBLIC_BRAND_LOGO_URL=$NEXT_PUBLIC_BRAND_LOGO_URL
-ENV NEXT_PUBLIC_DARK_BRAND_LOGO_URL=$NEXT_PUBLIC_DARK_BRAND_LOGO_URL
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @parcelis/schemas build && pnpm --filter @parcelis/web build
 

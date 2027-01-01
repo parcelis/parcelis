@@ -51,12 +51,6 @@ const objectStorageBucket = process.env.S3_BUCKET ?? process.env.MINIO_BUCKET ??
 const objectStorageAccessKeyId = process.env.S3_ACCESS_KEY_ID ?? process.env.MINIO_ROOT_USER ?? "parcelis-minio";
 const objectStorageSecretAccessKey =
   process.env.S3_SECRET_ACCESS_KEY ?? process.env.MINIO_ROOT_PASSWORD ?? "parcelis-minio-secret";
-const brandLogoUrl =
-  process.env.NEXT_PUBLIC_BRAND_LOGO_URL ??
-  `${objectStoragePublicEndpoint}/${process.env.MINIO_ASSETS_BUCKET ?? "parcelis-assets"}/brand/parcelis-light.png`;
-const darkBrandLogoUrl =
-  process.env.NEXT_PUBLIC_DARK_BRAND_LOGO_URL ??
-  `${objectStoragePublicEndpoint}/${process.env.MINIO_ASSETS_BUCKET ?? "parcelis-assets"}/brand/parcelis-dark.png`;
 const emailEnvironment = Object.fromEntries(
   ["EMAIL_FROM", "SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASSWORD"].flatMap((name) => {
     const value = process.env[name];
@@ -170,8 +164,6 @@ const processes = [
     args: ["--filter", "@parcelis/web", "dev:fixed"],
     env: {
       NEXT_PUBLIC_S3_URL: objectStoragePublicEndpoint,
-      NEXT_PUBLIC_BRAND_LOGO_URL: brandLogoUrl,
-      NEXT_PUBLIC_DARK_BRAND_LOGO_URL: darkBrandLogoUrl,
       PORT: String(appPort),
       API_INTERNAL_URL: `http://localhost:${apiPort}`,
       NEXT_PUBLIC_API_URL: "",

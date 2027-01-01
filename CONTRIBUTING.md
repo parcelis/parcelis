@@ -618,7 +618,7 @@ list of origins to override it. Initialization failures stop `pnpm dev` before t
 #### Using storage in the apps
 
 - The API reads S3-compatible settings from `OBJECT_STORAGE_*` environment variables.
-- The web app can use `NEXT_PUBLIC_S3_URL` for public asset URLs and `NEXT_PUBLIC_BRAND_LOGO_URL` for the MinIO-hosted logo.
+- The web app can use `NEXT_PUBLIC_S3_URL` for public asset URLs. The mobile navigation button uses the bundled Parcelis logo.
 - The responsive navigation and login banners are bundled with the web app at `/brand/parcelis-light-banner.png` and `/brand/parcelis-dark-banner.png`.
 
 #### Image paths

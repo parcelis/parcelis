@@ -25,18 +25,6 @@
   --parcelis-green-hover-rgb: 137 185 96;
 }
 
-.parcelis-wordmark-parcel {
-  color: var(--parcelis-charcoal);
-}
-
-.dark .parcelis-wordmark-parcel {
-  color: var(--parcelis-porcelain);
-}
-
-.parcelis-wordmark-is {
-  color: var(--parcelis-green);
-}
-
 @keyframes parcelis-drawer-enter {
   from {
     transform: translateX(100%);
