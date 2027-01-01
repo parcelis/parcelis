@@ -130,6 +130,7 @@ export const tenantPortalRouter = router({
           currencyCode: true,
           dueOn: true,
           organization: { select: { timeZone: true } },
+          lease: { select: { id: true, startsOn: true, endsOn: true, termType: true } },
         },
         orderBy: [{ dueOn: "asc" }, { invoiceNumber: "asc" }],
       }),
@@ -190,15 +191,22 @@ export const tenantPortalRouter = router({
         orderBy: [{ startsOn: "desc" }, { id: "desc" }],
       }),
     ]);
-    const payableInvoices = invoices.map(({ organization, ...invoice }) => ({
-      ...invoice,
-      status: getInvoiceStatus(invoice.dueOn, invoice.balanceCents, organization.timeZone),
-    }));
+    const leaseOptions = new Map(
+      leases.map(({ id, startsOn, endsOn, termType }) => [id, { id, startsOn, endsOn, termType }]),
+    );
+    const payableInvoices = invoices.map(({ organization, lease, ...invoice }) => {
+      if (!leaseOptions.has(lease.id)) leaseOptions.set(lease.id, lease);
+      return {
+        ...invoice,
+        status: getInvoiceStatus(invoice.dueOn, invoice.balanceCents, organization.timeZone),
+      };
+    });
     return {
       name: ctx.tenantSession.name,
       profiles,
       payableInvoiceCount: payableInvoices.length,
       payableInvoices,
+      payableInvoiceLeaseOptions: [...leaseOptions.values()],
       leases: await Promise.all(
         leases.map(async ({ invoices, organization, property, tenants, ...lease }) => {
           const today = getCalendarDate(new Date(), organization.timeZone);

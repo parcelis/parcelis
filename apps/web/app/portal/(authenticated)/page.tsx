@@ -32,10 +32,7 @@ export default async function PortalDashboardPage() {
       </header>
       <div className="parcelis-page-shell">
         {overview ? (
-          <PayableInvoices
-            leases={overview.leases.map(({ id, startsOn, endsOn, termType }) => ({ id, startsOn, endsOn, termType }))}
-            payableInvoices={overview.payableInvoices}
-          />
+          <PayableInvoices leases={overview.payableInvoiceLeaseOptions} payableInvoices={overview.payableInvoices} />
         ) : (
           <div className="flex flex-col items-start gap-3">
             <p role="alert" className="text-sm text-destructive">

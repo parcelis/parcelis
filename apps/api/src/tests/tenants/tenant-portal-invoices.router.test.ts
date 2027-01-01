@@ -12,17 +12,35 @@ function tenantCaller(prisma: unknown, accountId = 7) {
   } as unknown as Context);
 }
 
-test("tenant portal overview includes the lease ID for each payable invoice", async () => {
+test("tenant portal overview offers each lease with a payable invoice even when archived", async () => {
+  const term = {
+    startsOn: new Date("2025-01-01"),
+    endsOn: new Date("2025-12-31"),
+    termType: "fixed",
+  };
+  const current = { ...term, id: 10 };
+  const archived = { ...term, id: 20 };
   const caller = tenantCaller({
     tenant: { findMany: async () => [] },
-    lease: { findMany: async () => [] },
+    lease: {
+      findMany: async () => [
+        { ...current, organization: { timeZone: "UTC", currencyCode: "USD" }, invoices: [], tenants: [] },
+      ],
+    },
     invoice: {
-      findMany: async ({ select }: { select: { leaseId?: boolean } }) => {
+      findMany: async ({ where, select }: { where: unknown; select: { leaseId?: boolean; lease?: unknown } }) => {
+        assert.deepEqual(where, {
+          recipients: { some: { tenant: { portalAccountId: 7, accountStatus: "activated", archivedAt: null } } },
+          status: { in: ["open", "overdue"] },
+          balanceCents: { gt: 0 },
+        });
         assert.equal(select.leaseId, true);
-        return [10, 20].map((leaseId) => ({
-          id: leaseId + 1,
-          leaseId,
-          invoiceNumber: leaseId + 100,
+        assert.deepEqual(select.lease, { select: { id: true, startsOn: true, endsOn: true, termType: true } });
+        return [archived, archived, current].map((lease, index) => ({
+          id: index + 1,
+          leaseId: lease.id,
+          lease,
+          invoiceNumber: index + 100,
           balanceCents: 1000,
           currencyCode: "USD",
           dueOn: new Date("2099-01-01"),
@@ -32,10 +50,15 @@ test("tenant portal overview includes the lease ID for each payable invoice", as
     },
   });
 
-  const { payableInvoices } = await caller.tenantPortal.overview();
+  const { leases, payableInvoices, payableInvoiceLeaseOptions } = await caller.tenantPortal.overview();
   assert.deepEqual(
     payableInvoices.map(({ leaseId }) => leaseId),
-    [10, 20],
+    [20, 20, 10],
+  );
+  assert.deepEqual(payableInvoiceLeaseOptions, [current, archived]);
+  assert.deepEqual(
+    leases.map(({ id }) => id),
+    [10],
   );
 });
 
