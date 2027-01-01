@@ -1,0 +1,68 @@
+DEPENDENCIES.md
+  s_49a6abc7a7d42f::t_8c2e991be7d47f 120
+docs/design/installation-licensing.md
+  s_49a6abc7a7d42f::t_8c2e991be7d47f 19,21
+ARCHITECTURE.md
+  s_49a6abc7a7d42f::t_8c2e991be7d47f 314,319,345
+scripts/docker-api-port.test.mjs
+  s_49a6abc7a7d42f::t_86dfa43abd6ccc 9,56
+CONTRIBUTING.md
+  s_49a6abc7a7d42f::t_8c2e991be7d47f 291,365,440,451,512,522,541-542,550,564-566,568,574-575,587-588,596-598,601,633,641
+docker-compose-dev.yml
+  s_49a6abc7a7d42f::t_118644b9b5c699 2
+  s_49a6abc7a7d42f::t_8c2e991be7d47f 3
+hosting/proxy/Dockerfile
+  s_49a6abc7a7d42f::t_8c2e991be7d47f 1-9
+hosting/README.md
+  s_49a6abc7a7d42f::t_ceef001a1c5c33 1-15
+.github/workflows/publish-docker-images.yml
+  s_49a6abc7a7d42f::t_8c2e991be7d47f 100
+  s_49a6abc7a7d42f::t_86dfa43abd6ccc 15,66,83
+AGENTS.md
+  s_49a6abc7a7d42f::t_8c2e991be7d47f 38,155
+hosting/docker-compose.yml
+  s_49a6abc7a7d42f::t_8c2e991be7d47f 1-189
+scripts/docker-publish.test.mjs
+  s_49a6abc7a7d42f::t_86dfa43abd6ccc 39,88
+  s_49a6abc7a7d42f::t_471ad6cd2c4a00 48,50
+.github/workflows/bug-reproduction.yml
+  s_49a6abc7a7d42f::t_8c2e991be7d47f 233-234,318
+scripts/docker-worker-runtime.test.mjs
+  s_49a6abc7a7d42f::t_86dfa43abd6ccc 27
+hosting/docker-compose-single-image.yml
+  s_49a6abc7a7d42f::t_8c2e991be7d47f 1-56
+hosting/Dockerfile.app
+  s_49a6abc7a7d42f::t_8c2e991be7d47f 1-169
+.github/workflows/postgres-upgrade.yml
+  s_49a6abc7a7d42f::t_8c2e991be7d47f 9,16
+docker-compose-single-image.yml
+  s_49a6abc7a7d42f::t_f446bd5a7d8159 1
+docker-compose.yml
+  s_49a6abc7a7d42f::t_d72413facf75d2 1
+hosting/docker-compose-dev.yml
+  s_49a6abc7a7d42f::t_6d353ac4a711d9 1-126
+infra/docker/app
+  s_49a6abc7a7d42f::t_c3923ff6c32a77 1
+infra/docker/proxy
+  s_49a6abc7a7d42f::t_7c77cfc07ed91b 1
+infra/docker/single-image
+  s_49a6abc7a7d42f::t_5c2b7bba613097 1
+minio
+  s_49a6abc7a7d42f::t_89b70e3ec53838 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "50e412b2619848417e7ff5a76a7a6c1af479e496",
+  "prompts": {},
+  "sessions": {
+    "s_49a6abc7a7d42f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2d1e0-e1c4-7011-91a7-ce0568d29011",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
