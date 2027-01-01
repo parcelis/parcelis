@@ -51,10 +51,14 @@ import {
   isTerminalMaintenanceTicketStatus,
   maintenanceTicketStatuses,
   maintenanceDashboardFiltersSchema,
-  formatMaintenanceTicketNumber,
   maintenanceTicketCreatedWebhookType,
 } from "@parcelis/schemas";
 import { MaintenanceTicketSummary } from "@/components/maintenance-ticket-summary";
+import {
+  formatMaintenanceTicketUnits,
+  MaintenanceTicketCells,
+  MaintenanceTicketTableHeader,
+} from "@/components/maintenance-ticket-table";
 import { PageRail } from "@/components/page-rail";
 import { apiClient, createApiClient, queryKeys } from "../../../components/api-client";
 import { LoadingState } from "../../../components/loading-state";
@@ -99,10 +103,6 @@ function formatDateTime(value: Date | string) {
     hour: "numeric",
     minute: "2-digit",
   }).format(new Date(value));
-}
-function ticketUnits(ticket: { unitLabel: string | null; units: Array<{ unit: { name: string } }> }) {
-  if (ticket.units.length) return ticket.units.map((item) => `Unit ${item.unit.name}`).join(" | ");
-  return ticket.unitLabel ? `Unit ${ticket.unitLabel}` : "Property-wide";
 }
 export default function MaintenancePage() {
   return (
@@ -573,7 +573,7 @@ function MaintenancePageContent() {
                                       <span />
                                       <Wrench className="h-4 w-4 text-parcelis-green" />
                                       <span>
-                                        {ticketUnits(ticket)}
+                                        {formatMaintenanceTicketUnits(ticket)}
                                         <span className="ml-2 text-sm font-medium text-parcelis-gray">
                                           · {ticket.title}
                                         </span>
@@ -599,57 +599,18 @@ function MaintenancePageContent() {
                 </Table>
               ) : (
                 <Table className="min-w-[1050px] border-collapse text-left">
-                  <TableHeader className="bg-parcelis-porcelain text-xs uppercase text-parcelis-gray">
-                    <TableRow className="border-0">
-                      <TableHead className="w-72 px-5 py-3 font-semibold">Ticket</TableHead>
-                      <TableHead className="w-52 px-5 py-3 font-semibold">Property</TableHead>
-                      <TableHead className="w-36 px-5 py-3 font-semibold">Category</TableHead>
-                      <TableHead className="w-36 px-5 py-3 font-semibold">Status</TableHead>
-                      <TableHead className="w-32 px-5 py-3 font-semibold">Issue Date</TableHead>
-                      <TableHead className="w-28 px-5 py-3 font-semibold">Priority</TableHead>
-                      <TableHead className="w-20 px-5 py-3 text-right font-semibold">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
+                  <MaintenanceTicketTableHeader showActions />
                   <TableBody>
                     {filteredTickets.map((ticket) => (
                       <TableRow
                         className="border-t border-parcelis-border hover:bg-parcelis-porcelain/60"
                         key={ticket.id}
                       >
-                        <TableCell className="px-5 py-4">
-                          <Link
-                            className="flex items-center gap-3 font-semibold text-parcelis-charcoal hover:text-parcelis-green"
-                            href={getMaintenanceLink(ticket.id)}
-                          >
-                            <span className="grid h-9 w-9 place-items-center rounded-md bg-parcelis-porcelain text-parcelis-green">
-                              <Wrench className="h-4 w-4" />
-                            </span>
-                            <span>
-                              {ticket.title}
-                              <span className="mt-1 block text-xs font-medium text-parcelis-gray">
-                                {formatMaintenanceTicketNumber(ticket.ticketNumber)}
-                              </span>
-                            </span>
-                          </Link>
-                        </TableCell>
-                        <TableCell className="px-5 py-4 text-sm text-parcelis-gray">
-                          <p className="font-medium text-parcelis-charcoal">{ticket.property.name}</p>
-                          <p className="mt-1">
-                            {ticketUnits(ticket)}
-                          </p>
-                        </TableCell>
-                        <TableCell className="px-5 py-4 text-sm text-parcelis-gray">
-                          {ticket.category?.label ?? "—"}
-                        </TableCell>
-                        <TableCell className="px-5 py-4">
-                          <MaintenanceStatusBadge status={ticket.status} />
-                        </TableCell>
-                        <TableCell className="px-5 py-4 text-sm text-parcelis-gray">
-                          {formatDate(ticket.openedOn)}
-                        </TableCell>
-                        <TableCell className="px-5 py-4 text-sm font-semibold">
-                          {ticket.isUrgent ? "Urgent" : label(ticket.priority)}
-                        </TableCell>
+                        <MaintenanceTicketCells
+                          href={getMaintenanceLink(ticket.id)}
+                          issueDate={formatDate(ticket.openedOn)}
+                          ticket={ticket}
+                        />
                         <TableCell className="px-5 py-4 text-right">
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -679,7 +640,7 @@ function MaintenancePageContent() {
                                     propertyName: ticket.property.name,
                                     status: ticket.status,
                                     title: ticket.title,
-                                    units: ticketUnits(ticket),
+                                    units: formatMaintenanceTicketUnits(ticket),
                                   })
                                 }
                               >
@@ -695,7 +656,7 @@ function MaintenancePageContent() {
                                       propertyName: ticket.property.name,
                                       status: "resolved",
                                       title: ticket.title,
-                                      units: ticketUnits(ticket),
+                                      units: formatMaintenanceTicketUnits(ticket),
                                     })
                                   }
                                 >
@@ -721,7 +682,7 @@ function MaintenancePageContent() {
                                       propertyName: ticket.property.name,
                                       status: "canceled",
                                       title: ticket.title,
-                                      units: ticketUnits(ticket),
+                                      units: formatMaintenanceTicketUnits(ticket),
                                     })
                                   }
                                 >

@@ -63,6 +63,10 @@ test("tenant maintenance scopes requests to the exact organization, property, an
           title: true,
           status: true,
           openedOn: true,
+          unitLabel: true,
+          isUrgent: true,
+          priority: true,
+          units: { select: { unit: { select: { name: true } } } },
           category: { select: { label: true } },
           property: { select: { name: true } },
         });

@@ -1,6 +1,7 @@
-import { formatMaintenanceTicketNumber } from "@parcelis/schemas";
-import { Button, Card, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@parcelis/ui";
-import { MaintenanceStatusBadge } from "@/components/maintenance-status-badge";
+import { Button, Card, CardHeader, Table, TableBody, TableRow } from "@parcelis/ui";
+import { WrenchOff } from "lucide-react";
+import { MaintenanceTicketSummary } from "@/components/maintenance-ticket-summary";
+import { MaintenanceTicketCells, MaintenanceTicketTableHeader } from "@/components/maintenance-ticket-table";
 import { PageRail } from "@/components/page-rail";
 import { formatDate } from "@/lib/date";
 import { PortalSignOutButton } from "../sign-out-button";
@@ -19,52 +20,39 @@ export default async function PortalMaintenancePage() {
         <PageRail
           description="Request repairs for your home and track their progress."
           eyebrow="Tenant portal"
-          title="Maintenance"
+          title="Maintenance dashboard"
         >
-          <div aria-hidden="true" className="flex flex-wrap gap-2">
-            {[0, 1, 2, 3].map((index) => (
-              <div className="min-h-16 min-w-32 flex-1 rounded-md bg-white/10" key={index} />
-            ))}
-          </div>
+          <MaintenanceTicketSummary tickets={tickets} />
         </PageRail>
         {tickets ? (
           <Card className="min-w-0 overflow-hidden">
-            <Table aria-label="Maintenance requests">
-              <TableHeader>
-                <TableRow className="border-parcelis-border bg-parcelis-porcelain">
-                  <TableHead scope="col">Request</TableHead>
-                  <TableHead scope="col">Property</TableHead>
-                  <TableHead scope="col">Category</TableHead>
-                  <TableHead scope="col">Status</TableHead>
-                  <TableHead scope="col" className="whitespace-nowrap">
-                    Opened
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {tickets.map((ticket) => (
-                  <TableRow className="border-parcelis-border" key={ticket.id}>
-                    <TableCell className="min-w-48">
-                      <p className="font-semibold text-parcelis-charcoal">{ticket.title}</p>
-                      <p className="text-xs text-parcelis-gray">{formatMaintenanceTicketNumber(ticket.ticketNumber)}</p>
-                    </TableCell>
-                    <TableCell>{ticket.property.name}</TableCell>
-                    <TableCell>{ticket.category?.label ?? "Uncategorized"}</TableCell>
-                    <TableCell>
-                      <MaintenanceStatusBadge status={ticket.status} />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">{formatDate(ticket.openedOn)}</TableCell>
-                  </TableRow>
-                ))}
-                {tickets.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center text-parcelis-gray">
-                      No maintenance requests for your current lease.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
+            <CardHeader>
+              <h2 className="font-semibold text-parcelis-charcoal">Maintenance tickets</h2>
+            </CardHeader>
+            {tickets.length === 0 ? (
+              <div className="flex min-h-48 flex-col items-center justify-center gap-3 p-5 text-center text-sm text-parcelis-gray">
+                <WrenchOff aria-hidden="true" className="size-8 text-parcelis-green" />
+                <p>No maintenance requests for your current lease.</p>
+              </div>
+            ) : (
+              <Table aria-label="Maintenance requests" className="min-w-[780px] border-collapse text-left">
+                <MaintenanceTicketTableHeader />
+                <TableBody>
+                  {tickets.map((ticket) => (
+                    <TableRow
+                      className="border-t border-parcelis-border hover:bg-parcelis-porcelain/60"
+                      key={ticket.id}
+                    >
+                      <MaintenanceTicketCells
+                        href={`/portal/maintenance/${ticket.id}`}
+                        issueDate={formatDate(ticket.openedOn)}
+                        ticket={ticket}
+                      />
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
           </Card>
         ) : (
           <div className="flex flex-col items-start gap-3">
