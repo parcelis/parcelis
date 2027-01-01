@@ -46,4 +46,5 @@ test("Groq response schema covers nullable-in-practice fields", () => {
   assert.deepEqual(action.required, ["op", "by", "role", "name", "value", "path"]);
   assert.equal(action.properties.value.type, "string");
   assert.equal(action.properties.path.type, "string");
+  assert.equal(structuredPlanSchema.properties.actions.maxItems, 14);
 });

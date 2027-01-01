@@ -25,6 +25,7 @@ export const structuredPlanSchema = object({
   start_path: string,
   actions: {
     type: "array",
+    maxItems: 14,
     items: object({ ...structuredLocator(["goto", ...actions]).properties, path: string }),
   },
   expected: structuredLocator(assertions),
