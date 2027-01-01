@@ -1,0 +1,24 @@
+scripts/bug-repro/generate.test.mjs
+  s_804ff096fa0294::t_cd877893a2feca 164-178
+scripts/bug-repro/groq.mjs
+  s_804ff096fa0294::t_cd877893a2feca 39,43,57-58,60-61
+  s_804ff096fa0294::t_52793a046d239a 59
+tests/bug-repro/issue-825.spec.ts
+  s_804ff096fa0294::t_c63b75f3593ec4 1,15-20,22-41,43-65,67-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "55b50a0ee8b5aac00a0d1339834eba19f59f762a",
+  "prompts": {},
+  "sessions": {
+    "s_804ff096fa0294": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2d001-e8b7-7ca1-8daf-f4ec40d0887e",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
