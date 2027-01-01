@@ -1,0 +1,19 @@
+tests/bug-repro/issue-825.spec.ts
+  s_804ff096fa0294::t_d985ac05cf41ca 86,95-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "68acd940366e3381d64a74b12d1646cf4f30f5cf",
+  "prompts": {},
+  "sessions": {
+    "s_804ff096fa0294": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2d001-e8b7-7ca1-8daf-f4ec40d0887e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
