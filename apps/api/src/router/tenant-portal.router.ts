@@ -4,6 +4,7 @@ import {
   acceptTenantPortalInvitationInputSchema,
   invoiceByIdInputSchema,
   imageUploadMaxSizeBytes,
+  maintenanceTicketByIdInputSchema,
   summarizeInvoiceBalances,
   tenantPortalInvitationInputSchema,
   type ReceivableInvoice,
@@ -11,7 +12,11 @@ import {
 import { TRPCError } from "@trpc/server";
 import { getInvoiceStatus } from "../invoices/invoice-status";
 import { isOnLeaseRoster, leaseRosterPeriodSelect, markRentInvoiceIssued } from "../leases/lease-amendments";
-import { createPropertyImageDownloadUrl, getObjectBuffer } from "../modules/object-storage.config";
+import {
+  createMaintenanceImageDownloadUrl,
+  createPropertyImageDownloadUrl,
+  getObjectBuffer,
+} from "../modules/object-storage.config";
 import { acceptTenantPortalInvitation, getTenantPortalInvitationDetails } from "../tenants/portal-invitations";
 import { publicProcedure, router, tenantProcedure } from "./trpc";
 
@@ -40,6 +45,52 @@ function summarizeLeasePayments(invoices: (ReceivableInvoice & { currencyCode: s
     const { recordedPaymentCents, overdueCents, outstandingCents } = summarizeInvoiceBalances(group, today);
     return { currencyCode, paidCents: recordedPaymentCents, overdueCents, outstandingCents };
   });
+}
+
+async function portalMaintenanceWhere(
+  prisma: Pick<Prisma.TransactionClient, "leaseTenant">,
+  accountId: number,
+): Promise<Prisma.MaintenanceTicketWhereInput | null> {
+  const tenant = portalTenantWhere(accountId);
+  const assignments = await prisma.leaseTenant.findMany({
+    where: {
+      tenant,
+      lease: { archivedAt: null, status: { in: ["active", "notice"] }, propertyId: { not: null } },
+    },
+    select: {
+      tenantId: true,
+      ...leaseRosterPeriodSelect,
+      lease: {
+        select: {
+          organizationId: true,
+          propertyId: true,
+          startsOn: true,
+          endsOn: true,
+          continueMonthToMonthAfterEnd: true,
+          organization: { select: { timeZone: true } },
+        },
+      },
+    },
+  });
+
+  const now = new Date();
+  const locations = assignments.flatMap((assignment) => {
+    const { organization, organizationId, propertyId, startsOn, endsOn, continueMonthToMonthAfterEnd } =
+      assignment.lease;
+    const today = new Date(`${getCalendarDate(now, organization.timeZone)}T00:00:00.000Z`);
+    if (
+      propertyId === null ||
+      (startsOn && startsOn > today) ||
+      (endsOn && endsOn < today && !continueMonthToMonthAfterEnd) ||
+      !isOnLeaseRoster(assignment, today)
+    ) {
+      return [];
+    }
+    return [{ organizationId, propertyId, requestedByTenantId: assignment.tenantId }];
+  });
+  if (locations.length === 0) return null;
+
+  return { archivedAt: null, requestedByTenant: tenant, OR: locations };
 }
 
 export const tenantPortalRouter = router({
@@ -185,51 +236,11 @@ export const tenantPortalRouter = router({
     };
   }),
   maintenanceTickets: tenantProcedure.query(async ({ ctx }) => {
-    const tenant = portalTenantWhere(ctx.tenantSession.accountId);
-    const assignments = await ctx.prisma.leaseTenant.findMany({
-      where: {
-        tenant,
-        lease: { archivedAt: null, status: { in: ["active", "notice"] }, propertyId: { not: null } },
-      },
-      select: {
-        tenantId: true,
-        ...leaseRosterPeriodSelect,
-        lease: {
-          select: {
-            organizationId: true,
-            propertyId: true,
-            startsOn: true,
-            endsOn: true,
-            continueMonthToMonthAfterEnd: true,
-            organization: { select: { timeZone: true } },
-          },
-        },
-      },
-    });
-
-    const now = new Date();
-    const locations = assignments.flatMap((assignment) => {
-      const { organization, organizationId, propertyId, startsOn, endsOn, continueMonthToMonthAfterEnd } =
-        assignment.lease;
-      const today = new Date(`${getCalendarDate(now, organization.timeZone)}T00:00:00.000Z`);
-      if (
-        propertyId === null ||
-        (startsOn && startsOn > today) ||
-        (endsOn && endsOn < today && !continueMonthToMonthAfterEnd) ||
-        !isOnLeaseRoster(assignment, today)
-      ) {
-        return [];
-      }
-      return [{ organizationId, propertyId, requestedByTenantId: assignment.tenantId }];
-    });
-    if (locations.length === 0) return [];
+    const where = await portalMaintenanceWhere(ctx.prisma, ctx.tenantSession.accountId);
+    if (!where) return [];
 
     return ctx.prisma.maintenanceTicket.findMany({
-      where: {
-        archivedAt: null,
-        requestedByTenant: tenant,
-        OR: locations,
-      },
+      where,
       select: {
         id: true,
         ticketNumber: true,
@@ -242,6 +253,46 @@ export const tenantPortalRouter = router({
       orderBy: [{ openedOn: "desc" }, { id: "desc" }],
     });
   }),
+  maintenanceTicketById: tenantProcedure.input(maintenanceTicketByIdInputSchema).query(async ({ ctx, input }) => {
+    const where = await portalMaintenanceWhere(ctx.prisma, ctx.tenantSession.accountId);
+    if (!where) return null;
+
+    const ticket = await ctx.prisma.maintenanceTicket.findFirst({
+      where: { ...where, id: input.id },
+      select: {
+        ticketNumber: true,
+        title: true,
+        status: true,
+        openedOn: true,
+        unitLabel: true,
+        priority: true,
+        isUrgent: true,
+        consentToEnter: true,
+        description: true,
+        property: { select: { name: true } },
+        category: { select: { label: true } },
+        requestedByTenant: { select: { firstName: true, lastName: true } },
+        units: { select: { unit: { select: { name: true } } } },
+        attachments: {
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: { id: true, fileName: true, objectKey: true },
+        },
+      },
+    });
+    if (!ticket) return null;
+
+    const { attachments, ...details } = ticket;
+    return {
+      ...details,
+      attachments: await Promise.all(
+        attachments.map(async ({ objectKey, ...attachment }) => ({
+          ...attachment,
+          imageUrl: await createMaintenanceImageDownloadUrl(objectKey).catch(() => null),
+        })),
+      ),
+    };
+  }),
+
   invoices: tenantProcedure.query(async ({ ctx }) => {
     const tenant = portalTenantWhere(ctx.tenantSession.accountId);
     const invoices = await ctx.prisma.invoice.findMany({

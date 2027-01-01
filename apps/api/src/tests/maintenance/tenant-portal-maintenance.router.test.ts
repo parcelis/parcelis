@@ -20,6 +20,14 @@ test("tenant maintenance scopes requests to the exact organization, property, an
   const assignment = { tenantId: 11, assignedOn: null, removedOn: null, priorPeriods: [], lease };
   const tenant = { portalAccountId: 7, accountStatus: "activated", archivedAt: null };
   const ticket = { id: 42, ticketNumber: 41, title: "Kitchen faucet leak" };
+  const ticketScope = {
+    archivedAt: null,
+    requestedByTenant: tenant,
+    OR: [
+      { organizationId: 1, propertyId: 10, requestedByTenantId: 11 },
+      { organizationId: 2, propertyId: 30, requestedByTenantId: 22 },
+    ],
+  };
   const portal = caller({
     leaseTenant: {
       findMany: async ({ where }: { where: unknown }) => {
@@ -48,14 +56,7 @@ test("tenant maintenance scopes requests to the exact organization, property, an
     },
     maintenanceTicket: {
       findMany: async ({ where, select }: { where: unknown; select: unknown }) => {
-        assert.deepEqual(where, {
-          archivedAt: null,
-          requestedByTenant: tenant,
-          OR: [
-            { organizationId: 1, propertyId: 10, requestedByTenantId: 11 },
-            { organizationId: 2, propertyId: 30, requestedByTenantId: 22 },
-          ],
-        });
+        assert.deepEqual(where, ticketScope);
         assert.deepEqual(select, {
           id: true,
           ticketNumber: true,
@@ -67,19 +68,43 @@ test("tenant maintenance scopes requests to the exact organization, property, an
         });
         return [ticket];
       },
+      findFirst: async ({ where, select }: { where: { id: number }; select: Record<string, unknown> }) => {
+        assert.deepEqual(where, { ...ticketScope, id: where.id });
+        assert.equal("notes" in select, false);
+        assert.equal("requestedByLandlord" in select, false);
+        return where.id === ticket.id
+          ? {
+              ticketNumber: ticket.ticketNumber,
+              title: ticket.title,
+              description: "Water leaks around the faucet handle.",
+              attachments: [{ id: 3, fileName: "faucet.jpg", objectKey: "" }],
+            }
+          : null;
+      },
     },
   });
 
   assert.deepEqual(await portal.tenantPortal.maintenanceTickets(), [ticket]);
+  assert.deepEqual(await portal.tenantPortal.maintenanceTicketById({ id: ticket.id }), {
+    ticketNumber: ticket.ticketNumber,
+    title: ticket.title,
+    description: "Water leaks around the faucet handle.",
+    attachments: [{ id: 3, fileName: "faucet.jpg", imageUrl: null }],
+  });
+  assert.equal(await portal.tenantPortal.maintenanceTicketById({ id: 99 }), null);
 });
 
 test("tenant maintenance returns an empty list when no current lease is linked", async () => {
   const portal = caller({ leaseTenant: { findMany: async () => [] } });
   assert.deepEqual(await portal.tenantPortal.maintenanceTickets(), []);
+  assert.equal(await portal.tenantPortal.maintenanceTicketById({ id: 42 }), null);
 });
 
 test("tenant maintenance requires a signed-in tenant", async () => {
   await assert.rejects(caller({}, null).tenantPortal.maintenanceTickets(), (error: unknown) => {
+    return error instanceof TRPCError && error.code === "UNAUTHORIZED";
+  });
+  await assert.rejects(caller({}, null).tenantPortal.maintenanceTicketById({ id: 42 }), (error: unknown) => {
     return error instanceof TRPCError && error.code === "UNAUTHORIZED";
   });
 });
