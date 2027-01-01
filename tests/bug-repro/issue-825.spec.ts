@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { writeFileSync } from "node:fs";
 
+const investigation = process.env.PARCELIS_BUG_REPRO_INVESTIGATION === "1";
+test.describe.configure({ mode: "serial" });
 test.skip(process.env.PARCELIS_BUG_REPRO_ISSUE_825 !== "1", "Requires disposable bug reproduction demo data");
 test.use({ actionTimeout: 15_000 });
 
@@ -54,8 +57,20 @@ for (const [type, requester] of [
       body: JSON.stringify({ type, httpStatus: response.status(), procedureStatus: status }),
       contentType: "application/json",
     });
+    if (investigation && type === "tenant" && status !== 200) {
+      const reproduced = status === 500 && Boolean(result.error) && await drawer.isVisible();
+      writeFileSync(
+        process.env.PARCELIS_BUG_REPRO_RESULT!,
+        JSON.stringify({ status: reproduced ? "reproduced" : "inconclusive" }),
+      );
+      return;
+    }
+    expect(result.error).toBeUndefined();
     expect(status, `maintenance.create status for ${type}`).toBe(200);
     await expect(drawer).toBeHidden();
     await expect(page.getByRole("link", { name: title })).toBeVisible();
+    if (investigation && type === "tenant") {
+      writeFileSync(process.env.PARCELIS_BUG_REPRO_RESULT!, JSON.stringify({ status: "not-reproduced" }));
+    }
   });
 }

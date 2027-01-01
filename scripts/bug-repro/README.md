@@ -72,7 +72,9 @@ The replay exits nonzero unless expected behavior passes and reported symptom is
 No regression PR or code fix is opened automatically. Run `node --test scripts/bug-repro/*.test.mjs`
 for plan validation tests. Pushes to main probe the configured provider with a synthetic
 report and replay both a fixed password reset plan and any validated probe plan in Playwright.
-The #825 browser regression remains available as an explicit diagnostic with
+Issue #825 uses the checked-in Playwright diagnostic in place of generated steps. A successful
+landlord submission must precede a tenant HTTP 500 with the drawer still open to confirm the bug.
+The run uploads Playwright evidence and a result file. Run the diagnostic locally with
 `PARCELIS_BUG_REPRO_ISSUE_825=1` on a disposable seeded stack. A missing Groq secret or provider
 rate limit is a warning on smoke runs. Rerun the smoke investigation job after adding the secret.
 Run the issue pilot after activation to verify GitHub intake and reporting.

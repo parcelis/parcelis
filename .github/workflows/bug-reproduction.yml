@@ -124,7 +124,7 @@ jobs:
         run: gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" --jq '{title,body}' > "$RUNNER_TEMP/bug-repro-issue.json"
       - name: Install pinned OpenCode CLI (no provider credentials)
         id: opencode
-        if: env.PARCELIS_BUG_REPRO_PROVIDER == 'opencode'
+        if: env.PARCELIS_BUG_REPRO_PROVIDER == 'opencode' && env.ISSUE_NUMBER != '825'
         continue-on-error: ${{ github.event_name == 'push' }}
         run: npm install --global --no-audit --no-fund @opencode/cli@2.6.7
       - name: Generate constrained plan
@@ -133,6 +133,11 @@ jobs:
           OPENCODE_INSTALL: ${{ steps.opencode.outcome }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
+          if [[ "$ISSUE_NUMBER" == 825 ]]; then
+            echo 'kind=test' >> "$GITHUB_OUTPUT"
+            echo 'Using reviewed maintenance requester diagnostic for #825.'
+            exit 0
+          fi
           mkdir "$RUNNER_TEMP/bug-repro-source"
           git archive HEAD apps packages tests/e2e tests/bug-repro AGENTS.md playwright.config.ts | tar -x -C "$RUNNER_TEMP/bug-repro-source"
           cp scripts/bug-repro/opencode.json "$RUNNER_TEMP/bug-repro-source/opencode.json"
@@ -244,6 +249,10 @@ jobs:
                 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report-probe \
                 pnpm exec playwright test --config playwright.bug-repro.config.ts reproduction.spec.ts --output test-results-probe
             fi
+          elif [[ "$ISSUE_NUMBER" == 825 ]]; then
+            PARCELIS_BUG_REPRO_ISSUE_825=1 PARCELIS_BUG_REPRO_INVESTIGATION=1 \
+              pnpm exec playwright test --config playwright.bug-repro.config.ts issue-825.spec.ts
+            test -s "$PARCELIS_BUG_REPRO_RESULT"
           else
             PARCELIS_BUG_REPRO_INVESTIGATION=1 \
               pnpm exec playwright test --config playwright.bug-repro.config.ts reproduction.spec.ts

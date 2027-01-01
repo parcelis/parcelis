@@ -36,6 +36,16 @@ export function sourceContext(sourceDir, issueTitle, issueBody) {
       const source = readFileSync(join(sourceDir, file), "utf8");
       const lines = source.split("\n");
       const evidence = new Set();
+      // Keep field labels together with their controls and preserve interaction order.
+      for (const [index, line] of lines.entries()) {
+        if (/getBy(Role|Label|Text|TestId)\(|\.selectOption\(|keyboard\.press\(/.test(line)) {
+          evidence.add(line.trim());
+        }
+        if (/<Label\b/.test(line)) {
+          const field = lines.slice(index, index + 4).join(" ").replace(/\s+/g, " ").trim();
+          if (/<(Select|Input|Textarea|Checkbox)\b/.test(field)) evidence.add(field);
+        }
+      }
       lines.forEach((line, index) => {
         if (!labels.some((label) => line.toLowerCase().includes(label))) return;
         for (let i = Math.max(0, index - 2); i <= Math.min(lines.length - 1, index + 2); i++) {

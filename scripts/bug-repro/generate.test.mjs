@@ -147,3 +147,17 @@ for (const [name, payload, finishReason, error] of [
     }
   });
 }
+
+test("source excerpts preserve required labels and control types", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "parcelis-controls-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const components = join(directory, "apps/web/components");
+  mkdirSync(components, { recursive: true });
+  writeFileSync(
+    join(components, "maintenance.tsx"),
+    "<Label>\n Ticket Title *\n <Input required />\n</Label>\n<Label>Priority *\n<Select />\n</Label>",
+  );
+  const [source] = sourceContext(directory, "Maintenance", "");
+  assert.match(source.excerpt, /Ticket Title \* <Input/);
+  assert.match(source.excerpt, /Priority \* <Select/);
+});

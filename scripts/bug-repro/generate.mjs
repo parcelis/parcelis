@@ -22,6 +22,7 @@ Use actual routes and accessible exact names from source. 1-15 steps, starting w
 A goto step has only op and path. Each other step or assertion uses op, by and name.
 Use by role with an exact accessible name and a role, such as {"op":"click","by":"role","role":"button","name":"Save"}. For label, text or testid omit role.
 For native dropdowns use {"op":"selectOption","by":"role","role":"combobox","name":"Priority *","value":"Urgent"} with the exact visible option label. Include required asterisks in accessible names.
+Follow existing test interactions in order, including popovers and intermediate Next buttons. Use selectOption only for native selects. Use click for buttons and custom checkboxes. Preserve required markers even when tests use partial matches. If the control type or required steps cannot be determined, return {"kind":"needs-info"}.
 Only fill, selectOption, press and text operations require value. Omit unused fields.
 Use synthetic values only, no real contact information or external URLs. No CSS, regex, API calls, mocks, downloads, external links or code.
 Expected and observed must be independent concrete assertions of the correct and specifically reported incorrect UI state, respectively.
