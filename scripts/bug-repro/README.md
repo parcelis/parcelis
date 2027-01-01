@@ -24,6 +24,18 @@ Actions variable `PARCELIS_BUG_REPRO_PROVIDER=opencode`.
    limiting; keep manual approval for sensitive or untrusted reports.
 6. To stop intake, set `PARCELIS_BUG_REPRO_ENABLED=false`. Cancel active runs individually if needed.
 
+## GitHub App identity
+
+Set the Actions variable `PARCELIS_BUG_REPRO_USE_APP=true` to use a GitHub App for
+issue intake, labels and comments. Set `ASSIGNMENT_APP_ID` to the app ID and store its
+private key in the `ASSIGNMENT_APP_PRIVATE_KEY` Actions secret. Install the app on the
+repository with Issues read and write permission. Parcelis can reuse its existing Parcelis Bot
+credentials. Each repository can configure its own app through these settings.
+
+When the switch is unset, the workflow uses the default GitHub Actions identity. Comments
+are updated only when authored by the active identity, so switching identities creates a new
+status comment on an issue previously reported by another bot.
+
 ## Status and evidence
 
 `bug-repro:running` indicates accepted work; the workflow serializes runs per issue and ignores
@@ -43,11 +55,24 @@ The Groq planner receives only its API key and sends selected excerpts from a tr
 source snapshot in a single request. The OpenCode option uses that snapshot with read-only
 agent permissions and no provider credentials. The model
 returns a strict bounded JSON plan; it never produces executable code. Only specific local
-browser navigation, exact accessible locators, keyboard operations and assertions are allowed.
+browser navigation, exact accessible locators, native dropdown selection by exact option label,
+keyboard operations and assertions are allowed.
 Browser external requests, WebSockets, service workers and downloads are blocked. No worker
 or configured SMTP service is started. The database, object store and Redis are ephemeral
 local services. The write-token jobs never execute model output. The app may still attempt
 outbound calls; do not use this pilot for external-service, payment, email or webhook bugs.
+
+## Diagnosing a run
+
+Start with the Actions job summary for the outcome and browser execution status. For
+`needs-info`, the planner can identify missing steps, unclear controls, missing fixtures,
+unclear expected behavior or symptoms, or an unsupported action. An unspecified reason
+means the planner supplied none. No browser ran for that issue.
+
+Search the job log for `[bug-repro]`. Match the step number to the plan artifact and compare
+the expected and observed assertion results. For #825, check the landlord control first,
+then the tenant phase and the HTTP and procedure statuses. A push can run both a fixed
+smoke test and a generated probe.
 
 ## Regression support
 
@@ -71,7 +96,9 @@ The replay exits nonzero unless expected behavior passes and reported symptom is
 No regression PR or code fix is opened automatically. Run `node --test scripts/bug-repro/*.test.mjs`
 for plan validation tests. Pushes to main probe the configured provider with a synthetic
 report and replay both a fixed password reset plan and any validated probe plan in Playwright.
-The #825 browser regression remains available as an explicit diagnostic with
+Issue #825 uses the checked-in Playwright diagnostic in place of generated steps. A successful
+landlord submission must precede a tenant HTTP 500 with the drawer still open to confirm the bug.
+The run uploads Playwright evidence and a result file. Run the diagnostic locally with
 `PARCELIS_BUG_REPRO_ISSUE_825=1` on a disposable seeded stack. A missing Groq secret or provider
 rate limit is a warning on smoke runs. Rerun the smoke investigation job after adding the secret.
 Run the issue pilot after activation to verify GitHub intake and reporting.

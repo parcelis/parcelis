@@ -40,3 +40,27 @@ test("only corroborated assertions count as reproduced", () => {
   assert.equal(classify({ expected: false, observed: false }), "inconclusive");
   assert.equal(classify({ expected: true, observed: true }), "inconclusive");
 });
+
+test("native dropdown selection requires a bounded synthetic option label", () => {
+  const plan = sample();
+  const step = { op: "selectOption", by: "role", role: "combobox", name: "Priority *", value: "Urgent" };
+  plan.steps.push(step);
+  assert.deepEqual(parsePlan(JSON.stringify(plan)), plan);
+  for (const value of ["", undefined, "https://example.com", "a".repeat(501)]) {
+    assert.throws(() => validatePlan({ ...plan, steps: [...plan.steps, { ...step, value }] }));
+  }
+});
+
+test("unsupported operations identify their position without echoing model output", () => {
+  const plan = sample();
+  for (const location of ["expected", "observed"]) {
+    const invalid = { ...plan, [location]: { op: "untrusted" } };
+    assert.throws(() => validatePlan(invalid), new RegExp("Unsupported operation at " + location));
+  }
+  plan.steps.push({ op: "untrusted" });
+  assert.throws(() => validatePlan(plan), (error) => {
+    assert.match(error.message, /Unsupported operation at step 3/);
+    assert.doesNotMatch(error.message, /untrusted/);
+    return true;
+  });
+});
