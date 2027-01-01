@@ -111,4 +111,100 @@ test("tenant maintenance requires a signed-in tenant", async () => {
   await assert.rejects(caller({}, null).tenantPortal.maintenanceTicketById({ id: 42 }), (error: unknown) => {
     return error instanceof TRPCError && error.code === "UNAUTHORIZED";
   });
+  await assert.rejects(caller({}, null).tenantPortal.cancelMaintenanceTicket({ id: 42 }), (error: unknown) => {
+    return error instanceof TRPCError && error.code === "UNAUTHORIZED";
+  });
+});
+
+function cancellationFixture(status: "new" | "in_progress" | "canceled" | null) {
+  const ticket = { id: 42, organizationId: 1, propertyId: 10, ticketNumber: 41, title: "Kitchen faucet leak" };
+  const activity: unknown[] = [];
+  const scope = {
+    id: ticket.id,
+    archivedAt: null,
+    requestedByTenant: { portalAccountId: 7, accountStatus: "activated", archivedAt: null },
+    OR: [{ organizationId: 1, propertyId: 10, requestedByTenantId: 11 }],
+  };
+  const portal = caller({
+    $transaction: async (operation: (tx: unknown) => Promise<unknown>, options: unknown) => {
+      assert.deepEqual(options, { isolationLevel: "Serializable" });
+      return operation({
+        leaseTenant: {
+          findMany: async () => [
+            {
+              tenantId: 11,
+              assignedOn: null,
+              removedOn: null,
+              priorPeriods: [],
+              lease: {
+                organizationId: 1,
+                propertyId: 10,
+                startsOn: new Date("2000-01-01"),
+                endsOn: null,
+                continueMonthToMonthAfterEnd: false,
+                organization: { timeZone: "UTC" },
+              },
+            },
+          ],
+        },
+        maintenanceTicket: {
+          updateManyAndReturn: async ({ where, data }: { where: unknown; data: unknown }) => {
+            assert.deepEqual(where, { ...scope, status: "new" });
+            assert.deepEqual(data, { status: "canceled" });
+            if (status !== "new") return [];
+            status = "canceled";
+            return [ticket];
+          },
+          findFirst: async ({ where }: { where: unknown }) => {
+            assert.deepEqual(where, scope);
+            return status === null ? null : { id: ticket.id };
+          },
+        },
+        activityEvent: { create: async ({ data }: { data: unknown }) => activity.push(data) },
+      });
+    },
+  });
+  return { portal, ticket, activity };
+}
+
+test("tenants can cancel their own new request once with tenant attribution", async () => {
+  const { portal, ticket, activity } = cancellationFixture("new");
+  assert.deepEqual(await portal.tenantPortal.cancelMaintenanceTicket({ id: ticket.id }), { id: ticket.id });
+  await assert.rejects(portal.tenantPortal.cancelMaintenanceTicket({ id: ticket.id }), (error: unknown) => {
+    return error instanceof TRPCError && error.code === "CONFLICT";
+  });
+  assert.deepEqual(activity, [
+    {
+      organizationId: 1,
+      subjectType: "maintenance_ticket",
+      subjectId: ticket.id,
+      subjectLabel: ticket.title,
+      subjectReference: "MNT-0000041",
+      propertyId: 10,
+      action: "maintenance.canceled",
+      previousStatus: "new",
+      nextStatus: "canceled",
+      actorId: "tenant:7",
+      actorLabel: "Tenant",
+    },
+  ]);
+});
+
+test("tenant cancellation rejects started requests and requests outside the tenant scope", async () => {
+  const started = cancellationFixture("in_progress");
+  await assert.rejects(
+    started.portal.tenantPortal.cancelMaintenanceTicket({ id: started.ticket.id }),
+    (error: unknown) => {
+      return error instanceof TRPCError && error.code === "CONFLICT";
+    },
+  );
+  assert.deepEqual(started.activity, []);
+  const unrelated = cancellationFixture(null);
+  await assert.rejects(
+    unrelated.portal.tenantPortal.cancelMaintenanceTicket({ id: unrelated.ticket.id }),
+    (error: unknown) => {
+      return error instanceof TRPCError && error.code === "NOT_FOUND";
+    },
+  );
+  assert.deepEqual(unrelated.activity, []);
 });

@@ -1,4 +1,4 @@
-import { Button, Card, CardHeader, Table, TableBody, TableRow } from "@parcelis/ui";
+import { Button, Card, CardHeader, Table, TableBody, TableCell, TableRow } from "@parcelis/ui";
 import { WrenchOff } from "lucide-react";
 import { MaintenanceTicketSummary } from "@/components/maintenance-ticket-summary";
 import { MaintenanceTicketCells, MaintenanceTicketTableHeader } from "@/components/maintenance-ticket-table";
@@ -6,6 +6,7 @@ import { PageRail } from "@/components/page-rail";
 import { formatDate } from "@/lib/date";
 import { PortalSignOutButton } from "../sign-out-button";
 import { queryTenantPortal } from "../tenant-portal-api";
+import { MaintenanceTicketActions } from "./maintenance-ticket-actions";
 
 export default async function PortalMaintenancePage() {
   const tickets = await queryTenantPortal((portal) => portal.maintenanceTickets.query());
@@ -36,7 +37,7 @@ export default async function PortalMaintenancePage() {
               </div>
             ) : (
               <Table aria-label="Maintenance requests" className="min-w-[780px] border-collapse text-left">
-                <MaintenanceTicketTableHeader />
+                <MaintenanceTicketTableHeader showActions />
                 <TableBody>
                   {tickets.map((ticket) => (
                     <TableRow
@@ -48,6 +49,9 @@ export default async function PortalMaintenancePage() {
                         issueDate={formatDate(ticket.openedOn)}
                         ticket={ticket}
                       />
+                      <TableCell className="px-5 py-4 text-right">
+                        <MaintenanceTicketActions id={ticket.id} status={ticket.status} title={ticket.title} />
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

@@ -1,4 +1,4 @@
-import type { Prisma } from "@parcelis/db";
+import { Prisma } from "@parcelis/db";
 import { getCalendarDate } from "@parcelis/jobs";
 import {
   acceptTenantPortalInvitationInputSchema,
@@ -12,6 +12,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { getInvoiceStatus } from "../invoices/invoice-status";
 import { isOnLeaseRoster, leaseRosterPeriodSelect, markRentInvoiceIssued } from "../leases/lease-amendments";
+import { recordMaintenanceStatusEvent } from "../modules/activity-events";
 import {
   createMaintenanceImageDownloadUrl,
   createPropertyImageDownloadUrl,
@@ -296,7 +297,42 @@ export const tenantPortalRouter = router({
       ),
     };
   }),
+  cancelMaintenanceTicket: tenantProcedure.input(maintenanceTicketByIdInputSchema).mutation(async ({ ctx, input }) => {
+    const { accountId, name } = ctx.tenantSession;
 
+    try {
+      return await ctx.prisma.$transaction(
+        async (tx) => {
+          const scope = await portalMaintenanceWhere(tx, accountId);
+          if (!scope) throw new TRPCError({ code: "NOT_FOUND", message: "Maintenance request not found." });
+
+          const where = { ...scope, id: input.id };
+          const [ticket] = await tx.maintenanceTicket.updateManyAndReturn({
+            where: { ...where, status: "new" },
+            data: { status: "canceled" },
+            select: { id: true, organizationId: true, propertyId: true, ticketNumber: true, title: true },
+          });
+          if (!ticket) {
+            const visible = await tx.maintenanceTicket.findFirst({ where, select: { id: true } });
+            if (!visible) throw new TRPCError({ code: "NOT_FOUND", message: "Maintenance request not found." });
+            throw new TRPCError({ code: "CONFLICT", message: "Only new maintenance requests can be canceled." });
+          }
+
+          await recordMaintenanceStatusEvent(tx, ticket, "new", "canceled", { id: `tenant:${accountId}`, name });
+          return { id: ticket.id };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "The request changed. Review its current status and try again.",
+        });
+      }
+      throw error;
+    }
+  }),
   invoices: tenantProcedure.query(async ({ ctx }) => {
     const tenant = portalTenantWhere(ctx.tenantSession.accountId);
     const invoices = await ctx.prisma.invoice.findMany({
