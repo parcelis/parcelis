@@ -90,7 +90,7 @@ export async function generateWithGroq(prompt, sourceDir, issueTitle, issueBody)
     if (error?.name === "TimeoutError" || error?.name === "AbortError") {
       throw new Error("Groq inference timed out after 45 seconds");
     }
-    throw new Error("Groq network request failed");
+    throw new Error(`Groq network request failed: ${error instanceof Error ? error.message : String(error)}`);
   }
   if (response.status === 429) {
     process.stderr.write("Groq inference rate limit reached (HTTP 429)\n");
