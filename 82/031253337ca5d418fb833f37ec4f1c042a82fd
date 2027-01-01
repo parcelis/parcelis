@@ -1,0 +1,22 @@
+apps/web/app/(authenticated)/maintenance/page.tsx
+  s_5ea79084f524aa::t_17d091524d524f 57-58,357-358
+  s_5ea79084f524aa::t_e25a30e2926ad2 359-363
+apps/web/components/maintenance-ticket-summary.tsx
+  s_5ea79084f524aa::t_c011af298d0bad 1-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "82031253337ca5d418fb833f37ec4f1c042a82fd",
+  "prompts": {},
+  "sessions": {
+    "s_5ea79084f524aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cad1-0cfe-7b52-a46d-9e4112041704",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
