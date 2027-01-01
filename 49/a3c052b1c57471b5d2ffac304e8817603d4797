@@ -1,0 +1,38 @@
+apps/api/src/router/tenant-portal.router.ts
+  s_5ea79084f524aa::t_c391383ec33c74 187-244
+apps/web/components/maintenance-status-badge.tsx
+  s_5ea79084f524aa::t_e4f2025e2de697 1-19
+apps/api/src/tests/maintenance/tenant-portal-maintenance.router.test.ts
+  s_5ea79084f524aa::t_bce4da4796e06d 1-85
+apps/web/app/portal/(authenticated)/tenant-details.ts
+  s_5ea79084f524aa::t_1a8f8dc89afe94 1,3-4
+packages/db/prisma/seed.mjs
+  s_5ea79084f524aa::t_5a300fd783cb1b 800-808
+  s_5ea79084f524aa::t_8f256115ee050a 587,592,730-734,736-764,797-799,810-820
+apps/web/app/portal/(authenticated)/maintenance/page.tsx
+  s_5ea79084f524aa::t_e4f2025e2de697 2-3,54
+  s_5ea79084f524aa::t_1a8f8dc89afe94 1,5,7-10,30-38,42-53,55-70,74-78
+  s_5ea79084f524aa::t_161a727f171949 4,18,24-29,79
+  s_5ea79084f524aa::t_48becfbe57ff91 19-23
+  s_5ea79084f524aa::t_c868018be39c5d 39-41,71-73
+apps/web/app/(authenticated)/maintenance/page.tsx
+  s_5ea79084f524aa::t_e4f2025e2de697 61,606,664
+apps/web/app/portal/(authenticated)/tenant-portal-api.ts
+  s_5ea79084f524aa::t_1a8f8dc89afe94 1-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "49a3c052b1c57471b5d2ffac304e8817603d4797",
+  "prompts": {},
+  "sessions": {
+    "s_5ea79084f524aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cad1-0cfe-7b52-a46d-9e4112041704",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
