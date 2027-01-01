@@ -7,30 +7,7 @@ const assertions = ["visible", "hidden", "text"];
 const locatorKinds = ["label", "text", "testid"];
 const pressKeys = ["Enter", "Escape", "Tab", "Space", "ArrowDown", "ArrowUp"];
 const operations = new Set([...actions, ...assertions]);
-const string = { type: "string" };
-const choices = (...values) => ({ ...string, enum: values });
-const object = (properties) => ({
-  type: "object", properties, required: Object.keys(properties), additionalProperties: false,
-});
-const structuredLocator = (ops) => object({
-  op: choices(...ops),
-  by: choices("role", ...locatorKinds),
-  role: choices(...roles),
-  name: string,
-  value: string,
-});
-export const structuredPlanSchema = object({
-  kind: choices("test", "needs-info"),
-  authenticated: { type: "boolean" },
-  start_path: string,
-  actions: {
-    type: "array",
-    maxItems: 14,
-    items: object({ ...structuredLocator(["goto", ...actions]).properties, path: string }),
-  },
-  expected: structuredLocator(assertions),
-  observed: structuredLocator(["visible", "text"]),
-});
+// eslint-disable-next-line no-control-regex -- Plan text must exclude ASCII control characters.
 const text = (value, max = 500) => typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
 const keys = (object, allowed) => object && typeof object === "object" && !Array.isArray(object) && Object.keys(object).every((key) => allowed.includes(key));
 function requireThat(condition, message) {
@@ -75,8 +52,14 @@ export function validatePlan(plan) {
 export function parsePlan(raw) {
   const trimmed = raw.trim();
   if (trimmed.length > 30000) throw new Error("Model output exceeds limit");
-  const fenced = trimmed.match(/^\`\`\`(?:json)?\s*([\s\S]*?)\s*\`\`\`$/);
-  return validatePlan(JSON.parse(fenced ? fenced[1] : trimmed));
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
+  let plan;
+  try {
+    plan = JSON.parse(fenced ? fenced[1] : trimmed);
+  } catch {
+    throw new Error("Model output is not valid JSON");
+  }
+  return validatePlan(plan);
 }
 
 export function classify({ expected, observed }) {
