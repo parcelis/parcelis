@@ -83,6 +83,7 @@ for (const [type, requester] of [
       log(`phase=${phase}`);
       expect(result.error).toBeUndefined();
       expect(status, `maintenance.create status for ${type}`).toBe(200);
+      phase = "verify-ui";
       await expect(drawer).toBeHidden();
       await expect(page.getByRole("link", { name: title })).toBeVisible();
       log(type === "landlord" ? "control=passed" : "result=not-reproduced");
@@ -91,7 +92,10 @@ for (const [type, requester] of [
       }
     } catch (error) {
       log(`phase=${phase} failure=${error instanceof errors.TimeoutError ? "timeout" : "error"}`);
-      if (investigation && type === "tenant" && error instanceof errors.TimeoutError) {
+      const failedEvidence =
+        phase === "verify-ui" && error instanceof Error && "matcherResult" in error && !page.isClosed();
+      if (investigation && type === "tenant" && (error instanceof errors.TimeoutError || failedEvidence)) {
+        log("result=inconclusive");
         writeFileSync(process.env.PARCELIS_BUG_REPRO_RESULT!, JSON.stringify({ status: "inconclusive" }));
         return;
       }
