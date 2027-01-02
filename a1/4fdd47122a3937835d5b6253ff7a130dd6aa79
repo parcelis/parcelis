@@ -1,0 +1,21 @@
+hosting/docker-compose.yml
+  s_cb2da74cffe2a8::t_5e975f736ccc25 77-85
+hosting/docker-compose-dev.yml
+  s_cb2da74cffe2a8::t_5e975f736ccc25 104-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a14fdd47122a3937835d5b6253ff7a130dd6aa79",
+  "prompts": {},
+  "sessions": {
+    "s_cb2da74cffe2a8": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "2bd6a8ea-04db-494d-98fb-ca61e141ab12",
+        "model": "unknown"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
