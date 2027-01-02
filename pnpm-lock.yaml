@@ -352,8 +352,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@tanstack/react-hotkeys':
-        specifier: ^0.37.0
-        version: 0.37.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.38.0
+        version: 0.38.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-query':
         specifier: ^5.101.4
         version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
@@ -2514,15 +2514,15 @@ packages:
   '@tailwindcss/postcss@4.3.5':
     resolution: {integrity: sha512-FAV37Tlx9wBiT/hkfgVD0Q6CWsP2oUX3lf28nrfjW8+ksILjnpuFulUqWDfNR4/ZiEHHDRBX8DUTzD1Rys687A==}
 
-  '@tanstack/hotkeys@0.49.1':
-    resolution: {integrity: sha512-24NcW90pMEKy8BRMEc31ZKA3834kHMRef5C3zUQe+L+N+bENAab2syFcPCGKdscj409ycVj2V1HKQMC+SOfD6A==}
+  '@tanstack/hotkeys@0.50.0':
+    resolution: {integrity: sha512-2FUWZHFOz9GC3WjM49jajQwbAVHZU+/lJiDxlebw3IOgO0sXu3AJucy6hsLdVHA6yj+m8fJD09E6VTppwc53jg==}
     engines: {node: '>=20'}
 
   '@tanstack/query-core@5.109.0':
     resolution: {integrity: sha512-D4HU6uqb2+PQfew0sr2nPJNrN3r10DNohrrlRoqaPXu8UznIt0VlIpfVRAlihfnmt3J0clIc/inD5qja5c2Weg==}
 
-  '@tanstack/react-hotkeys@0.37.1':
-    resolution: {integrity: sha512-yv6vC/4QL+ruF1fhBRl1DILwmQ+W8fFoInxFWT32uMtbYJwt5b6550ig4rXBYT5b43v49tOxSyfsvdQfLIbopQ==}
+  '@tanstack/react-hotkeys@0.38.0':
+    resolution: {integrity: sha512-Rx9v6jFv3osmdrOp3owiSyfk2MlHRHdQwNNW2EnyTpShlDuup6lwqkht4MjuTRLLcx0/VkGAHGQioqvUXLN3bg==}
     engines: {node: '>=20'}
     peerDependencies:
       react: '>=18.0.0'
@@ -7232,13 +7232,13 @@ snapshots:
       postcss: 8.5.35
       tailwindcss: 4.3.5
 
-  '@tanstack/hotkeys@0.49.1': {}
+  '@tanstack/hotkeys@0.50.0': {}
 
   '@tanstack/query-core@5.109.0': {}
 
-  '@tanstack/react-hotkeys@0.37.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@tanstack/react-hotkeys@0.38.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@tanstack/hotkeys': 0.49.1
+      '@tanstack/hotkeys': 0.50.0
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
