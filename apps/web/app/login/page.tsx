@@ -622,7 +622,7 @@ function LoginForm() {
         <div
           aria-busy="true"
           aria-live="polite"
-          className="fixed inset-0 z-50 grid place-items-center overflow-hidden bg-parcelis-porcelain text-parcelis-charcoal dark:bg-[#071b2f] dark:text-white"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-parcelis-porcelain text-parcelis-charcoal dark:bg-[#071b2f] dark:text-white"
           role="status"
         >
           <div className="absolute inset-0 bg-[url('/brand/parcelis-light-background.svg')] bg-cover bg-center dark:bg-[url('/brand/parcelis-dark-background.svg')]" />

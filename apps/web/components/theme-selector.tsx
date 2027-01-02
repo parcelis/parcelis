@@ -33,7 +33,7 @@ export function ThemeSelector({ compact = false }: ThemeSelectorProps) {
     return (
       <button
         aria-label="Cycle theme"
-        className="grid h-10 w-full place-items-center rounded-md border border-parcelis-border text-parcelis-gray hover:bg-parcelis-porcelain"
+        className="flex h-10 w-full items-center justify-center rounded-md border border-parcelis-border text-parcelis-gray hover:bg-parcelis-porcelain"
         onClick={() => setTheme(nextTheme.mode)}
         title={`Theme: ${currentTheme.label}`}
         type="button"
@@ -46,25 +46,26 @@ export function ThemeSelector({ compact = false }: ThemeSelectorProps) {
   return (
     <div
       aria-label="Theme"
-      className="grid grid-cols-3 gap-1 rounded-md border border-parcelis-border bg-parcelis-porcelain p-1"
+      className="flex gap-1 rounded-md border border-parcelis-border bg-parcelis-porcelain p-1"
       role="group"
     >
       {themes.map(({ mode: themeMode, label, icon: Icon }) => (
-        <button
-          aria-label={`${label} theme`}
-          aria-pressed={activeTheme === themeMode}
-          className={`grid h-8 w-8 place-items-center rounded text-xs font-semibold ${
-            activeTheme === themeMode
-              ? "bg-white text-parcelis-charcoal shadow-sm"
-              : "text-parcelis-gray hover:bg-white/60"
-          }`}
-          key={themeMode}
-          onClick={() => setTheme(themeMode)}
-          title={label}
-          type="button"
-        >
-          <Icon className="h-4 w-4" />
-        </button>
+        <div className="flex-1" key={themeMode}>
+          <button
+            aria-label={`${label} theme`}
+            aria-pressed={activeTheme === themeMode}
+            className={`flex h-8 w-8 items-center justify-center rounded text-xs font-semibold ${
+              activeTheme === themeMode
+                ? "bg-white text-parcelis-charcoal shadow-sm"
+                : "text-parcelis-gray hover:bg-white/60"
+            }`}
+            onClick={() => setTheme(themeMode)}
+            title={label}
+            type="button"
+          >
+            <Icon className="h-4 w-4" />
+          </button>
+        </div>
       ))}
     </div>
   );

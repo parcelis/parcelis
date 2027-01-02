@@ -91,7 +91,7 @@ function UserActionsMenu({
       <DropdownMenuTrigger asChild>
         <button
           aria-label={`Open actions for ${user.name}`}
-          className="inline-grid h-8 w-8 place-items-center rounded-md border border-parcelis-border text-parcelis-gray transition hover:bg-parcelis-porcelain hover:text-parcelis-charcoal"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-parcelis-border text-parcelis-gray transition hover:bg-parcelis-porcelain hover:text-parcelis-charcoal"
           type="button"
         >
           <EllipsisVertical className="h-4 w-4" />
@@ -476,7 +476,7 @@ export default function SettingsPage() {
                         >
                           <TableCell className="px-5 py-4">
                             <div className="flex items-center gap-3">
-                              <div className="grid h-9 w-9 place-items-center rounded-full bg-parcelis-porcelain text-parcelis-green">
+                              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-parcelis-porcelain text-parcelis-green">
                                 <Users className="h-4 w-4" />
                               </div>
                               <Link
