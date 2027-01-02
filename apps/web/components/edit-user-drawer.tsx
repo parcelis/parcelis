@@ -68,12 +68,12 @@ export function EditUserDrawer({
         >
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-6">
             <div className="flex items-center gap-3 rounded-lg border border-parcelis-border bg-parcelis-charcoal p-4 text-white dark:bg-parcelis-slate">
-              <div className="grid h-10 w-10 place-items-center rounded-md bg-white/10 text-parcelis-green">
+              <div className="flex h-10 w-10 items-center justify-center rounded-md bg-white/10 text-parcelis-green">
                 <Pencil className="h-5 w-5" />
               </div>
               <p className="text-sm text-white/75">Update account details and role.</p>
             </div>
-            <div className="mt-5 grid gap-4">
+            <div className="mt-5 flex flex-col gap-4">
               <Label>
                 Name
                 <Input

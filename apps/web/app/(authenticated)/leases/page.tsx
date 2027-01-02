@@ -127,15 +127,15 @@ export default function LeasesPage() {
           </Button>
         </header>
         <div className="parcelis-page-shell">
-          <section className="mb-6 flex flex-col gap-5 rounded-lg bg-parcelis-charcoal p-6 text-white md:flex-row md:items-end md:justify-between">
-            <div>
+          <section className="mb-6 flex flex-col gap-5 rounded-lg bg-parcelis-charcoal p-6 text-white md:flex-row md:flex-wrap md:items-end md:justify-between">
+            <div className="md:flex-1 md:basis-72">
               <p className="text-sm font-semibold uppercase tracking-[0.18em] text-parcelis-green">Leases</p>
               <h1 className="mt-5 text-3xl font-bold md:text-5xl">Lease dashboard</h1>
               <p className="mt-3 max-w-2xl text-sm leading-6 text-white/75">
                 Track lease terms, residents, rent, and upcoming expirations across the portfolio.
               </p>
             </div>
-            <div className="grid gap-2 text-sm text-white/75 sm:grid-cols-4 md:min-w-[540px]">
+            <div className="flex flex-col gap-2 text-sm wrap-break-word text-white/75 *:min-w-0 sm:flex-row sm:*:flex-1 md:w-[540px] md:max-w-full md:shrink-0">
               <LeaseMetric label="All leases" value={leases.filter((lease) => !lease.archivedAt).length} />
               <LeaseMetric label="Active" value={activeLeases.length} />
               <LeaseMetric label="Expiring soon" value={expiringLeases.length} />

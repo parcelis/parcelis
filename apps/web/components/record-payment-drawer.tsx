@@ -135,14 +135,14 @@ export function RecordPaymentDrawer({
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
             <p className="text-sm text-parcelis-gray">Record payments already received outside Parcelis.</p>
             <section className="rounded-md bg-parcelis-charcoal p-4 text-white">
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-wrap gap-4 *:w-full *:min-w-0 sm:*:basis-[calc(50%-0.5rem)]">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-white/60">Invoice ID</p>
                   <p className="mt-1 font-semibold">{formatInvoiceNumber(invoice.invoiceNumber)}</p>
                 </div>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-white/60">Subject</p>
-                  <p className="mt-1 font-semibold">{subject}</p>
+                  <p className="mt-1 font-semibold wrap-anywhere">{subject}</p>
                 </div>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-white/60">Due</p>
@@ -183,7 +183,7 @@ export function RecordPaymentDrawer({
                     </Button>
                   ) : null}
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-wrap gap-4 *:w-full *:min-w-0 sm:*:basis-[calc(50%-0.5rem)]">
                   <Label className="gap-2">
                     Tenant who paid *
                     <Select

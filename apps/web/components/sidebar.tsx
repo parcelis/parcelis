@@ -480,7 +480,7 @@ function SidebarContent({ active }: SidebarProps) {
         >
           <DialogContent aria-labelledby="change-password-title">
             <form
-              className="grid gap-5"
+              className="flex flex-col gap-5"
               onSubmit={(event) => {
                 event.preventDefault();
                 if (changePasswordForm.newPassword === changePasswordForm.reenterPassword) {
@@ -494,7 +494,7 @@ function SidebarContent({ active }: SidebarProps) {
                 </h2>
                 <p className="mt-1 text-sm text-parcelis-gray">Use at least 12 characters for your new password.</p>
               </div>
-              <div className="grid gap-4">
+              <div className="flex flex-col gap-4">
                 <Label>
                   Current password
                   <PasswordInput
