@@ -22,7 +22,7 @@ test("release publishing covers every Parcelis runtime image used by Compose", (
     "docker-compose-single-image.yml": /^latest$/,
   };
   for (const [file, expected] of Object.entries(expectedServices)) {
-    const compose = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    const compose = readFileSync(new URL(`../hosting/docker/${file}`, import.meta.url), "utf8");
     let checked = 0;
     for (const [, service, image, tag] of compose.matchAll(/^ {2}([\w-]+):\n {4}image: ([^:\s]+):(.+)$/gm)) {
       if (!services.has(service)) continue;
@@ -36,11 +36,11 @@ test("release publishing covers every Parcelis runtime image used by Compose", (
     }
     assert.equal(checked, expected);
   }
-  const bake = readFileSync(new URL("../hosting/docker-bake.hcl", import.meta.url), "utf8");
+  const bake = readFileSync(new URL("../hosting/docker/docker-bake.hcl", import.meta.url), "utf8");
   const targets = [...build.matchAll(/^ {6}IMAGE: (\S+)\n {6}TARGET: (\S+)$/gm)];
   assert.deepEqual(new Set(targets.map(([, image]) => image)), published);
   const ci = readFileSync(new URL("../.github/workflows/docker-build-and-test.yml", import.meta.url), "utf8");
-  assert.match(ci, /files: hosting\/docker-bake\.hcl/);
+  assert.match(ci, /files: hosting\/docker\/docker-bake\.hcl/);
   const ciTargets = bake.match(/targets = (\[[^\]]+\])/);
   assert.ok(ciTargets);
   assert.deepEqual(new Set(JSON.parse(ciTargets[1])), new Set(targets.map(([, , target]) => target)));
@@ -53,7 +53,7 @@ test("release publishing covers every Parcelis runtime image used by Compose", (
     assert.equal(imageByTarget.get(target), image, `Release target ${target} must match its CI image`);
   }
   assert.match(build, /uses: docker\/bake-action@/);
-  assert.match(build, /hosting\/docker-bake\.hcl/);
+  assert.match(build, /hosting\/docker\/docker-bake\.hcl/);
   assert.match(build, /targets: \$\{\{ env\.TARGET \}\}/);
   assert.doesNotMatch(build, /DOCKERFILE:|docker\/build-push-action/);
 });
@@ -106,7 +106,7 @@ test("publishers download only the artifact IDs from their two build jobs", () =
 });
 
 test("the API Docker build includes the web package manifest used for the app version", () => {
-  const dockerfile = readFileSync(new URL("../hosting/Dockerfile.app", import.meta.url), "utf8");
+  const dockerfile = readFileSync(new URL("../hosting/docker/Dockerfile.app", import.meta.url), "utf8");
   assert.match(
     dockerfile,
     /FROM base AS api-build\n[\s\S]*?COPY apps\/web\/package\.json apps\/web\/package\.json\n[\s\S]*?RUN pnpm .*@parcelis\/api build/,

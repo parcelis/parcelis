@@ -16,9 +16,9 @@ Read this from the top to understand what must exist first, where a click goes, 
 
    *Files:* packages/db/prisma/migrations/20261124000000_add_installation_identity, 20261125000000_add_installation_license, 20261125010000_separate_license_registration_id, and 20261125020000_backfill_and_enforce_installation_identity
 
-3. **Set the metadata and prepare the build.** Set the API’s NEXTAUTH_URL to the address users open. Generate Prisma Client from schema.prisma, or use the matching release image. The API build reads the app version from `apps/web/package.json`. hosting/Dockerfile.app copies that manifest into the API build stage.
+3. **Set the metadata and prepare the build.** Set the API’s NEXTAUTH_URL to the address users open. Generate Prisma Client from schema.prisma, or use the matching release image. The API build reads the app version from `apps/web/package.json`. hosting/docker/Dockerfile.app copies that manifest into the API build stage.
 
-   *Files:* hosting/Dockerfile.app  •  apps/web/package.json  •  packages/db/prisma/schema.prisma
+   *Files:* hosting/docker/Dockerfile.app  •  apps/web/package.json  •  packages/db/prisma/schema.prisma
 
 4. **Start the API and web app.** Start the matching build after the target database is migrated and its configuration is set. Reload an already-running API so it picks up the regenerated client. Then open Installation settings.
 

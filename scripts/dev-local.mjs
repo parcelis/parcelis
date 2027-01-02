@@ -59,7 +59,7 @@ const emailEnvironment = Object.fromEntries(
 );
 
 function runCompose(args) {
-  execFileSync("docker", ["compose", "-f", "docker-compose-dev.yml", ...args], {
+  execFileSync("docker", ["compose", "-f", "hosting/docker/docker-compose-dev.yml", ...args], {
     cwd: resolve(import.meta.dirname, ".."),
     env: {
       ...process.env,

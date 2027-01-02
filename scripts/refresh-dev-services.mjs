@@ -6,7 +6,7 @@ import { runPostgresCompose } from "./compose-postgres.mjs";
 const rootDirectory = resolve(import.meta.dirname, "..");
 
 function runCompose(args) {
-  execFileSync("docker", ["compose", "-f", "docker-compose-dev.yml", ...args], {
+  execFileSync("docker", ["compose", "-f", "hosting/docker/docker-compose-dev.yml", ...args], {
     cwd: rootDirectory,
     stdio: "inherit",
   });

@@ -45,7 +45,7 @@ jobs:
         uses: docker/bake-action@v6
         with:
           source: .
-          files: hosting/docker-bake.hcl
+          files: hosting/docker/docker-bake.hcl
           load: true
           push: false
           set: |

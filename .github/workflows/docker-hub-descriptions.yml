@@ -16,16 +16,16 @@ jobs:
       matrix:
         include:
           - image: apps
-            readme: infra/docker/hub/apps.md
+            readme: hosting/docker/hub/apps.md
             description: Parcelis web application and API for property, lease, and tenant management.
           - image: parcelis
-            readme: infra/docker/hub/parcelis-single.md
+            readme: hosting/docker/hub/parcelis-single.md
             description: Parcelis web app, API, nginx, and worker runtime in one image.
           - image: proxy
-            readme: infra/docker/hub/proxy.md
+            readme: hosting/docker/hub/proxy.md
             description: Nginx reverse proxy for the modular Parcelis deployment.
           - image: worker
-            readme: infra/docker/hub/worker.md
+            readme: hosting/docker/hub/worker.md
             description: Parcelis background jobs for email notifications and scheduled lease transitions.
     steps:
       - uses: actions/checkout@v7

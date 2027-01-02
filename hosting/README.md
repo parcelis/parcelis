@@ -10,6 +10,6 @@ Run commands from the repository root. Keep local environment files there so the
 
 For production, configure the matching environment template first. See the [modular](https://docs.parcelis.dev/docs/deploy-with-docker-compose) and [single-container](https://docs.parcelis.dev/docs/deploy-with-docker-compose-single-image) deployment guides.
 
-Build from the repository root with `docker build -f hosting/Dockerfile.app --target app .`. The same Dockerfile defines the worker and single-image targets. The proxy and standalone web builds have their own Dockerfiles under `proxy/` and `web/`.
+Build from the repository root with `docker build -f hosting/docker/Dockerfile.app --target app .`. The same Dockerfile defines the worker and single-image targets. The proxy and standalone web builds have their own Dockerfiles under `docker/proxy/` and `docker/web/`.
 
-Edit deployment files here. The root Compose wrapper and symbolic links support existing scripts and CI. Docker Hub descriptions live in [infra/docker/hub](../infra/docker/hub).
+Docker Hub descriptions live in [docker/hub](docker/hub).

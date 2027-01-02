@@ -509,7 +509,7 @@ The test creates an isolated schema, starts a temporary production Next.js API,
 checks embedded fonts and branding, and removes the schema and server afterward.
 Set `API_TEST_ARTIFACT_DIR` to retain a sample PDF for visual inspection.
 
-To run the combined deployment smoke batch, build `hosting/Dockerfile.app`, then set
+To run the combined deployment smoke batch, build `hosting/docker/Dockerfile.app`, then set
 `API_TEST_IMAGE` to its local image tag when running the same test. It also
 checks the nginx/web/API proxy, native password login, REST, Bull Board assets and
 Redis, image upload/deletion, concurrent lease finalization, and invoice payment.
@@ -519,7 +519,7 @@ set `REDIS_PORT` to the port printed by the running dev stack if it differs from
 `.env`. It stops and removes its temporary container and isolated schema.
 
 ```bash
-docker build -f hosting/Dockerfile.app -t parcelis-next-deployment-test .
+docker build -f hosting/docker/Dockerfile.app -t parcelis-next-deployment-test .
 # From apps/api; omit REDIS_PORT when .env already matches the running service.
 REDIS_PORT=63791 API_HTTP_INTEGRATION_TEST=1 API_TEST_IMAGE=parcelis-next-deployment-test node --env-file=../../.env --import tsx --test src/tests/invoices/invoice-pdf.http.integration.test.ts
 ```
@@ -550,7 +550,7 @@ Release publishing uses the same Bake targets with release tags and OCI exports.
 To build the same four targets locally for your machine, run this from the repository root. It loads the images with the `:ci` tag.
 
 ```bash
-docker buildx bake -f hosting/docker-bake.hcl --load
+docker buildx bake -f hosting/docker/docker-bake.hcl --load
 ```
 
 #### Local development dependencies
@@ -573,9 +573,9 @@ Copy `.env.production.example` to `.env.production`, replace every placeholder (
 Until a compatible release is published, build all modular images from this checkout with one tag:
 
 ```bash
-docker build --target app -f hosting/Dockerfile.app -t parcelis/apps:local-docs-independent .
-docker build --target worker -f hosting/Dockerfile.app -t parcelis/worker:local-docs-independent .
-docker build --target proxy -f hosting/proxy/Dockerfile -t parcelis/proxy:local-docs-independent .
+docker build --target app -f hosting/docker/Dockerfile.app -t parcelis/apps:local-docs-independent .
+docker build --target worker -f hosting/docker/Dockerfile.app -t parcelis/worker:local-docs-independent .
+docker build --target proxy -f hosting/docker/proxy/Dockerfile -t parcelis/proxy:local-docs-independent .
 # Set PARCELIS_VERSION=local-docs-independent in .env.production.
 docker compose -f hosting/docker/docker-compose.yml --env-file .env.production up -d --remove-orphans
 ```
@@ -596,7 +596,7 @@ The single-container stack uses its own Compose project and one data volume. Bac
 ```bash
 cp .env.single-image.example .env.single-image
 # Set WEB_ORIGIN and SMTP settings in .env.single-image.
-docker build -f hosting/Dockerfile.app --target single-image -t parcelis/parcelis:latest .
+docker build -f hosting/docker/Dockerfile.app --target single-image -t parcelis/parcelis:latest .
 docker compose --project-directory . -f hosting/docker/docker-compose-single-image.yml up -d
 ```
 

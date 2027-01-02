@@ -24,7 +24,7 @@ test("worker runtime includes the compiled schemas module imported by jobs", asy
       await writeFile(join(packageDirectory, "dist", `${module}.js`), outputText);
     }
 
-    const dockerfile = await readFile(new URL("../hosting/Dockerfile.app", import.meta.url), "utf8");
+    const dockerfile = await readFile(new URL("../hosting/docker/Dockerfile.app", import.meta.url), "utf8");
     const workerStage = dockerfile.split(/^FROM base AS worker$/m)[1]?.split(/^FROM /m)[0];
     assert.ok(workerStage);
     for (const [, source, destination] of workerStage.matchAll(

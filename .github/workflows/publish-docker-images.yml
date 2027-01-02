@@ -47,7 +47,7 @@ jobs:
         with:
           source: .
           files: |
-            hosting/docker-bake.hcl
+            hosting/docker/docker-bake.hcl
             ${{ runner.temp }}/release-bake.json
           targets: ${{ env.TARGET }}
           push: false

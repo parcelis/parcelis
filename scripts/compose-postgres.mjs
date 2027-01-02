@@ -11,7 +11,7 @@ export function runPostgresCompose(runCompose, args) {
     console.error(
       "[parcelis] If existing PostgreSQL 16 data blocked startup, follow https://docs.parcelis.dev/docs/upgrade-postgresql",
     );
-    console.error("[parcelis] Migration preflight: node scripts/upgrade-postgres.mjs -- -f docker-compose-dev.yml");
+    console.error("[parcelis] Migration preflight: node scripts/upgrade-postgres.mjs -- -f hosting/docker/docker-compose-dev.yml");
     throw error;
   }
 }

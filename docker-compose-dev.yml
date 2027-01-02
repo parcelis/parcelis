@@ -1,3 +1,0 @@
-name: parcelis-dev
-include:
-  - hosting/docker/docker-compose-dev.yml

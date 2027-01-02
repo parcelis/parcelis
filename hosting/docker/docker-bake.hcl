@@ -4,7 +4,7 @@ group "default" {
 
 target "base" {
   context = "."
-  dockerfile = "hosting/Dockerfile.app"
+  dockerfile = "hosting/docker/Dockerfile.app"
 }
 
 target "app" {
@@ -27,7 +27,7 @@ target "single-image" {
 
 target "proxy" {
   context = "."
-  dockerfile = "hosting/proxy/Dockerfile"
+  dockerfile = "hosting/docker/proxy/Dockerfile"
   target = "proxy"
   tags = ["parcelis/proxy:ci"]
 }
