@@ -295,26 +295,26 @@ export function NotesDrawer({
         </DrawerHeader>
         <div className="px-4 py-5 md:px-6">
           {maintenanceSummary ? (
-            <div className="grid gap-4 rounded-lg border border-parcelis-border bg-parcelis-charcoal p-4 text-white md:grid-cols-[3rem_minmax(0,1fr)_8rem] md:items-center dark:bg-parcelis-slate">
-              <div className="grid h-12 w-12 place-items-center rounded-md bg-white/10 text-parcelis-green">
+            <div className="flex flex-col gap-4 rounded-lg border border-parcelis-border bg-parcelis-charcoal p-4 text-white md:flex-row md:items-center dark:bg-parcelis-slate">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white/10 text-parcelis-green">
                 <Wrench className="h-5 w-5" />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 md:flex-1">
                 <p className="truncate text-base font-bold text-white">{subjectLabel}</p>
                 <p className="mt-1 truncate text-sm font-semibold text-white/80">{maintenanceSummary.propertyName}</p>
                 <p className="mt-1 truncate text-sm font-medium text-white/70">{maintenanceSummary.units}</p>
               </div>
-              <div className="border-white/15 md:border-l md:pl-8">
+              <div className="border-white/15 md:w-32 md:shrink-0 md:border-l md:pl-8">
                 <p className="text-xs font-semibold uppercase text-white/55">Status</p>
                 <p className="mt-1 text-base font-semibold text-white">{maintenanceSummary.status}</p>
               </div>
             </div>
           ) : propertySummary ? (
-            <div className="grid gap-4 rounded-lg border border-parcelis-border bg-parcelis-charcoal p-4 text-white md:grid-cols-[3rem_minmax(0,1fr)_8rem] md:items-center dark:bg-parcelis-slate">
-              <div className="grid h-12 w-12 place-items-center rounded-md bg-white/10 text-parcelis-green">
+            <div className="flex flex-col gap-4 rounded-lg border border-parcelis-border bg-parcelis-charcoal p-4 text-white md:flex-row md:items-center dark:bg-parcelis-slate">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white/10 text-parcelis-green">
                 <Building2 className="h-5 w-5" />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 md:flex-1">
                 <p className="truncate text-base font-bold text-white">{propertySummary.name}</p>
                 <div className="mt-1 space-y-0.5 text-sm font-medium text-white/70">
                   {propertySummary.addressLines.map((line, index) => (
@@ -324,17 +324,17 @@ export function NotesDrawer({
                   ))}
                 </div>
               </div>
-              <div className="border-white/15 md:border-l md:pl-8">
+              <div className="border-white/15 md:w-32 md:shrink-0 md:border-l md:pl-8">
                 <p className="text-xs font-semibold uppercase text-white/55">Units</p>
                 <p className="mt-1 text-base font-semibold text-white">{propertySummary.unitCount ?? "Unavailable"}</p>
               </div>
             </div>
           ) : unitSummary ? (
-            <div className="grid gap-4 rounded-lg border border-parcelis-border bg-parcelis-charcoal p-4 text-white md:grid-cols-[3rem_minmax(0,1fr)] md:items-center dark:bg-parcelis-slate">
-              <div className="grid h-12 w-12 place-items-center rounded-md bg-white/10 text-parcelis-green">
+            <div className="flex flex-col gap-4 rounded-lg border border-parcelis-border bg-parcelis-charcoal p-4 text-white md:flex-row md:items-center dark:bg-parcelis-slate">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white/10 text-parcelis-green">
                 <DoorOpen className="h-5 w-5" />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 md:flex-1">
                 <p className="truncate text-base font-bold text-white">{unitSummary.name}</p>
                 <p className="mt-1 truncate text-sm font-semibold text-white/80">{unitSummary.propertyName}</p>
                 <div className="mt-1 space-y-0.5 text-sm font-medium text-white/70">
@@ -347,11 +347,11 @@ export function NotesDrawer({
               </div>
             </div>
           ) : tenantSummary ? (
-            <div className="grid gap-4 rounded-lg border border-parcelis-border bg-parcelis-charcoal p-4 text-white md:grid-cols-[3rem_minmax(0,1fr)] md:items-center dark:bg-parcelis-slate">
-              <div className="grid h-12 w-12 place-items-center rounded-md bg-white/10 text-parcelis-green">
+            <div className="flex flex-col gap-4 rounded-lg border border-parcelis-border bg-parcelis-charcoal p-4 text-white md:flex-row md:items-center dark:bg-parcelis-slate">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white/10 text-parcelis-green">
                 <UserRound className="h-5 w-5" />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 md:flex-1">
                 <p className="truncate text-base font-bold text-white">{tenantSummary.name}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <a
@@ -394,7 +394,7 @@ export function NotesDrawer({
                 />
                 <button
                   aria-label="Add note"
-                  className="absolute bottom-2 right-2 inline-grid h-8 w-8 place-items-center rounded-full text-parcelis-green transition hover:bg-parcelis-green/10 disabled:cursor-not-allowed disabled:text-parcelis-gray disabled:hover:bg-transparent"
+                  className="absolute bottom-2 right-2 inline-flex h-8 w-8 items-center justify-center rounded-full text-parcelis-green transition hover:bg-parcelis-green/10 disabled:cursor-not-allowed disabled:text-parcelis-gray disabled:hover:bg-transparent"
                   disabled={!draft.trim() || isMutationPending}
                   onClick={() => createNote.mutate({ body: draft, session: drawerSession.current })}
                   type="button"
