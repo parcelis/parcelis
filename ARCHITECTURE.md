@@ -311,12 +311,12 @@ see [the contribution workflow](CONTRIBUTING.md#documentation-across-repositorie
 
 ## Local development
 
-`hosting/docker-compose-dev.yml` provides PostgreSQL, pgAdmin, Redis, MinIO, and the MinIO initialization job for host-based development. Redis is password-protected and reserved for background jobs. The initialization job creates the private image bucket, public asset bucket, bucket policy, and local brand assets. `hosting/docker-compose.yml` runs published Parcelis application and proxy images with PostgreSQL, Redis, and MinIO.
+`hosting/docker/docker-compose-dev.yml` provides PostgreSQL, pgAdmin, Redis, MinIO, and the MinIO initialization job for host-based development. Redis is password-protected and reserved for background jobs. The initialization job creates the private image bucket, public asset bucket, bucket policy, and local brand assets. `hosting/docker/docker-compose.yml` runs published Parcelis application and proxy images with PostgreSQL, Redis, and MinIO.
 
 ```bash
 pnpm install
 cp .env.example .env
-docker compose -f hosting/docker-compose-dev.yml up -d
+docker compose -f hosting/docker/docker-compose-dev.yml up -d
 pnpm db:generate
 pnpm db:migrate
 pnpm db:seed

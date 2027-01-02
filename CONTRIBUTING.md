@@ -288,7 +288,7 @@ Install dependencies and run the apps on your machine with hot reload:
 pnpm install
 cp .env.example .env
 # Generate NEXTAUTH_SECRET with: openssl rand -base64 32
-docker compose -f hosting/docker-compose-dev.yml up -d
+docker compose -f hosting/docker/docker-compose-dev.yml up -d
 pnpm db:generate
 pnpm db:migrate
 ```
@@ -362,7 +362,7 @@ email**. Previous verification links expire immediately.
 To use seed-managed data after browser setup, stop the running `pnpm dev` process and create a separate database. Run these commands from the repository root with PostgreSQL running. Adjust the PostgreSQL user and URL if your local settings differ.
 
 ```bash
-docker compose -f hosting/docker-compose-dev.yml exec postgres-service createdb -U parcelis parcelis_seed
+docker compose -f hosting/docker/docker-compose-dev.yml exec postgres-service createdb -U parcelis parcelis_seed
 (
   export DATABASE_URL='postgresql://parcelis:parcelis@localhost:54320/parcelis_seed?schema=public'
   pnpm db:migrate && pnpm db:seed && pnpm dev
@@ -437,7 +437,7 @@ last-used throttling. Object-storage calls are mocked; database operations use
 PostgreSQL. The suites create tables from the current Prisma schema rather than replaying
 migrations, and skip when the test URL is unset. To create the test database with
 the development container, run
-`docker compose -f hosting/docker-compose-dev.yml exec postgres-service createdb -U parcelis parcelis_test`
+`docker compose -f hosting/docker/docker-compose-dev.yml exec postgres-service createdb -U parcelis parcelis_test`
 once after PostgreSQL is running; an existing test database can be reused.
 
 The release integration suite also replays the additive token migration against
@@ -448,7 +448,7 @@ when this variable is unset; an invalid path or missing dependencies makes it fa
 [API-token rollout runbook](https://github.com/parcelis/parcelis-docs/blob/docusaurus-docs-site/docusaurus-site/docs/Deployment/api-token-rollout.md)
 for migration order, rollback limits, and the verification matrix.
 
-The worker integration suite also includes a Redis recovery test. Set `OUTBOX_TEST_REDIS_URL` to a local Redis instance to run it; otherwise that test is skipped. It creates and removes only a uniquely named test queue. Check the mapped Redis port with `docker compose -f hosting/docker-compose-dev.yml ps`; `pnpm dev` can choose a different port from the `REDIS_PORT` requested in `.env`:
+The worker integration suite also includes a Redis recovery test. Set `OUTBOX_TEST_REDIS_URL` to a local Redis instance to run it; otherwise that test is skipped. It creates and removes only a uniquely named test queue. Check the mapped Redis port with `docker compose -f hosting/docker/docker-compose-dev.yml ps`; `pnpm dev` can choose a different port from the `REDIS_PORT` requested in `.env`:
 
 ```bash
 OUTBOX_TEST_REDIS_URL=redis://:parcelis-redis@localhost:63790 pnpm --filter @parcelis/worker test:integration
@@ -538,8 +538,8 @@ Review generated code before committing it; replace fragile selectors and add ou
 
 Parcelis provides these Compose workflows:
 
-- `hosting/docker-compose-dev.yml` starts nginx and the local infrastructure services needed for development: PostgreSQL, pgAdmin, Redis, MinIO, and the one-shot MinIO initialization job. Use it with `pnpm dev`; the web, API, jobs, and worker processes stay on the host so you get hot reload.
-- `hosting/docker-compose.yml` runs the production-style application stack using published images for the app and proxy containers, a dedicated `parcelis/worker` image, plus PostgreSQL, Redis, and MinIO. The optional `hosting/docker-compose-single-image.yml` runs all services in one container.
+- `hosting/docker/docker-compose-dev.yml` starts nginx and the local infrastructure services needed for development: PostgreSQL, pgAdmin, Redis, MinIO, and the one-shot MinIO initialization job. Use it with `pnpm dev`; the web, API, jobs, and worker processes stay on the host so you get hot reload.
+- `hosting/docker/docker-compose.yml` runs the production-style application stack using published images for the app and proxy containers, a dedicated `parcelis/worker` image, plus PostgreSQL, Redis, and MinIO. The optional `hosting/docker/docker-compose-single-image.yml` runs all services in one container.
 
 #### Docker build checks
 
@@ -559,7 +559,7 @@ docker buildx bake -f hosting/docker-bake.hcl --load
 cp .env.example .env
 # Set SEED_ORGANIZATION_NAME, SEED_ADMIN_EMAIL, and a unique 12+ character SEED_ADMIN_PASSWORD in .env
 # Generate NEXTAUTH_SECRET with: openssl rand -base64 32
-docker compose -f hosting/docker-compose-dev.yml up -d
+docker compose -f hosting/docker/docker-compose-dev.yml up -d
 ```
 
 The development stack provides the nginx proxy and local dependencies. `pnpm dev` starts nginx, PostgreSQL, Redis, MinIO, and MinIO initialization before starting the host-based web, API, React Email preview, jobs, and worker processes. Keep the compose stack running while you work, then stop it when you are done. Set `PROXY_PORT` when port 80 is already in use.
@@ -577,14 +577,14 @@ docker build --target app -f hosting/Dockerfile.app -t parcelis/apps:local-docs-
 docker build --target worker -f hosting/Dockerfile.app -t parcelis/worker:local-docs-independent .
 docker build --target proxy -f hosting/proxy/Dockerfile -t parcelis/proxy:local-docs-independent .
 # Set PARCELIS_VERSION=local-docs-independent in .env.production.
-docker compose -f hosting/docker-compose.yml --env-file .env.production up -d --remove-orphans
+docker compose -f hosting/docker/docker-compose.yml --env-file .env.production up -d --remove-orphans
 ```
 
 Skip `pull` for locally built images. For compatible published modular images, use:
 
 ```bash
-docker compose -f hosting/docker-compose.yml --env-file .env.production pull
-docker compose -f hosting/docker-compose.yml --env-file .env.production up -d --remove-orphans
+docker compose -f hosting/docker/docker-compose.yml --env-file .env.production pull
+docker compose -f hosting/docker/docker-compose.yml --env-file .env.production up -d --remove-orphans
 ```
 
 The modular and single-image stacks are alternatives and cannot run simultaneously
@@ -597,7 +597,7 @@ The single-container stack uses its own Compose project and one data volume. Bac
 cp .env.single-image.example .env.single-image
 # Set WEB_ORIGIN and SMTP settings in .env.single-image.
 docker build -f hosting/Dockerfile.app --target single-image -t parcelis/parcelis:latest .
-docker compose --project-directory . -f hosting/docker-compose-single-image.yml up -d
+docker compose --project-directory . -f hosting/docker/docker-compose-single-image.yml up -d
 ```
 
 The production nginx proxy routes directly to the web process on `app-service:3001`, and the API on `app-service:4000`. Next.js redirects legacy `/docs` links to the independent documentation site. It exposes these routes on the configured `APP_PORT`; the app container has no nginx and publishes neither process port to the host. The proxy waits for both app processes to pass their health check. If changing the `API_INTERNAL_PORT` build argument, use the same value when building the `app` and `proxy` targets. Both app targets default `API_INTERNAL_URL` to the API loopback address and configured port for organization-access checks. The single-image target keeps its own nginx and loopback listeners. Terminate TLS at nginx or place a TLS proxy in front of it, and expose object storage separately when required.
@@ -605,12 +605,12 @@ The production nginx proxy routes directly to the web process on `app-service:30
 For logs and cleanup:
 
 ```bash
-docker compose -f hosting/docker-compose-dev.yml logs -f
-docker compose -f hosting/docker-compose-dev.yml down
-docker compose -f hosting/docker-compose.yml --env-file .env.production logs -f
+docker compose -f hosting/docker/docker-compose-dev.yml logs -f
+docker compose -f hosting/docker/docker-compose-dev.yml down
+docker compose -f hosting/docker/docker-compose.yml --env-file .env.production logs -f
 ```
 
-`docker compose -f hosting/docker-compose-dev.yml down` stops containers but preserves the local database and object-storage volumes. Use `docker compose -f hosting/docker-compose-dev.yml down -v` only when you intentionally want to erase local Parcelis data and start over.
+`docker compose -f hosting/docker/docker-compose-dev.yml down` stops containers but preserves the local database and object-storage volumes. Use `docker compose -f hosting/docker/docker-compose-dev.yml down -v` only when you intentionally want to erase local Parcelis data and start over.
 
 ### Object storage
 
@@ -642,7 +642,7 @@ Property images use `properties/{propertyId}/images/{imageId}.{extension}`. Tena
 Override local host ports with `APP_PORT`, `API_PORT`, `POSTGRES_PORT`, `PGADMIN_PORT`, `MINIO_API_PORT`, and `MINIO_CONSOLE_PORT`:
 
 ```bash
-APP_PORT=43200 API_PORT=43202 POSTGRES_PORT=43203 PGADMIN_PORT=43204 MINIO_API_PORT=43205 MINIO_CONSOLE_PORT=43206 docker compose -f hosting/docker-compose-dev.yml up
+APP_PORT=43200 API_PORT=43202 POSTGRES_PORT=43203 PGADMIN_PORT=43204 MINIO_API_PORT=43205 MINIO_CONSOLE_PORT=43206 docker compose -f hosting/docker/docker-compose-dev.yml up
 ```
 
 The containers keep their standard internal ports. Set only the variables you need to change.
@@ -650,7 +650,7 @@ The containers keep their standard internal ports. Set only the variables you ne
 If Docker reports that its predefined address pools have been fully subnetted,
 Parcelis uses a fixed `10.88.0.0/24` development network. If that subnet is also
 busy on your machine, run `docker network ls` and change the subnet in
-`hosting/docker-compose.yml`, or remove unused Docker networks with `docker network prune`.
+`hosting/docker/docker-compose.yml`, or remove unused Docker networks with `docker network prune`.
 
 ### UI components
 

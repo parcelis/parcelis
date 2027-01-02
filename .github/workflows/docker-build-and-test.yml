@@ -29,11 +29,11 @@ jobs:
 
       - name: Validate Compose configurations
         run: |
-          docker compose --env-file .env.example -f hosting/docker-compose-dev.yml config -q
+          docker compose --env-file .env.example -f hosting/docker/docker-compose-dev.yml config -q
           export PARCELIS_VERSION=ci REDIS_PASSWORD=validation NEXTAUTH_SECRET=validation
-          docker compose --env-file .env.production.example -f hosting/docker-compose.yml config -q
+          docker compose --env-file .env.production.example -f hosting/docker/docker-compose.yml config -q
           cp .env.single-image.example .env.single-image
-          docker compose --project-directory . -f hosting/docker-compose-single-image.yml config -q
+          docker compose --project-directory . -f hosting/docker/docker-compose-single-image.yml config -q
 
       - uses: docker/setup-buildx-action@v4.4.1
         with:
@@ -73,13 +73,13 @@ jobs:
           REDIS_PASSWORD="$(openssl rand -hex 24)"
           NEXTAUTH_SECRET="$(openssl rand -hex 32)"
           export REDIS_PASSWORD NEXTAUTH_SECRET
-          modular=(--env-file .env.production.example -f hosting/docker-compose.yml -f hosting/docker-compose.ci.yml)
+          modular=(--env-file .env.production.example -f hosting/docker/docker-compose.yml -f hosting/docker/docker-compose.ci.yml)
           docker compose "${modular[@]}" pull postgres-service redis-service minio-service minio-init-service
           check_stack "${modular[@]}"
           docker compose "${modular[@]}" down
 
           docker tag parcelis/parcelis:ci parcelis/parcelis:latest
-          single=(--project-directory . -f hosting/docker-compose-single-image.yml)
+          single=(--project-directory . -f hosting/docker/docker-compose-single-image.yml)
           check_stack "${single[@]}"
           docker compose "${single[@]}" exec -T app-service sh -ec \
             'test "$(supervisorctl -c /etc/supervisord.conf pid worker)" = "$(cat /run/parcelis/worker/ready)"'
@@ -96,7 +96,7 @@ jobs:
       - name: Run deployment smoke test with external services
         timeout-minutes: 6
         run: |
-          dev=(docker compose --env-file .env.example -f hosting/docker-compose-dev.yml)
+          dev=(docker compose --env-file .env.example -f hosting/docker/docker-compose-dev.yml)
           "${dev[@]}" up -d --wait --wait-timeout 120 postgres-service redis-service minio-service
           "${dev[@]}" run --rm minio-init-service
           cd apps/api
