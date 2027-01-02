@@ -311,12 +311,12 @@ see [the contribution workflow](CONTRIBUTING.md#documentation-across-repositorie
 
 ## Local development
 
-`docker-compose-dev.yml` provides PostgreSQL, pgAdmin, Redis, MinIO, and the MinIO initialization job for host-based development. Redis is password-protected and reserved for background jobs. The initialization job creates the private image bucket, public asset bucket, bucket policy, and local brand assets. `docker-compose.yml` runs published Parcelis application and proxy images with PostgreSQL, Redis, and MinIO.
+`hosting/docker/docker-compose-dev.yml` provides PostgreSQL, pgAdmin, Redis, MinIO, and the MinIO initialization job for host-based development. Redis is password-protected and reserved for background jobs. The initialization job creates the private image bucket, public asset bucket, bucket policy, and local brand assets. `hosting/docker/docker-compose.yml` runs published Parcelis application and proxy images with PostgreSQL, Redis, and MinIO.
 
 ```bash
 pnpm install
 cp .env.example .env
-docker compose -f docker-compose-dev.yml up -d
+docker compose -f hosting/docker/docker-compose-dev.yml up -d
 pnpm db:generate
 pnpm db:migrate
 pnpm db:seed
@@ -342,7 +342,7 @@ pnpm --filter @parcelis/worker test
 
 ## Container deployment
 
-`Dockerfile.app` is the shared application Dockerfile. Its `app` target builds the web and API into `parcelis/apps`, with Supervisor managing both processes and no bundled nginx. Both listen on the container network; only the proxy publishes a host HTTP port. The app health check requests the API and web directly, and the proxy waits for it to pass before starting. Its independent `worker` target copies the compiled worker and its database, email, and jobs packages into `parcelis/worker`, installs only production dependencies, and starts Node directly. Building the worker target does not build the web or API, and the worker image contains no nginx, Supervisor, or web health check. Modular Compose uses this dedicated image and allows 25 seconds for graceful shutdown. Modular Compose requires `PARCELIS_VERSION` to select a compatible release or local build. Single-image Compose uses `parcelis/parcelis:latest`. The existing Redis heartbeats report worker readiness through the application status monitor.
+`hosting/docker/Dockerfile.app` is the shared application Dockerfile. Its `app` target builds the web and API into `parcelis/apps`, with Supervisor managing both processes and no bundled nginx. Both listen on the container network; only the proxy publishes a host HTTP port. The app health check requests the API and web directly, and the proxy waits for it to pass before starting. Its independent `worker` target copies the compiled worker and its database, email, and jobs packages into `parcelis/worker`, installs only production dependencies, and starts Node directly. Building the worker target does not build the web or API, and the worker image contains no nginx, Supervisor, or web health check. Modular Compose uses this dedicated image and allows 25 seconds for graceful shutdown. Modular Compose requires `PARCELIS_VERSION` to select a compatible release or local build. Single-image Compose uses `parcelis/parcelis:latest`. The existing Redis heartbeats report worker readiness through the application status monitor.
 
 Modular HTTP routing lives in `parcelis/proxy`: `/` reaches the web on `app-service:3001`; `/api/*`, `/trpc/*`, `/admin/jobs/*`, and `/healthz` reach the API on `app-service:4000`. Legacy `/docs` requests reach Next.js and redirect to the separately hosted documentation site. The proxy health check covers web and API routing. The `API_INTERNAL_PORT` build argument defaults to `4000`; custom builds must supply the same value to both the app and proxy Dockerfiles. Both application targets set `API_INTERNAL_URL` to the matching loopback API address so web middleware can validate organization access. Modular API traffic passes through one trusted nginx hop. Existing modular deployments must change `API_TRUST_PROXY_HOPS` from `2` to `1` for this topology.
 

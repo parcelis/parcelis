@@ -15,7 +15,7 @@ name: parcelis-single-image
 # and update and verify the legacy bucket settings.
 # Pull or build the new image before importing:
 #   node scripts/import-single-image.mjs --env-file .env.production -f docker-compose-legacy.yml \
-#     -- -f docker-compose-single-image.yml
+#     -- --project-directory . -f hosting/docker/docker-compose-single-image.yml
 # Pass -p or --project-name on each side as used for that deployment. The
 # importer stops the legacy project and resolves and verifies the volume copy.
 # If import fails, check the legacy project with docker compose ps -a using the

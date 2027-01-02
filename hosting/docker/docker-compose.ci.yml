@@ -1,0 +1,9 @@
+services:
+  worker-service:
+    environment:
+      PARCELIS_WORKER_READY_FILE: /tmp/worker-ready
+    healthcheck:
+      test: ["CMD-SHELL", 'test -s /tmp/worker-ready && kill -0 "$$(cat /tmp/worker-ready)"']
+      interval: 5s
+      timeout: 3s
+      retries: 12

@@ -6,11 +6,11 @@ import { join } from "node:path";
 import test from "node:test";
 
 test("Docker keeps direct proxy routes and application listeners on matching API ports", () => {
-  const dockerfile = readFileSync(new URL("../Dockerfile.app", import.meta.url), "utf8");
+  const dockerfile = readFileSync(new URL("../hosting/docker/Dockerfile.app", import.meta.url), "utf8");
   const defaultPort = dockerfile.match(/^ARG API_INTERNAL_PORT=(\d+)$/m)?.[1];
   assert.ok(defaultPort);
   assert.match(dockerfile, /sed -i "s\/__API_INTERNAL_PORT__\/\$\{API_INTERNAL_PORT\}\/g"/);
-  const proxyDockerfile = readFileSync(new URL("../infra/docker/proxy/Dockerfile", import.meta.url), "utf8");
+  const proxyDockerfile = readFileSync(new URL("../hosting/docker/proxy/Dockerfile", import.meta.url), "utf8");
   assert.equal(proxyDockerfile.match(/^ARG API_INTERNAL_PORT=(\d+)$/m)?.[1], defaultPort);
   assert.ok(
     proxyDockerfile.includes(
@@ -20,8 +20,8 @@ test("Docker keeps direct proxy routes and application listeners on matching API
   );
   for (const port of [defaultPort, "4100"]) {
     const render = (file) => execFileSync("sed", [`s/__API_INTERNAL_PORT__/${port}/g`, file], { encoding: "utf8" });
-    const modularSupervisor = render(new URL("../infra/docker/app/supervisord.conf", import.meta.url).pathname);
-    const proxy = render(new URL("../infra/docker/proxy/nginx.conf", import.meta.url).pathname);
+    const modularSupervisor = render(new URL("../hosting/docker/app/supervisord.conf", import.meta.url).pathname);
+    const proxy = render(new URL("../hosting/docker/proxy/nginx.conf", import.meta.url).pathname);
     assert.match(modularSupervisor, new RegExp(`API_PORT="${port}",API_HOSTNAME="0\\.0\\.0\\.0"`));
     assert.match(modularSupervisor, /--hostname 0\.0\.0\.0 --port 3001/);
     assert.ok(!modularSupervisor.includes("[program:nginx]"));
@@ -38,8 +38,8 @@ test("Docker keeps direct proxy routes and application listeners on matching API
     assert.ok(proxy.includes("location / {\n    proxy_pass http://app-service:3001;"));
     assert.ok(!proxy.includes("docs-service"));
 
-    const nginx = render(new URL("../infra/docker/single-image/nginx.conf", import.meta.url).pathname);
-    const supervisor = render(new URL("../infra/docker/single-image/supervisord.conf", import.meta.url).pathname);
+    const nginx = render(new URL("../hosting/docker/single-image/nginx.conf", import.meta.url).pathname);
+    const supervisor = render(new URL("../hosting/docker/single-image/supervisord.conf", import.meta.url).pathname);
     const apiPort = supervisor.match(/environment=API_PORT="(\d+)"/)?.[1];
     assert.equal(apiPort, port);
     const upstreamPorts = Array.from(nginx.matchAll(/proxy_pass http:\/\/127\.0\.0\.1:(\d+);/g), ([, value]) => value);
@@ -53,7 +53,7 @@ test("Docker keeps direct proxy routes and application listeners on matching API
 });
 
 test("single-image health waits for nginx to serve bundled buckets", (t) => {
-  const dockerfile = readFileSync(new URL("../Dockerfile.app", import.meta.url), "utf8");
+  const dockerfile = readFileSync(new URL("../hosting/docker/Dockerfile.app", import.meta.url), "utf8");
   const singleImage = dockerfile.split("FROM runtime-base AS single-image\n")[1];
   const healthcheck = singleImage.match(/HEALTHCHECK[^\n]+\\\n +CMD ([\s\S]+?)\nENTRYPOINT/)?.[1];
   assert.ok(healthcheck);
@@ -80,7 +80,7 @@ ${healthcheck.replaceAll("/run/parcelis/", "")}`,
 });
 
 test("single-image bounds the full worker startup handoff before opening nginx", (t) => {
-  const entrypoint = readFileSync(new URL("../infra/docker/single-image/entrypoint.sh", import.meta.url), "utf8");
+  const entrypoint = readFileSync(new URL("../hosting/docker/single-image/entrypoint.sh", import.meta.url), "utf8");
   const worker = entrypoint.match(/^start_worker\(\) \{[\s\S]+?^\}/m)?.[0];
   const startup = entrypoint.match(/^supervisorctl start api web\n[\s\S]+?^supervisorctl start nginx$/m)?.[0];
   assert.ok(worker?.includes("wait(timeout=10)"));

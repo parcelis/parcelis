@@ -1,7 +1,7 @@
 FROM nginx:1.31.11-alpine AS proxy
 
 ARG API_INTERNAL_PORT=4000
-COPY infra/docker/proxy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY hosting/docker/proxy/nginx.conf /etc/nginx/conf.d/default.conf
 RUN sed -i "s/__API_INTERNAL_PORT__/${API_INTERNAL_PORT}/g" /etc/nginx/conf.d/default.conf
 
 EXPOSE 80

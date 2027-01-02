@@ -13,7 +13,7 @@ services:
     ports:
       - "${PROXY_PORT:-80}:80"
     volumes:
-      - ./infra/nginx/proxy.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/proxy.conf.template:/etc/nginx/templates/default.conf.template:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -70,7 +70,7 @@ services:
       - "${PGADMIN_PORT:-8000}:80"
     volumes:
       - pgadmin-data:/var/lib/pgadmin
-      - ./infra/pgadmin/servers.json:/pgadmin4/servers.json:ro
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
     depends_on:
       postgres-service:
         condition: service_healthy
@@ -100,16 +100,16 @@ services:
       MINIO_BUCKET: ${MINIO_BUCKET:-parcelis-images}
       MINIO_ASSETS_BUCKET: ${MINIO_ASSETS_BUCKET:-parcelis-assets}
     volumes:
-      - ./infra/minio/assets:/assets:ro
-    entrypoint: >
-      /bin/sh -ec "
-      until /usr/bin/mc alias set parcelis http://minio-service:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD; do sleep 2; done;
-      /usr/bin/mc mb --ignore-existing parcelis/$$MINIO_BUCKET;
-      /usr/bin/mc anonymous set none parcelis/$$MINIO_BUCKET;
-      /usr/bin/mc mb --ignore-existing parcelis/$$MINIO_ASSETS_BUCKET;
-      /usr/bin/mc cp --recursive /assets/ parcelis/$$MINIO_ASSETS_BUCKET/;
-      /usr/bin/mc anonymous set download parcelis/$$MINIO_ASSETS_BUCKET;
-      "
+      - ./minio/assets:/assets:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        until /usr/bin/mc alias set parcelis http://minio-service:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do sleep 2; done
+        /usr/bin/mc mb --ignore-existing parcelis/$$MINIO_BUCKET
+        /usr/bin/mc anonymous set none parcelis/$$MINIO_BUCKET
+        /usr/bin/mc mb --ignore-existing parcelis/$$MINIO_ASSETS_BUCKET
+        /usr/bin/mc cp --recursive /assets/ parcelis/$$MINIO_ASSETS_BUCKET/
+        /usr/bin/mc anonymous set download parcelis/$$MINIO_ASSETS_BUCKET
 
 volumes:
   postgres-data:

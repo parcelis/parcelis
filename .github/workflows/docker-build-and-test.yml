@@ -1,0 +1,108 @@
+name: Docker Build & Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    name: Docker (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate Compose configurations
+        run: |
+          docker compose --env-file .env.example -f hosting/docker/docker-compose-dev.yml config -q
+          export PARCELIS_VERSION=ci REDIS_PASSWORD=validation NEXTAUTH_SECRET=validation
+          docker compose --env-file .env.production.example -f hosting/docker/docker-compose.yml config -q
+          cp .env.single-image.example .env.single-image
+          docker compose --project-directory . -f hosting/docker/docker-compose-single-image.yml config -q
+
+      - uses: docker/setup-buildx-action@v4.4.1
+        with:
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 2
+
+      - name: Build and load all four runtime images
+        uses: docker/bake-action@v6
+        with:
+          source: .
+          files: hosting/docker/docker-bake.hcl
+          load: true
+          push: false
+          set: |
+            *.platform=linux/${{ matrix.arch }}
+            app.cache-from=type=gha,scope=parcelis-app-${{ matrix.arch }}
+            app.cache-to=type=gha,scope=parcelis-app-${{ matrix.arch }},mode=max
+            worker.cache-from=type=gha,scope=parcelis-worker-${{ matrix.arch }}
+            worker.cache-to=type=gha,scope=parcelis-worker-${{ matrix.arch }},mode=max
+            proxy.cache-from=type=gha,scope=parcelis-proxy-${{ matrix.arch }}
+            proxy.cache-to=type=gha,scope=parcelis-proxy-${{ matrix.arch }},mode=max
+            single-image.cache-from=type=gha,scope=parcelis-single-${{ matrix.arch }}
+            single-image.cache-to=type=gha,scope=parcelis-single-${{ matrix.arch }},mode=max
+
+      - name: Check modular and bundled deployments
+        timeout-minutes: 12
+        run: |
+          set -o pipefail
+          check_stack() {
+            docker compose "$@" up -d --pull never --wait --wait-timeout 240
+            curl -fsS --max-time 15 http://localhost:3000/api/v1/ready | jq -e '.data.status == "ok"'
+            curl -fsS --max-time 15 http://localhost:3000/login -o /dev/null
+          }
+
+          export PARCELIS_VERSION=ci WEB_ORIGIN=http://localhost:3000 NEXTAUTH_URL=http://localhost:3000
+          REDIS_PASSWORD="$(openssl rand -hex 24)"
+          NEXTAUTH_SECRET="$(openssl rand -hex 32)"
+          export REDIS_PASSWORD NEXTAUTH_SECRET
+          modular=(--env-file .env.production.example -f hosting/docker/docker-compose.yml -f hosting/docker/docker-compose.ci.yml)
+          docker compose "${modular[@]}" pull postgres-service redis-service minio-service minio-init-service
+          check_stack "${modular[@]}"
+          docker compose "${modular[@]}" down
+
+          docker tag parcelis/parcelis:ci parcelis/parcelis:latest
+          single=(--project-directory . -f hosting/docker/docker-compose-single-image.yml)
+          check_stack "${single[@]}"
+          docker compose "${single[@]}" exec -T app-service sh -ec \
+            'test "$(supervisorctl -c /etc/supervisord.conf pid worker)" = "$(cat /run/parcelis/worker/ready)"'
+          docker compose "${single[@]}" down
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @parcelis/email --filter @parcelis/jobs build
+
+      - name: Run deployment smoke test with external services
+        timeout-minutes: 6
+        run: |
+          dev=(docker compose --env-file .env.example -f hosting/docker/docker-compose-dev.yml)
+          "${dev[@]}" up -d --wait --wait-timeout 120 postgres-service redis-service minio-service
+          "${dev[@]}" run --rm minio-init-service
+          cd apps/api
+          env -i PATH="$PATH" HOME="$HOME" API_HTTP_INTEGRATION_TEST=1 API_TEST_IMAGE=parcelis/parcelis:ci \
+            node --env-file=../../.env.example --import tsx --test src/tests/invoices/invoice-pdf.http.integration.test.ts
+
+      - name: Show container status on failure
+        if: failure()
+        run: docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'

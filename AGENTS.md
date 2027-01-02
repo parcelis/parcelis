@@ -35,7 +35,7 @@
 ## Local Development
 
 - Copy environment defaults before first run: `cp .env.example .env`.
-- Start required local services with `docker compose up postgres minio minio-init -d`.
+- Start required local services with `docker compose -f hosting/docker/docker-compose-dev.yml up -d postgres-service minio-service minio-init-service`.
 - During initial setup, run `pnpm db:generate`, `pnpm db:migrate`, and `pnpm db:seed`; run `pnpm db:seed:demo` only when you need sample/demo records.
 - After pulling schema changes, run `pnpm db:migrate` and `pnpm db:generate`. Rerun `pnpm db:seed` for bootstrap changes and `pnpm db:seed:demo` only for demo data changes.
 - `pnpm dev` chooses open ports when defaults are busy and prints the selected URLs.
@@ -152,4 +152,4 @@
 - `postinstall` runs Prisma client generation.
 - Docker Compose maps local dependencies to the documented default host ports.
 - `minio-init` is expected to exit after creating buckets and uploading brand assets.
-- Use `docker compose down -v` only when intentionally deleting local database and object-storage volumes.
+- Use `docker compose -f hosting/docker/docker-compose-dev.yml down -v` only when intentionally deleting local database and object-storage volumes.

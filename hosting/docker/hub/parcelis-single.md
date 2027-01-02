@@ -6,7 +6,7 @@
 
 # Parcelis Single Image
 
-`parcelis/parcelis` bundles the web app, API, worker, nginx, PostgreSQL 18, Redis 8, and MinIO. The [single-image Compose file](../../../docker-compose-single-image.yml) runs the full stack in one container with a persistent volume. Save the [environment template](../../../.env.single-image.example) next to it as `.env.single-image` and set your public URL and SMTP settings.
+`parcelis/parcelis` bundles the web app, API, worker, nginx, PostgreSQL 18, Redis 8, and MinIO. The [single-image Compose file](../../../hosting/docker/docker-compose-single-image.yml) runs the full stack in one container with a persistent volume. Save the [environment template](../../../.env.single-image.example) next to it as `.env.single-image` and set your public URL and SMTP settings.
 
 ```sh
 docker compose -f docker-compose-single-image.yml up -d

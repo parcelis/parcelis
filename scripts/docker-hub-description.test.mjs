@@ -42,8 +42,8 @@ test("invalid metadata cannot produce a publishing payload", () => {
 
 test("Compose and environment links use the same immutable revision as images", () => {
   const markdown = [
-    "[Compose](../../../docker-compose.yml)",
-    "[Single image](../../../docker-compose-single-image.yml)",
+    "[Compose](../../../hosting/docker/docker-compose.yml)",
+    "[Single image](../../../hosting/docker/docker-compose-single-image.yml)",
     "[Environment](../../../.env.production.example)",
     "[Other project](https://github.com/example/project/blob/main/README.md)",
   ].join("\n");
@@ -51,8 +51,8 @@ test("Compose and environment links use the same immutable revision as images", 
   assert.equal(
     overview,
     [
-      `[Compose](${sourceUrl}docker-compose.yml)`,
-      `[Single image](${sourceUrl}docker-compose-single-image.yml)`,
+      `[Compose](${sourceUrl}hosting/docker/docker-compose.yml)`,
+      `[Single image](${sourceUrl}hosting/docker/docker-compose-single-image.yml)`,
       `[Environment](${sourceUrl}.env.production.example)`,
       "[Other project](https://github.com/example/project/blob/main/README.md)",
     ].join("\n"),
@@ -66,9 +66,9 @@ test("the description workflow publishes exactly four overviews with existing co
     ([, image, readme, description]) => ({ image, readme, description }),
   );
   assert.deepEqual(entries.map(({ image }) => image).sort(), ["apps", "parcelis", "proxy", "worker"]);
-  assert.equal(entries.find(({ image }) => image === "parcelis").readme, "infra/docker/hub/parcelis-single.md");
+  assert.equal(entries.find(({ image }) => image === "parcelis").readme, "hosting/docker/hub/parcelis-single.md");
   assert.deepEqual(
-    readdirSync(new URL("../infra/docker/hub", import.meta.url))
+    readdirSync(new URL("../hosting/docker/hub", import.meta.url))
       .filter((name) => name.endsWith(".md"))
       .sort(),
     entries.map(({ readme }) => readme.split("/").at(-1)).sort(),
@@ -89,11 +89,11 @@ test("the description workflow publishes exactly four overviews with existing co
       assert.ok(payload.full_description.includes(`${sourceUrl}.env.production.example`), readme);
     }
     const composeFile = singleImage ? "docker-compose-single-image.yml" : "docker-compose.yml";
-    assert.ok(payload.full_description.includes(`${sourceUrl}${composeFile}`), readme);
-    assert.ok(existsSync(new URL(`../${composeFile}`, import.meta.url)));
+    assert.ok(payload.full_description.includes(`${sourceUrl}hosting/docker/${composeFile}`), readme);
+    assert.ok(existsSync(new URL(`../hosting/docker/${composeFile}`, import.meta.url)));
     assert.ok(existsSync(new URL("../.env.production.example", import.meta.url)));
     const images = Array.from(
-      payload.full_description.matchAll(/https:\/\/raw\.githubusercontent\.com\/[^"'<>\)\s]+/g),
+      payload.full_description.matchAll(/https:\/\/raw\.githubusercontent\.com\/[^"'<>)\s]+/g),
       ([url]) => url,
     );
     assert.equal(images.length, singleImage ? 1 : 2, `${readme}: unexpected image count`);
@@ -106,8 +106,8 @@ test("the description workflow publishes exactly four overviews with existing co
 });
 
 test("single-image overview matches the linked Compose tag configuration", () => {
-  const compose = readFileSync(new URL("../docker-compose-single-image.yml", import.meta.url), "utf8");
-  const overview = readFileSync(new URL("../infra/docker/hub/parcelis-single.md", import.meta.url), "utf8");
+  const compose = readFileSync(new URL("../hosting/docker/docker-compose-single-image.yml", import.meta.url), "utf8");
+  const overview = readFileSync(new URL("../hosting/docker/hub/parcelis-single.md", import.meta.url), "utf8");
   assert.doesNotMatch(compose, /PARCELIS_VERSION/);
   assert.doesNotMatch(overview, /PARCELIS_VERSION/);
   const images = Array.from(compose.matchAll(/^\s+image: (parcelis\/parcelis:\S+)/gm), ([, image]) => image);

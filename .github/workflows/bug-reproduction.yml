@@ -230,8 +230,8 @@ jobs:
       - name: Start disposable services and seed local data
         if: steps.plan.outputs.kind == 'test'
         run: |
-          docker compose -f docker-compose-dev.yml up -d --wait postgres-service redis-service minio-service
-          docker compose -f docker-compose-dev.yml run --rm minio-init-service
+          docker compose -f hosting/docker/docker-compose-dev.yml up -d --wait postgres-service redis-service minio-service
+          docker compose -f hosting/docker/docker-compose-dev.yml run --rm minio-init-service
           SEED_ADMIN_EMAIL=bug-repro@example.test SEED_ADMIN_PASSWORD=Parcelis-Local-Bug-Repro-Only-2026 pnpm db:demo:prepare
       - name: Execute plan
         id: execute
@@ -315,7 +315,7 @@ jobs:
           if-no-files-found: ignore
       - name: Clean disposable services
         if: always() && steps.plan.outputs.kind == 'test'
-        run: docker compose -f docker-compose-dev.yml down -v --remove-orphans
+        run: docker compose -f hosting/docker/docker-compose-dev.yml down -v --remove-orphans
       - name: Report inference probe failure
         if: always() && steps.plan.outputs.probe == 'failure'
         run: |

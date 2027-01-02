@@ -12,7 +12,6 @@ jobs:
     runs-on: ubuntu-24.04
     env: &apps
       IMAGE: parcelis/apps
-      DOCKERFILE: Dockerfile.app
       TARGET: app
       IMAGE_TITLE: Parcelis Apps
       IMAGE_DESCRIPTION: Parcelis application and API service for the Parcelis Docker Compose stack.
@@ -35,15 +34,28 @@ jobs:
             org.opencontainers.image.title=${{ env.IMAGE_TITLE }}
             org.opencontainers.image.description=${{ env.IMAGE_DESCRIPTION }}
 
-      - uses: docker/build-push-action@v7
+      - name: Prepare release build overrides
+        env:
+          IMAGE_METADATA: ${{ steps.meta.outputs.json }}
+        run: |
+          jq -e --arg target "$TARGET" \
+            '{target: {($target): {labels: .labels}}}' \
+            <<< "$IMAGE_METADATA" > "$RUNNER_TEMP/release-bake.json"
+        shell: bash
+
+      - uses: docker/bake-action@v6
         with:
-          context: .
-          file: ${{ env.DOCKERFILE }}
-          target: ${{ env.TARGET }}
-          platforms: linux/${{ runner.arch == 'ARM64' && 'arm64' || 'amd64' }}
-          outputs: type=oci,dest=${{ runner.temp }}/image.tar
-          provenance: mode=min
-          labels: ${{ steps.meta.outputs.labels }}
+          source: .
+          files: |
+            hosting/docker/docker-bake.hcl
+            ${{ runner.temp }}/release-bake.json
+          targets: ${{ env.TARGET }}
+          push: false
+          set: |
+            *.platform=linux/${{ runner.arch == 'ARM64' && 'arm64' || 'amd64' }}
+            *.tags=${{ env.IMAGE }}:archive
+            *.output=type=oci,dest=${{ runner.temp }}/image.tar
+            *.attest=type=provenance,mode=min
 
       - uses: actions/upload-artifact@v7.0.2
         id: upload
@@ -63,7 +75,6 @@ jobs:
     runs-on: ubuntu-24.04
     env: &worker
       IMAGE: parcelis/worker
-      DOCKERFILE: Dockerfile.app
       TARGET: worker
       IMAGE_TITLE: Parcelis Worker
       IMAGE_DESCRIPTION: Parcelis background job worker for the Parcelis Docker Compose stack.
@@ -80,7 +91,6 @@ jobs:
     runs-on: ubuntu-24.04
     env: &parcelis
       IMAGE: parcelis/parcelis
-      DOCKERFILE: Dockerfile.app
       TARGET: single-image
       IMAGE_TITLE: Parcelis Single Image
       IMAGE_DESCRIPTION: Parcelis web app, API, worker, nginx, and optional PostgreSQL, Redis, and MinIO in one image.
@@ -97,7 +107,6 @@ jobs:
     runs-on: ubuntu-24.04
     env: &proxy
       IMAGE: parcelis/proxy
-      DOCKERFILE: infra/docker/proxy/Dockerfile
       TARGET: proxy
       IMAGE_TITLE: Parcelis Proxy
       IMAGE_DESCRIPTION: Nginx reverse proxy for the Parcelis Docker Compose stack.

@@ -22,7 +22,7 @@ test("release publishing covers every Parcelis runtime image used by Compose", (
     "docker-compose-single-image.yml": /^latest$/,
   };
   for (const [file, expected] of Object.entries(expectedServices)) {
-    const compose = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    const compose = readFileSync(new URL(`../hosting/docker/${file}`, import.meta.url), "utf8");
     let checked = 0;
     for (const [, service, image, tag] of compose.matchAll(/^ {2}([\w-]+):\n {4}image: ([^:\s]+):(.+)$/gm)) {
       if (!services.has(service)) continue;
@@ -36,23 +36,44 @@ test("release publishing covers every Parcelis runtime image used by Compose", (
     }
     assert.equal(checked, expected);
   }
-  assert.match(build, /IMAGE: parcelis\/apps\n\s+DOCKERFILE: Dockerfile\.app\n\s+TARGET: app\n/);
+  const bake = readFileSync(new URL("../hosting/docker/docker-bake.hcl", import.meta.url), "utf8");
+  const targets = [...build.matchAll(/^ {6}IMAGE: (\S+)\n {6}TARGET: (\S+)$/gm)];
+  assert.deepEqual(new Set(targets.map(([, image]) => image)), published);
+  const ci = readFileSync(new URL("../.github/workflows/docker-build-and-test.yml", import.meta.url), "utf8");
+  assert.match(ci, /files: hosting\/docker\/docker-bake\.hcl/);
+  const ciTargets = bake.match(/targets = (\[[^\]]+\])/);
+  assert.ok(ciTargets);
+  assert.deepEqual(new Set(JSON.parse(ciTargets[1])), new Set(targets.map(([, , target]) => target)));
+  const imageByTarget = new Map(
+    [...bake.matchAll(/target "([^"]+)" \{[^}]*tags = \["([^"]+):ci"\]/g)].map(
+      ([, target, image]) => [target, image],
+    ),
+  );
+  for (const [, image, target] of targets) {
+    assert.equal(imageByTarget.get(target), image, `Release target ${target} must match its CI image`);
+  }
+  assert.match(build, /uses: docker\/bake-action@/);
+  assert.match(build, /hosting\/docker\/docker-bake\.hcl/);
+  assert.match(build, /targets: \$\{\{ env\.TARGET \}\}/);
+  assert.doesNotMatch(build, /DOCKERFILE:|docker\/build-push-action/);
 });
 
 test("all native builds must succeed before publishing multi-platform tags", () => {
   assert.doesNotMatch(workflow, /setup-qemu-action/);
-  assert.match(build, /outputs: type=oci,/);
+  assert.match(build, /output=type=oci,/);
+  assert.match(build, /tags=\$\{\{ env\.IMAGE \}\}:archive/);
+  assert.match(build, /\{labels: \.labels\}/);
   assert.doesNotMatch(build, /docker\/login-action|\bsecrets\.|push:\s+true|push-by-digest/);
   assert.doesNotMatch(build, /imagetools create/);
   const expectedBuilds = images.flatMap((image) => [`build_${image}_amd64`, `build_${image}_arm64`]);
-  const dependencies = [...publish.matchAll(/^      - (build_\w+)$/gm)].map(([, job]) => job);
+  const dependencies = [...publish.matchAll(/^ {6}- (build_\w+)$/gm)].map(([, job]) => job);
   assert.deepEqual(dependencies, expectedBuilds);
-  const runners = [...build.matchAll(/^  (build_\w+):\n    runs-on: (\S+)$/gm)];
+  const runners = [...build.matchAll(/^ {2}(build_\w+):\n {4}runs-on: (\S+)$/gm)];
   assert.deepEqual(runners.map(([, job, runner]) => [job, runner]), expectedBuilds.map((job) => [
     job,
     job.endsWith("_arm64") ? "ubuntu-24.04-arm" : "ubuntu-24.04",
   ]));
-  assert.match(build, /platforms: linux\/\$\{\{ runner\.arch == 'ARM64' && 'arm64' \|\| 'amd64' \}\}/);
+  assert.match(build, /platform=linux\/\$\{\{ runner\.arch == 'ARM64' && 'arm64' \|\| 'amd64' \}\}/);
   assert.doesNotMatch(publish, /\n {4}if:/);
   assert.match(publish, /for arch in amd64 arm64/);
   assert.match(publish, /skopeo copy --all --preserve-digests/);
@@ -85,7 +106,7 @@ test("publishers download only the artifact IDs from their two build jobs", () =
 });
 
 test("the API Docker build includes the web package manifest used for the app version", () => {
-  const dockerfile = readFileSync(new URL("../Dockerfile.app", import.meta.url), "utf8");
+  const dockerfile = readFileSync(new URL("../hosting/docker/Dockerfile.app", import.meta.url), "utf8");
   assert.match(
     dockerfile,
     /FROM base AS api-build\n[\s\S]*?COPY apps\/web\/package\.json apps\/web\/package\.json\n[\s\S]*?RUN pnpm .*@parcelis\/api build/,

@@ -15,7 +15,7 @@ test(
     const directory = mkdtempSync(resolve(process.cwd(), ".parcelis-upgrade-"));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     const composeFile = resolve(directory, "compose.json");
-    const actual = JSON.parse(run(["compose", "-f", "docker-compose-dev.yml", "config", "--format", "json"]));
+    const actual = JSON.parse(run(["compose", "-f", "hosting/docker/docker-compose-dev.yml", "config", "--format", "json"]));
     const sourceVolume = `${project}_postgres-data`;
     const source = `${project}-source`;
     const user = "parcelis";
