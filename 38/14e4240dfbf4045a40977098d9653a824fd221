@@ -1,0 +1,19 @@
+.github/workflows/docker-build-and-test.yml
+  s_b908aab4c4a258::t_8e4a02d763fa17 35-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3814e4240dfbf4045a40977098d9653a824fd221",
+  "prompts": {},
+  "sessions": {
+    "s_b908aab4c4a258": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2d491-4894-7321-9941-1ec4636df98e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "scoobs-mystery-bytes <15992407+scoobs-mystery-bytes@users.noreply.github.com>"
+    }
+  }
+}
