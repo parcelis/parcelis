@@ -135,7 +135,7 @@ export default function LeasesPage() {
                 Track lease terms, residents, rent, and upcoming expirations across the portfolio.
               </p>
             </div>
-            <div className="grid gap-2 text-sm text-white/75 sm:grid-cols-4 md:min-w-[540px]">
+            <div className="flex min-w-0 flex-col gap-2 text-sm wrap-anywhere text-white/75 *:min-w-0 sm:flex-row sm:*:flex-1 md:basis-[540px]">
               <LeaseMetric label="All leases" value={leases.filter((lease) => !lease.archivedAt).length} />
               <LeaseMetric label="Active" value={activeLeases.length} />
               <LeaseMetric label="Expiring soon" value={expiringLeases.length} />
