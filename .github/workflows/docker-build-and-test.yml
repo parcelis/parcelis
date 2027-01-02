@@ -32,7 +32,8 @@ jobs:
           docker compose --env-file .env.example -f hosting/docker-compose-dev.yml config -q
           export PARCELIS_VERSION=ci REDIS_PASSWORD=validation NEXTAUTH_SECRET=validation
           docker compose --env-file .env.production.example -f hosting/docker-compose.yml config -q
-          docker compose --project-directory . -f hosting/docker-compose-single-image.yml config --no-env-resolution -q
+          cp .env.single-image.example .env.single-image
+          docker compose --project-directory . -f hosting/docker-compose-single-image.yml config -q
 
       - uses: docker/setup-buildx-action@v4.4.1
         with:
@@ -78,7 +79,6 @@ jobs:
           docker compose "${modular[@]}" down
 
           docker tag parcelis/parcelis:ci parcelis/parcelis:latest
-          cp .env.single-image.example .env.single-image
           single=(--project-directory . -f hosting/docker-compose-single-image.yml)
           check_stack "${single[@]}"
           docker compose "${single[@]}" exec -T app-service sh -ec \
